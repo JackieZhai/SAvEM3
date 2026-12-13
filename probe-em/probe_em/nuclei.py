@@ -35,7 +35,6 @@ class NucleusOptions:
 class NucleusRaw:
     """Read only requested blocks; the local HTTP server caches source chunks."""
     def __init__(self, url, info):
-        from cloudvolume import CloudVolume
         scale = info['scales'][0]
         if (info['type'] != 'image' or info['data_type'] != 'uint8'
                 or info['num_channels'] != 1 or scale['resolution'] != RESOLUTION):
@@ -43,8 +42,16 @@ class NucleusRaw:
         self.offset = np.asarray(scale['voxel_offset'], dtype=int)
         self.shape = np.asarray(scale['size'], dtype=int)
         self.resolution = np.asarray(RESOLUTION)
-        self.volume = CloudVolume(url.removeprefix('precomputed://'), mip=0, info=info,
-                                  parallel=False, progress=False, fill_missing=False)
+        self.url, self.info = url.removeprefix('precomputed://'), info
+        self._volume = None
+
+    @property
+    def volume(self):
+        if self._volume is None:
+            from cloudvolume import CloudVolume
+            self._volume = CloudVolume(self.url, mip=0, info=self.info, parallel=False,
+                                       progress=False, fill_missing=False)
+        return self._volume
 
     def read(self, low, high):
         low, high = np.asarray(low, int), np.asarray(high, int)
@@ -172,11 +179,16 @@ def trace_nucleus(raw, model, center, output, options, cancel, progress):
     check_cancelled(cancel)
     nonempty = sorted(z for z, mask in masks.items() if mask.any())
     first, last = nonempty[0], nonempty[-1]
-    stack = np.stack([masks.get(z, np.zeros_like(seed_mask)) for z in range(first, last+1)])
-    occupied = np.argwhere(stack)
-    low, high = occupied.min(axis=0), occupied.max(axis=0)+1
-    stack = stack[tuple(slice(a, b) for a, b in zip(low, high))].copy()
-    offset = np.array([xy_low[0]+low[2], xy_low[1]+low[1], first+low[0]], dtype=int)
+    # Project before stacking. A coordinate list for every foreground voxel
+    # can otherwise use hundreds of megabytes for each concurrent nucleus.
+    footprint = np.zeros_like(seed_mask)
+    for z in nonempty:
+        footprint |= masks[z]
+    ys, xs = ndimage.find_objects(footprint, max_label=1)[0]
+    stack = np.zeros((last-first+1, ys.stop-ys.start, xs.stop-xs.start), dtype=bool)
+    for z in nonempty:
+        stack[z-first] = masks[z][ys, xs]
+    offset = np.array([xy_low[0]+xs.start, xy_low[1]+ys.start, first], dtype=int)
     metadata = dict(options=asdict(options), directions=['increasing_z', 'decreasing_z'],
                     stops=stops, blocks=blocks, seed_score=float(seed['score']),
                     partial=any(stop['reason'] != 'empty' for stop in stops.values()),

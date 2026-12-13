@@ -34,7 +34,10 @@ def main(argv=None):
     parser.add_argument('--nuclei-max-radius', type=int, default=256, help='Maximum sections in each direction from a nucleus center')
     parser.add_argument('--nuclei-block-slices', type=int, default=16, help='New sections per nucleus SAM2 video block')
     parser.add_argument('--nuclei-empty-sections', type=int, default=2, help='Consecutive empty sections that stop nucleus propagation')
-    parser.add_argument('--nuclei-auto-run', action='store_true', help='Start propagation immediately after placing a nucleus center with P')
+    parser.add_argument('--nuclei-auto-run', action=argparse.BooleanOptionalAction, default=True,
+                        help='Queue each click or P immediately. Disable to mark centers first and start with V.')
+    parser.add_argument('--nuclei-workers', type=int, choices=range(1, 9), default=2,
+                        help='Maximum concurrent SAM2 nucleus processes. Each loads its own predictors.')
     parser.add_argument('--no-align-z', action='store_true')
     parser.add_argument('--max-voxels', type=int, default=128_000_000)
     parser.add_argument('--output-dir', type=Path, required=True)
@@ -91,8 +94,8 @@ def main(argv=None):
     options = dict(backend='sam2', checkpoint=args.checkpoint, model_config=args.model_config, device=args.device,
                    sam2_runtime=args.sam2_runtime, onnx_dir=args.sam2_onnx_dir, onnx_provider=args.onnx_provider,
                    onnx_threads=args.onnx_threads, feature_cache_mb=args.feature_cache_mb)
-    # Weights/features are shared, but each controller owns its prompts and fresh
-    # propagation state. PointModel serializes calls across window workers.
+    # Process windows share one model. Nucleus workers spawn their own predictors
+    # from its settings, independently of the foreground process-window session.
     model = PointModel(**options)
 
     def build(index, item):
@@ -114,11 +117,12 @@ def main(argv=None):
                 NucleusSession(viewer, raw, model, folder/'interactive', item['raw_path'],
                     options=NucleusOptions(box_size=args.nuclei_box_size, max_radius=args.nuclei_max_radius,
                         block_slices=args.nuclei_block_slices, empty_sections=args.nuclei_empty_sections),
-                    auto_run=args.nuclei_auto_run)
+                    auto_run=args.nuclei_auto_run, workers=args.nuclei_workers)
                 with viewer.txn() as state:
                     state.layers['lc'].visible = False
                     state.layers['test_windows'].visible = False
-                report['interactive'] = dict(enabled=True, mode='nuclei', resolution_xyz_nm=[32, 32, 30])
+                report['interactive'] = dict(enabled=True, mode='nuclei', resolution_xyz_nm=[32, 32, 30],
+                                             workers=args.nuclei_workers, auto_run=args.nuclei_auto_run)
             publish(viewer, report, folder, item, index)
             return viewer
         viewer, report = build_viewer(item['local_dir'], item.get('traced_ids', []), item['seed'],

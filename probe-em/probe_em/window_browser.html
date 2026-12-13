@@ -9,7 +9,9 @@
   header { display:flex; align-items:center; gap:5px; padding:2px 6px; min-height:26px; border-bottom:1px solid #414b57; }
   strong { margin-right:5px; white-space:nowrap; font-size:12px; }
   button,select,a { box-sizing:border-box; font:inherit; color:inherit; border:1px solid #556474; border-radius:2px; padding:2px 5px; background:#202b35; }
-  button { cursor:pointer; } button:hover,a:hover { background:#324552; }
+  button { cursor:pointer; white-space:nowrap; } button:hover,a:hover { background:#324552; }
+  button:disabled { opacity:.55; cursor:default; }
+  button[aria-pressed=true] { border-color:#53b99b; background:#174438; color:#aff0d9; }
   button:focus-visible,select:focus-visible,a:focus-visible { outline:2px solid #7ad6cd; outline-offset:1px; }
   select { width:150px; } a { text-decoration:none; white-space:nowrap; }
   #status { flex:1; min-width:0; align-self:stretch; text-align:left; border:0; background:transparent; padding:0 0 0 9px; color:#ced9e3; font:11px/13px Arial,sans-serif; }
@@ -18,12 +20,27 @@
   #status-line-2 { color:#aebfcf; }
   #status-detail { position:fixed; z-index:5; right:6px; top:33px; max-width:min(850px,calc(100vw - 28px)); max-height:45vh; overflow:auto; border:1px solid #667789; border-radius:3px; background:#17212b; padding:10px; box-shadow:0 4px 18px #0009; }
   #status-text { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.5 Arial,sans-serif; }
+  #queue-wrap { position:relative; }
+  #queue-panel { position:absolute; z-index:6; top:calc(100% + 6px); left:0; width:min(440px,calc(100vw - 28px)); max-height:65vh; overflow:auto; background:#151e27; border:1px solid #536775; border-radius:4px; box-shadow:0 6px 22px #000b; }
+  #queue-head { position:sticky; top:0; background:#202d38; padding:8px 10px; display:flex; align-items:center; gap:8px; }
+  #queue-title { flex:1; font-weight:bold; }
+  #queue-hint { padding:8px 10px; line-height:1.5; color:#bbcad5; }
+  #queue-error { padding:6px 10px; color:#ffb5ad; background:#44292a; overflow-wrap:anywhere; }
+  .job { border-top:1px solid #344451; display:grid; grid-template-columns:58px 1fr auto; gap:4px 8px; padding:7px 10px; align-items:center; }
+  .job-state { text-transform:capitalize; }
+  .job[data-state=partial] .job-state { color:#ffd585; }
+  .job[data-state=failed] .job-state { color:#ff9b9b; }
+  .job[data-state=ready] .job-state { color:#8ee4bb; }
+  .job-detail { grid-column:1/-1; color:#afbecc; overflow-wrap:anywhere; font-size:11px; }
+  .job-actions { display:flex; gap:4px; }
+  .job-focus { font-variant-numeric:tabular-nums; font-weight:bold; }
+  @media (max-width:1070px) { #queue-panel { position:fixed; left:auto; right:6px; top:60px; } }
   main { flex:1; position:relative; min-height:0; }
   iframe { border:0; height:100%; width:100%; visibility:hidden; background:#111; }
   #notice { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; padding:24px; text-align:center; }
   #notice[hidden], [hidden] { display:none !important; }
   #message { max-width:680px; white-space:pre-wrap; overflow-wrap:anywhere; color:#d8e1eb; }
-  @media (max-width:780px) { header { flex-wrap:wrap; } #status { flex-basis:100%; min-height:26px; padding-left:0; } #status-detail { top:59px; } }
+  @media (max-width:970px) { header { flex-wrap:wrap; } #status { flex-basis:100%; min-height:26px; padding-left:0; } #status-detail { top:59px; } }
 </style>
 <header>
   <strong>SAEM²-SAEvM³</strong>
@@ -31,6 +48,16 @@
   <select id="window" aria-label="Test window"></select>
   <button id="next" type="button" aria-label="Next test window" title="Next window">Next</button>
   <a id="standalone" target="_blank" rel="noopener" title="Open this window in another tab" hidden>Open in tab</a>
+  <button id="click-centers" type="button" aria-pressed="true" hidden>Click centers</button>
+  <div id="queue-wrap" hidden>
+    <button id="queue-button" type="button" aria-controls="queue-panel" aria-expanded="false">Queue</button>
+    <aside id="queue-panel" aria-label="Nucleus queue" hidden>
+      <div id="queue-head"><span id="queue-title">Nuclei</span><button id="queue-close" type="button">Close</button></div>
+      <div id="queue-error" role="alert" hidden></div>
+      <div id="queue-hint"></div>
+      <div id="queue-jobs"></div>
+    </aside>
+  </div>
   <button id="new-object" type="button" title="Save this object and its points, then start another (C)" disabled>New object (C)</button>
   <button id="accept-objects" type="button" title="Accept and save all objects with two confirmations (Y)" disabled>Accept/save (Y)</button>
   <button id="confirm-review" type="button" hidden>Confirm 1/2</button>
@@ -50,23 +77,85 @@
   const status=document.querySelector('#status'), details=document.querySelector('#status-detail'), statusText=document.querySelector('#status-text');
   const newObject=document.querySelector('#new-object'), acceptObjects=document.querySelector('#accept-objects');
   const confirmReview=document.querySelector('#confirm-review'), cancelReview=document.querySelector('#cancel-review');
+  const clickCenters=document.querySelector('#click-centers'), queueWrap=document.querySelector('#queue-wrap');
+  const queueButton=document.querySelector('#queue-button'), queuePanel=document.querySelector('#queue-panel');
+  const queueJobs=document.querySelector('#queue-jobs'), queueRows=new Map();
+  const queueError=document.querySelector('#queue-error');
   let windows=[], current=0, generation=0;
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  function closeQueue(){queuePanel.hidden=queueError.hidden=true;queueButton.setAttribute('aria-expanded','false');}
+  function jobButton(parent,label,operation) {
+    const button=document.createElement('button');
+    button.type='button';button.textContent=label;button.dataset.operation=operation;
+    parent.append(button);return button;
+  }
+  function showQueue(review) {
+    const nuclei=Array.isArray(review.jobs);
+    clickCenters.hidden=queueWrap.hidden=!nuclei;
+    if(!nuclei){closeQueue();queueRows.clear();queueJobs.replaceChildren();return;}
+    clickCenters.setAttribute('aria-pressed',String(review.click_centers));
+    clickCenters.textContent=review.click_centers?'Click centers: on':'Click centers: off';
+    clickCenters.title='Toggle placement with a left click in slice panels. P also adds a center.';
+    const jobs=review.jobs, active=jobs.filter(job=>['running','queued'].includes(job.state)).length;
+    const attention=jobs.filter(job=>['partial','failed'].includes(job.state)).length;
+    queueButton.textContent='Queue ('+active+')'+(attention?' · '+attention+' to check':'');
+    queueButton.title='Inspect centers, previews and saved nuclei';
+    document.querySelector('#queue-title').textContent='Nuclei · '+jobs.length+' center'+(jobs.length===1?'':'s')+' · '+review.workers+' worker'+(review.workers===1?'':'s');
+    const placement=review.click_centers?'Click or press P':'Press P';
+    document.querySelector('#queue-hint').textContent=placement+(review.auto_run?' to queue each center.':' to mark centers, then press V to start them together.')+
+      ' Select a number to locate it. Inspect partial results before confirming. U removes the latest unconfirmed point. X stops all pending work.';
+    const ids=new Set(jobs.map(job=>job.id));
+    for(const [id,row] of queueRows)if(!ids.has(id)){row.node.remove();queueRows.delete(id);}
+    for(const job of jobs) {
+      let row=queueRows.get(job.id);
+      if(!row) {
+        const node=document.createElement('div');node.className='job';node.dataset.id=job.id;
+        const focus=jobButton(node,'#'+String(job.id).padStart(3,'0'),'focus');focus.className='job-focus';
+        const state=document.createElement('span');state.className='job-state';
+        const actions=document.createElement('div');actions.className='job-actions';
+        const detail=document.createElement('div');detail.className='job-detail';
+        node.append(state,actions,detail);queueJobs.append(node);
+        row={node,focus,state,actions,detail};queueRows.set(job.id,row);
+      }
+      row.focus.style.color=job.color;row.focus.title='Locate center at '+job.point.map(Math.floor).join(', ');
+      row.detail.textContent=job.detail||'';row.detail.hidden=!job.detail;
+      row.state.textContent=job.state+' · z='+Math.floor(job.point[2]);
+      if(row.node.dataset.state===job.state)continue;
+      row.node.dataset.state=job.state;
+      row.actions.replaceChildren();
+      if(['running','queued'].includes(job.state))jobButton(row.actions,'Stop','stop');
+      if(['ready','partial'].includes(job.state))jobButton(row.actions,'Confirm','confirm');
+      if(['waiting','stopped','failed','partial','ready'].includes(job.state))
+        jobButton(row.actions,job.state==='waiting'?'Run':'Retry','retry');
+      if(job.state!=='saved')jobButton(row.actions,'Remove','remove');
+    }
+  }
   function showStatus(messages,review={}) {
+    const nuclei=Array.isArray(review.jobs);
     const lines=messages.map(item=>item.text);
-    document.querySelector('#status-line-1').textContent=lines[0]||'';
-    document.querySelector('#status-line-2').textContent=lines.slice(1).join(' · ');
+    const interactive=messages.find(item=>item.id==='probe-em-interactive')?.text||'';
+    document.querySelector('#status-line-1').textContent=(nuclei?interactive.split('. ')[0]:lines[0])||'';
+    document.querySelector('#status-line-2').textContent=nuclei?interactive.slice(interactive.indexOf('. ')+2):lines.slice(1).join(' · ');
     const full=lines.join('\n\n'); statusText.textContent=full; status.title=full+'\nClick to expand the full status.';
-    newObject.disabled=acceptObjects.disabled=!review.enabled||Boolean(review.busy);
-    newObject.textContent=review.object_label==='nucleus'?'Confirm nucleus (C)':'New object (C)';
-    newObject.title=review.object_label==='nucleus'?'Save this nucleus and keep its center, then start another (C)':'Save this object and its points, then start another (C)';
+    showQueue(review);
+    newObject.disabled=!review.enabled||(nuclei?!review.confirm_id:Boolean(review.busy));
+    acceptObjects.disabled=!review.enabled||(nuclei?!review.can_merge:Boolean(review.busy));
+    newObject.dataset.operation=nuclei?'nucleus-confirm-'+review.confirm_id:'new-object';
+    newObject.textContent=nuclei?(review.confirm_id?'Confirm #'+review.confirm_id+' (C)':'Confirm nucleus (C)'):'New object (C)';
+    newObject.title=nuclei?'Confirm the indicated preview. Other jobs keep running.':'Save this object and its points, then start another (C)';
+    acceptObjects.title=nuclei&&!review.can_merge?'Finish, retry or remove unresolved centers before saving all nuclei.':'Accept and save all objects with two confirmations (Y)';
     confirmReview.hidden=cancelReview.hidden=!review.confirmation_stage;
     confirmReview.textContent='Confirm '+(review.confirmation_stage||1)+'/2';
   }
   function closeDetails(){details.hidden=true;status.setAttribute('aria-expanded','false');}
-  status.onclick=()=>{details.hidden=!details.hidden;status.setAttribute('aria-expanded',String(!details.hidden));};
-  document.addEventListener('keydown',event=>{if(event.key==='Escape')closeDetails();});
-  document.addEventListener('click',event=>{if(!status.contains(event.target)&&!details.contains(event.target))closeDetails();});
+  status.onclick=()=>{closeQueue();details.hidden=!details.hidden;status.setAttribute('aria-expanded',String(!details.hidden));};
+  queueButton.onclick=()=>{closeDetails();queuePanel.hidden=!queuePanel.hidden;queueButton.setAttribute('aria-expanded',String(!queuePanel.hidden));};
+  document.querySelector('#queue-close').onclick=()=>{closeQueue();frame.contentWindow.focus();};
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDetails();closeQueue();}});
+  document.addEventListener('click',event=>{
+    if(!status.contains(event.target)&&!details.contains(event.target))closeDetails();
+    if(!queueWrap.contains(event.target))closeQueue();
+  });
   async function api(path,method='GET') {
     const response=await fetch(base+'/api/'+path,{method,cache:'no-store',
       ...(method==='POST'?{headers:{'Content-Type':'application/json'},body:'{}'}:{})});
@@ -119,15 +208,32 @@
   async function reviewAction(operation,event) {
     if(event.detail>1)return;
     const index=current,version=generation;
+    queueError.hidden=true;
     try {
       const data=await api('windows/'+index+'/review/'+operation,'POST');
       if(version!==generation)return;
       showStatus(data.messages,data.review);
       if(data.review.confirmation_stage)confirmReview.focus();
       else frame.contentWindow.focus();
-    } catch(error){if(version===generation)showStatus([{text:error.message}]);}
+    } catch(error) {
+      if(version!==generation)return;
+      if(operation.startsWith('nucleus-')) {
+        queueError.textContent=error.message;
+        queuePanel.hidden=queueError.hidden=false;
+        queueButton.setAttribute('aria-expanded','true');
+        queuePanel.scrollTop=0;
+      } else showStatus([{text:error.message}]);
+    }
   }
-  newObject.onclick=event=>reviewAction('new-object',event);
+  clickCenters.onclick=event=>reviewAction('nucleus-clicks',event);
+  queueJobs.onclick=event=>{
+    const button=event.target.closest('button[data-operation]');
+    if(!button)return;
+    const operation=button.dataset.operation, id=button.closest('.job').dataset.id;
+    if(operation==='focus')closeQueue();
+    void reviewAction('nucleus-'+operation+'-'+id,event);
+  };
+  newObject.onclick=event=>reviewAction(newObject.dataset.operation,event);
   acceptObjects.onclick=event=>reviewAction('accept',event);
   confirmReview.onclick=event=>reviewAction('confirm',event);
   cancelReview.onclick=event=>reviewAction('cancel',event);

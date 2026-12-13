@@ -80,11 +80,15 @@ python probe-em/scripts/demo_windows.py \
   --output-dir .cache/fish-x-review --open
 ```
 
-The overview uses **32 x 32 x 30 nm** raw data. **P** places one positive nucleus
-center, **V** propagates above and below it, and **C** confirms the nucleus and
-starts the next in a new color. All centers stay in one `nucleus_centers` layer.
-The five process windows remain available. See the [nucleus guide](README_nuclei.md)
-for propagation limits, the two-confirmation union export, and saved results.
+Click successive nucleus centers in the **32 x 32 x 30 nm** slice panels, or
+press **P** at each center. SAM2 runs in the background with two workers by
+default. Each finished mask and mesh appears in its own color. All points stay
+in one `nucleus_centers` layer. **Queue** lets you find, stop, retry, remove or
+confirm individual predictions. **C** confirms the indicated preview.
+
+Jobs continue while you visit any of the five process windows. See the
+[nucleus guide](README_nuclei.md) for worker limits, manual batch submission
+with **V**, and the two-confirmation union export.
 
 ## Display and session options
 
@@ -104,8 +108,9 @@ for the lifetime of the server process. Previous/Next wraps at either end.
 `#window=N` selects a zero-based window in a saved URL. Restarting Python starts
 new interactive sessions and reloads saved objects and their point layers from
 the same output directory. Unfinished active process-window annotations are not
-automatically restored. Nuclei mode also restores its active center; V recomputes
-an unfinished preview.
+automatically restored. Nuclei mode restores centers, completed previews and
+confirmed masks. Interrupted jobs restart automatically unless you launch with
+`--no-nuclei-auto-run`. Stopped and failed jobs wait for **V** or **Retry**.
 
 Process predictions and acceptance records in all dataset modes are stored under
 `OUTPUT/neuron_30001/interactive/` through `OUTPUT/neuron_30005/interactive/`.

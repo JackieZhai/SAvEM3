@@ -14,24 +14,58 @@
       throw new Error('Invalid section navigation bounds');
     }
     let dragPointer = null;
+    let press = null;
     document.addEventListener('pointerdown', event => {
       if (event.target instanceof Element && event.target.closest('.neuroglancer-rendered-data-panel')) {
         dragPointer = event.pointerId;
+        press = {x:event.clientX, y:event.clientY, dragged:false};
       }
+    }, true);
+    document.addEventListener('pointermove', event => {
+      if (press && event.pointerId === dragPointer &&
+          Math.hypot(event.clientX-press.x, event.clientY-press.y) > 3) press.dragged = true;
+    }, true);
+    // Browsers also emit click after a drag. Suppress only the nucleus action
+    // so the normal Neuroglancer pan, rotation, and selection gestures survive.
+    document.addEventListener('action:nucleus-click', event => {
+      if (press?.dragged || event.detail?.detail > 1) event.stopImmediatePropagation();
     }, true);
     const finishDrag = event => {
       if (event.pointerId === dragPointer) dragPointer = null;
     };
     document.addEventListener('pointerup', finishDrag, true);
     document.addEventListener('pointercancel', finishDrag, true);
-    window.addEventListener('blur', () => { dragPointer = null; });
+    window.addEventListener('blur', () => { dragPointer = null; press = null; });
+    const singlePress = new Set(['KeyY', 'KeyC', 'Enter', 'NumpadEnter']);
+    if (config.nucleus_controls) {
+      singlePress.add('KeyP');
+      singlePress.add('KeyU');
+      // Focusing the iframe after a queue action can leave shortcuts on body.
+      const focusViewer = () => {
+        if (document.activeElement === document.body) {
+          document.querySelector('.neuroglancer-viewer')?.focus({preventScroll:true});
+        }
+      };
+      window.addEventListener('focus', focusViewer);
+      if (document.hasFocus()) focusViewer();
+      // New preview tabs must not move a slice under the user's next click.
+      const style = document.createElement('style');
+      style.textContent = `
+        .neuroglancer-layer-panel {
+          flex-wrap:nowrap; overflow-x:scroll; overflow-y:hidden;
+          scrollbar-width:thin; overscroll-behavior-x:contain;
+        }
+        .neuroglancer-layer-panel > * { flex-shrink:0; }
+      `;
+      document.head.append(style);
+    }
     document.addEventListener('keydown', event => {
       const target = event.target;
       if (!config.review_controls || !event.repeat || event.isComposing || event.altKey ||
           event.ctrlKey || event.metaKey || event.shiftKey ||
-          !['KeyY', 'KeyC', 'Enter', 'NumpadEnter'].includes(event.code)) return;
+          !singlePress.has(event.code)) return;
       if (target instanceof Element && (target.closest('input,textarea,select') || target.isContentEditable)) return;
-      // Acceptance and each merge confirmation require a distinct key press.
+      // Do not place, undo or confirm multiple nuclei with a held key.
       event.preventDefault();
       event.stopImmediatePropagation();
     }, true);
@@ -46,6 +80,7 @@
       const axis = names?.indexOf('z');
       if (axis === undefined || axis < 0 || !Number.isFinite(position.value[axis])) return;
       const next = new Float32Array(position.value);
+      if (dragPointer !== null && press) press.dragged = true;
       const step = event.code === 'KeyF' ? 1 : -1;
       next[axis] = Math.min(config.max_z, Math.max(config.min_z, Math.floor(next[axis])+step))+.5;
       event.preventDefault();

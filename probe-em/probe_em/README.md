@@ -6,8 +6,9 @@
 | `review_objects.py` | Saved object colors and point layers, native-mask unions, and review manifests |
 | `starter_session.py` | Validated installation of bundled reviews into fresh output directories and native/aligned view restoration |
 | `nuclei.py` | Bounded 32 nm raw reads and center-outward SAM2 nucleus propagation |
-| `nucleus_session.py` | Positive-only nucleus controls and one persistent center layer |
-| `nucleus_review.py` | Cropped nucleus masks, restart recovery, and sparse binary union export |
+| `nucleus_session.py` | Background queue, one positive center layer, and per-nucleus review controls |
+| `nucleus_workers.py` | Independent SAM2 processes, cancellation, idle shutdown, and cached 3D meshes |
+| `nucleus_review.py` | Stable nucleus IDs, saved previews, queue recovery, and sparse binary union export |
 | `point_refinement.py` | SAM2 candidate selection and mask refinement using positive/negative points |
 | `prompt_models.py` | SAM/HQ-SAM/SAEM²/SAM2 adapters and corrected-mask video initialization |
 | `propagation.py` | Video input grids, frame encoding, and native-coordinate output mapping |

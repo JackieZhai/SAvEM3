@@ -76,7 +76,8 @@ Append these options to the [interactive demo](README_interactive.md) or
 
 For a CoreML trial on Apple Silicon, select `--onnx-provider coreml` and Torch
 `--prompt-device mps` (`--device mps` in `demo_windows.py`). `--onnx-threads 4`
-sets ORT's CPU thread count; zero uses its default. The Torch device controls the
+sets ORT's CPU thread count. Zero uses the runtime default except when several
+nucleus workers share the CPU. The Torch device controls the
 decoder and video memory independently of the ONNX provider. This implementation
 copies encoder inputs/outputs through CPU memory, including for GPU providers;
 it does not yet implement device I/O binding or full-video ONNX export.
@@ -94,6 +95,20 @@ registered section. Revising points reuses valid image features but always creat
 fresh temporal memory. Calls sharing a model are serialized to keep each window's
 image and points together. Cancellation remains cooperative between model steps.
 Eviction affects speed only; the original forward pass reconstructs the features.
+
+### Parallel nucleus predictions
+
+The [nucleus overview](README_nuclei.md) launches independent SAM2 processes
+as centers arrive. With the defaults, two workers can predict concurrently
+with up to 256 MiB of cached features each. The process windows keep their own
+shared predictor and cache. Each nucleus worker also needs memory for model
+weights and the current video block. Set `--nuclei-workers 1` if GPU or system
+memory is limited.
+
+CPU inference divides Torch's thread count among nucleus workers. For parallel
+ONNX inference, `--onnx-threads 0` applies the same per-worker limit to ONNX
+Runtime. A positive value sets the thread count **per worker**. Workers exit
+after two idle minutes and reload on the next request.
 
 ## Measure your workload
 

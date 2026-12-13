@@ -39,8 +39,11 @@ to add whole-volume raw and context images to the overview. `--prepare-only` pre
 checks data without a model or server. `--windows PATH` accepts a custom manifest.
 Fresh review directories load the bundled saved objects and points. Use
 `--no-starter-session` with a new output directory to start blank.
-`--dataset nuclei --data-root PATH` opens positive-center SAM2 segmentation on
-the 32 x 32 x 30 nm overview; see the [nucleus guide](../README_nuclei.md).
+`--dataset nuclei --data-root PATH` opens the 32 x 32 x 30 nm overview.
+Each center click starts background SAM2 segmentation and mesh generation.
+`--nuclei-workers` limits concurrent predictions (default 2, range 1–8).
+`--no-nuclei-auto-run` lets you place multiple centers before pressing **V**.
+See the [nucleus guide](../README_nuclei.md).
 See the
 [window guide](../README_windows.md) and [interactive controls](../README_interactive.md).
 

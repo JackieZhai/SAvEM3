@@ -1,14 +1,15 @@
 # Nucleus segmentation on the overview
 
-Option 3 uses **Fish-X LC-NE Test** raw images at **32 x 32 x 30 nm**. Place a
-positive point at a nucleus center, propagate with SAM2 in both section
-directions, and confirm the result. Every nucleus has its own colored mask;
-all center annotations remain in one `nucleus_centers` layer.
+Option 3 uses **Fish-X LC-NE Test** raw images at **32 x 32 x 30 nm**. Click
+successive nucleus centers while SAM2 segments earlier ones in the background.
+Each completed prediction appears automatically as a colored mask in the
+slices and a mesh in the 3D panel. All positive points share one
+`nucleus_centers` annotation layer.
 
 ## Start
 
-Install [Probe-EM and SAM2](INSTALL.md) and restore the raw volume from the
-[Hugging Face dataset](../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face).
+Install [Probe-EM and SAM2](INSTALL.md) and follow the
+[raw-only download instructions](../docs/LC_NE_TEST.md#3-nucleus-segmentation-on-the-32-nm-overview).
 `--data-root` contains `zfishlc_raw/info` and its `32_32_30` chunks. Coarser scales
 are used for overview navigation when available. This mode does not require the
 whole-volume mito, syn, ves, lcpre, or lcsyn datasets.
@@ -29,29 +30,65 @@ regardless of the display zoom. It uses the released dataset's alignment without
 an additional local realignment. Layout, axes, and slice display follow the demo
 defaults: `4panel-alt`, axes on, and `showSlices=false`.
 
-## P → V → C
+## Place and review multiple centers
 
-1. Focus the XY panel and hover over a nucleus center. Press **P** to place one
-   positive center point. Choose a section near the middle of the nucleus.
-2. Press **V**. SAM2 predicts the center section, then propagates toward increasing
-   and decreasing Z independently. Follow progress in the toolbar; **X** stops.
-3. Inspect the preview with **D/F**, including while dragging. Press **C**, or
-   **Confirm nucleus (C)**, to save it and begin another nucleus in a new color.
+1. **Left-click** near the middle of a nucleus in any slice panel. You can also
+   hover and press **P**. Mark the next nucleus immediately. One point starts
+   one independent prediction. The viewer ignores repeat placements in the same
+   voxel. Negative points are disabled.
+2. Keep exploring with **D/F**, pan by dragging, or switch to a process window.
+   The queue continues running. SAM2 starts at each marked section and tracks
+   toward increasing and decreasing Z. The viewer assigns IDs and colors in
+   placement order, so a fast prediction can appear before an earlier one.
+   Scroll the layer strip horizontally to see additional masks. New previews
+   keep the slice panels in place.
+3. Open **Queue** and select a nucleus number to center the view on its point.
+   Inspect the mask through Z and check the mesh. A **partial** preview includes
+   its stopping reason and the Z coordinate of the affected end of the preview.
+   Review that section before accepting it.
+4. Choose **Confirm** beside any completed preview, or press **C** to confirm
+   the number shown in the toolbar. Other jobs keep running. A prediction stays
+   a preview until you confirm it individually or accept the batch.
 
-**U** removes the active center and preview while retaining saved nuclei.
-Move an active center in the annotation tab and rerun V to revise it. Confirm
-each nucleus before adding another center. Negative points are not used.
-Saved center descriptions identify their nucleus IDs; no per-nucleus point
-layers are created. Saved centers identify accepted masks and should remain at
-their recorded positions.
+Toggle **Click centers** off to navigate without adding points by mouse.
+**P** remains available. To mark a batch before starting inference, launch with
+`--no-nuclei-auto-run`, place the centers, then press **V**.
 
-**Y / Accept/save** uses two separate **Enter** confirmations to save a binary
-union. **Esc** cancels. Each nucleus mask and every center remain available after
-the union is shown. Overlap is included once; gaps are not filled.
+### Queue controls
+
+| Action | Effect |
+| --- | --- |
+| **Stop** on a row | Cancel that queued or running job and keep its center |
+| **Run** or **Retry** | Start that center again, replacing its unconfirmed preview |
+| **Remove** | Discard that unconfirmed center and its preview, even if a job is still running |
+| **U** | Remove the most recently placed unconfirmed center |
+| **X** | Stop all queued and running jobs and any active union export. Keep the centers and completed predictions |
+| **V** | Start all waiting, stopped and failed centers. Existing previews remain available |
+
+To reposition a point, edit its coordinates in the annotation tab and press
+**V**. The old job or preview for that center is discarded. Confirmed centers
+stay fixed. You can also remove an unconfirmed center and click a new location.
+
+### Save all nuclei
+
+Finish, retry or remove every unresolved center before using **Y / Accept/save**.
+Check partial predictions first. **Y** followed by **Enter** twice confirms
+the remaining previews and exports the binary union of all confirmed masks.
+**Esc** cancels before the second confirmation. Overlap counts once and gaps
+remain empty. The viewer keeps the individual layers and centers. New points
+placed during export belong to the next batch.
 
 ## Propagation and memory
 
-Only a bounded XY crop is read around the center. Each direction uses short
+Two independent SAM2 workers run by default. Extra centers wait in the queue.
+Each worker loads its own model on demand and shuts down after two minutes
+without an inference request. The workers divide the image feature cache
+budget. Model weights and video memory are separate for each worker. On a
+memory-constrained machine, set `--nuclei-workers 1` to process the queue
+sequentially while keeping the viewer interactive. Increasing the limit uses
+more memory and may provide little benefit on an already busy GPU.
+
+Only a bounded XY crop is read around each center. Each direction uses short
 video blocks, initialized from the last foreground section of the preceding
 block. Video memory resets between blocks. Raw chunks are cached locally by
 the viewer server; temporary video frames stay inside the review directory and
@@ -70,7 +107,8 @@ Unavailable raw chunks fail the run instead of being treated as empty tissue.
 | `--nuclei-max-radius` | `256` | Maximum distance in sections on each side of the center |
 | `--nuclei-block-slices` | `16` | New sections per video block, plus its conditioning section |
 | `--nuclei-empty-sections` | `2` | Consecutive empty sections needed to stop |
-| `--nuclei-auto-run` | off | Start V automatically when P places the center |
+| `--nuclei-workers` | `2` | Maximum number of concurrent nucleus predictions, from 1 to 8 |
+| `--nuclei-auto-run` | on | Queue each click or **P** immediately. Use `--no-nuclei-auto-run` for manual batches |
 
 ## Saved results
 
@@ -78,10 +116,11 @@ Results are stored in `OUTPUT/nuclei/interactive/`:
 
 | Path | Contents |
 | --- | --- |
-| `nuclei.json` | Nucleus IDs, colors, source geometry, saved masks, and active center |
+| `nuclei.json` | Nucleus IDs, colors, source geometry, queue states, preview and saved mask references, and the latest union |
 | `nucleus_centers.json` | One Neuroglancer annotation layer containing all centers |
 | `nucleus_*/prediction.npz` | Cropped binary `mask_zyx`, absolute `voxel_offset_xyz`, `frame_z`, center, and resolution |
-| `nucleus_*/metadata.json` | Model settings, block hashes, propagation parameters, and stopping reasons |
+| `nucleus_*/metadata.json` | Job status, model settings, block hashes, stopping reasons, and mesh statistics |
+| `nucleus_*/mesh/` | Cached Neuroglancer mesh at 32 x 32 x 30 nm with a one-voxel background border around the cropped mask |
 | `nucleus_*/accepted.json` | Confirmation record and nucleus ID |
 | `union_*/precomputed/` | Sparse, gzip-compressed binary union at 32 x 32 x 30 nm |
 
@@ -90,7 +129,9 @@ Coordinates use the 32 x 32 x 30 nm grid. Multiply XYZ voxel coordinates by
 The sparse union uses zero for omitted chunks; programmatic CloudVolume reads
 should set `fill_missing=True`.
 
-Restarting with the same output directory restores saved nuclei and the active
-center. P saves a new center immediately; annotation-tab edits are saved when V
-starts. An unfinished preview is recomputed with V. The process-window reviews
-remain in their separate `neuron_<ID>/interactive/` directories.
+Reopen the same output directory to restore confirmed nuclei, completed
+previews and pending centers. Interrupted jobs restart from their centers
+when automatic submission is enabled. Stopped and failed jobs wait for **V**
+or **Retry**. In reviews created with the earlier single-center format, the
+unconfirmed point is restored as a waiting center. Use **V** to recompute it.
+The process-window reviews remain in `neuron_<ID>/interactive/`.

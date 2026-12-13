@@ -86,12 +86,16 @@ def test_center_outward_blocks_stop_at_both_ends_and_keep_native_32nm_geometry(t
 
 
 def test_radius_limits_are_reported_and_empty_block_boundary_terminates(tmp_path):
+    from probe_em.nucleus_session import _completion
     # z=28 is the first empty section: reaching it must not restart forever from z=27.
     result = trace_nucleus(Raw(), Model(), [90, 114, 22], tmp_path,
         NucleusOptions(box_size=48, max_radius=6, block_slices=3), threading.Event(), lambda _: None)
     assert result['metadata']['partial']
     assert all(stop['reason'] == 'radius_limit' for stop in result['metadata']['stops'].values())
     assert result['mask'].shape[0] == 11
+    phase, detail = _completion(result)
+    assert phase == 'partial'
+    assert 'z=17 (section limit)' in detail and 'z=27 (section limit)' in detail
 
 
 def test_center_component_excludes_other_objects_and_rejects_missing_center():
@@ -137,30 +141,38 @@ def make_session(raw, model, output, **kwargs):
 
 @pytest.fixture
 def session(tmp_path):
-    value = make_session(Raw(), Model(), tmp_path/'review')
+    value = make_session(Raw(), Model(), tmp_path/'review', auto_run=False)
     yield value
     if value.model.release is not None:
         value.model.release.set()
     value.close()
-    if value.future is not None:
-        value.future.result(timeout=15)
+    value.executor.shutdown(wait=True)
 
 
 def action(session, name, **data):
     session.viewer.actions.invoke('prompt-'+name, data)
 
 
+def finish(session):
+    with session.lock:
+        runs = list(session.runs.values())
+        if session.export is not None:
+            runs.append(session.export)
+    for run in runs:
+        run.future.result(timeout=15)
+
+
 def add_and_predict(session, point):
     action(session, 'positive', mousePosition=point)
     action(session, 'propagate')
-    session.future.result(timeout=15)
-    assert session.preview is not None
+    finish(session)
+    assert session.items[max(session.items)].ready
 
 
 def test_two_nuclei_share_one_center_layer_and_reload_with_distinct_colors(session, tmp_path):
     from probe_em.nucleus_session import CENTERS
     add_and_predict(session, [90, 114, 22])
-    first = session.preview['mask'].copy()
+    first = session.items[1].result['mask'].copy()
     action(session, 'clear')
     add_and_predict(session, [104, 114, 22])
     action(session, 'clear')
@@ -168,7 +180,7 @@ def test_two_nuclei_share_one_center_layer_and_reload_with_distinct_colors(sessi
     assert [layer.name for layer in state.layers if layer.type == 'annotation'] == [CENTERS]
     assert len(state.layers[CENTERS].annotations) == 2
     assert state.layers['nucleus_001'].segment_colors['1'] != state.layers['nucleus_002'].segment_colors['1']
-    assert session.review_objects.next_id == 3 and session.review_objects.active is None
+    assert session.review_objects.next_id == 3 and all(item.state == 'saved' for item in session.items.values())
     centers = json.loads((session.output/'nucleus_centers.json').read_text())
     assert len(centers['annotations']) == 2
     restored = make_session(session.raw, Model(), session.output)
@@ -197,7 +209,7 @@ def test_two_confirmations_export_a_true_sparse_union_and_keep_centers(session):
     action(session, 'accept')
     action(session, 'merge-confirm')
     action(session, 'merge-confirm')
-    session.future.result(timeout=15)
+    finish(session)
     final = session.review_objects.final
     assert final is not None
     volume = CloudVolume((session.output/final['path']/'precomputed').as_uri(), fill_missing=True, progress=False)
@@ -216,7 +228,7 @@ def test_unpredicted_center_survives_acceptance_and_restart(session):
     action(session, 'clear')
     action(session, 'accept')
     assert not session.review_objects.objects
-    assert session.review_objects.active is not None
+    assert session.items[1].state == 'waiting'
     restored = make_session(session.raw, Model(), session.output)
     try:
         assert len(restored.viewer.state.layers[CENTERS].annotations) == 1
@@ -235,18 +247,24 @@ def test_editing_center_during_prediction_discards_stale_result(session):
     with session.viewer.txn() as state:
         state.layers[CENTERS].annotations[0].point = [92, 114, 22]
     session.model.release.set()
-    session.future.result(timeout=15)
-    assert session.preview is None and not session.review_objects.objects
+    finish(session)
+    assert session.items[1].result is None and not session.review_objects.objects
+    assert session.items[1].point == (92, 114, 22)
     assert not list(session.output.glob('nucleus_*/accepted.json'))
 
 
-def test_optional_automatic_propagation_starts_on_center_placement(tmp_path):
-    value = make_session(Raw(), Model(), tmp_path/'auto', auto_run=True)
+def test_default_propagation_shows_a_closed_mesh_for_a_solid_tight_crop(tmp_path):
+    value = make_session(Raw(), Model(), tmp_path/'auto')
     try:
         action(value, 'positive', mousePosition=[90, 114, 22])
-        assert value.future is not None
-        value.future.result(timeout=15)
-        assert value.preview is not None
+        finish(value)
+        assert value.items[1].ready and not value.review_objects.objects
+        assert value.viewer.state.layers['nucleus_001_preview'].visible
+        mesh = value.volumes[1].mesh_report()
+        assert mesh['objects']['1']['triangles'] > 0
+        assert mesh['native_voxel_offset_xyz'] == [86, 110, 16]
+        assert value.items[1].result['mask'].shape == (11, 7, 7)
+        assert not list(value.output.glob('nucleus_*/accepted.json'))
     finally:
         value.close()
 
@@ -278,3 +296,294 @@ def test_corrupt_saved_mask_is_rejected_without_overwriting_review(session):
     with pytest.raises(ValueError, match='checksum'):
         NucleusReview(session.output, session.raw, 'fixture-32nm')
     assert (session.output/'nuclei.json').read_bytes() == manifest
+
+
+class ControlledModel(Model):
+    """Release individual seed sections to test scheduling without wall-clock assumptions."""
+
+    def __init__(self):
+        super().__init__()
+        self.started_on = {z: threading.Event() for z in range(17, 28)}
+        self.release_on = {z: threading.Event() for z in self.started_on}
+        self.fail_on = set()
+
+    def predict_refined(self, image, points, labels):
+        z = int(image[0, 0, 0])
+        self.started_on[z].set()
+        assert self.release_on[z].wait(15)
+        if z in self.fail_on:
+            raise RuntimeError('Test prediction failed')
+        return super().predict_refined(image, points, labels)
+
+    def release_all(self):
+        for event in self.release_on.values():
+            event.set()
+
+
+@pytest.fixture
+def concurrent_session(tmp_path):
+    model = ControlledModel()
+    value = make_session(Raw(), model, tmp_path/'parallel')
+    try:
+        yield value
+    finally:
+        model.release_all()
+        value.close()
+        value.executor.shutdown(wait=True)
+
+
+def click(value, point, **state):
+    value.viewer.actions.invoke('nucleus-click', dict(mousePosition=point, **state))
+
+
+def test_rapid_clicks_run_in_parallel_and_out_of_order_results_keep_their_ids(concurrent_session):
+    from probe_em.nucleus_session import CENTERS
+    value = concurrent_session
+    original = value.viewer.state.to_json()
+    # All three events were sent before the first annotation reached the browser.
+    for point in ([75, 110, 21.5], [90, 116, 22.5], [104, 120, 23.5]):
+        click(value, point, viewerState=original)
+    assert value.model.started_on[21].wait(5) and value.model.started_on[22].wait(5)
+    assert not value.model.started_on[23].is_set()
+    assert [j['state'] for j in value.review_status()['jobs']] == ['running', 'running', 'queued']
+    assert [c.point[2] for c in value.viewer.state.layers[CENTERS].annotations] == [21, 22, 23]
+    with value.lock:
+        second = value.runs[2].future
+    value.model.release_on[22].set()
+    second.result(timeout=10)
+    assert value.model.started_on[23].wait(5)
+    assert value.review_status()['confirm_id'] == 2 and value.review_status()['busy']
+    preview = value.viewer.state.layers['nucleus_002_preview']
+    assert preview.visible and preview.segment_colors['1'] == '#42c5f5'
+    assert value.volumes[2].mesh_report()['objects']['1']['triangles'] > 0
+    action(value, 'clear')
+    assert list(value.review_objects.objects) == [2]
+    assert 'nucleus_002' in value.viewer.state.layers and 'nucleus_002_preview' not in value.viewer.state.layers
+    assert value.review_status()['busy']
+    action(value, 'accept')
+    assert value.merge_pending is None
+    value.model.release_all()
+    finish(value)
+    assert list(value.items) == [1, 2, 3]
+    assert [item.state for item in value.items.values()] == ['ready', 'saved', 'ready']
+    assert len({item.color for item in value.items.values()}) == 3
+    assert len({r.result['folder'] for r in value.items.values()}) == 3
+    assert len(value.viewer.state.layers[CENTERS].annotations) == 3
+    assert value.review_status()['can_merge']
+    assert not list(value.output.glob('nucleus_*/video-*'))
+
+
+def test_stop_remove_and_retry_cannot_publish_stale_jobs(concurrent_session):
+    value = concurrent_session
+    original = value.viewer.state.to_json()
+    for z in [19, 20, 21, 22]:
+        click(value, [80+z, 110, z], viewerState=original)
+    assert value.model.started_on[19].wait(5) and value.model.started_on[20].wait(5)
+    with value.lock:
+        first = value.runs[1].future
+    value.queue_action('nucleus-stop-1')
+    value.queue_action('nucleus-remove-3')
+    action(value, 'undo')
+    assert list(value.items) == [1, 2] and value.items[1].state == 'stopped'
+    value.queue_action('nucleus-retry-1')
+    value.model.release_all()
+    first.result(timeout=10)
+    finish(value)
+    assert all(item.ready for item in value.items.values())
+    assert not any(value.model.started_on[z].is_set() for z in [21, 22])
+    assert value.review_objects.next_id == 5
+    assert set(value.volumes) == {1, 2}
+    action(value, 'accept')
+    action(value, 'merge-confirm')
+    action(value, 'merge-confirm')
+    finish(value)
+    assert value.review_objects.final['parents'] == [1, 2]
+    assert all(item.state == 'saved' for item in value.items.values())
+    with pytest.raises(ValueError, match='Confirmed'):
+        value.queue_action('nucleus-remove-1')
+
+
+def test_failed_job_does_not_block_others_and_ready_previews_survive_restart(concurrent_session):
+    value = concurrent_session
+    value.model.fail_on.add(21)
+    value.model.release_all()
+    for z in [21, 22, 23]:
+        click(value, [90, 114, z])
+    finish(value)
+    assert [item.state for item in value.items.values()] == ['failed', 'ready', 'ready']
+    assert 'Test prediction failed' in value.items[1].detail
+    assert not value.review_status()['can_merge']
+    value.queue_action('nucleus-confirm-3')
+    value.close()
+    restored = make_session(value.raw, Model(), value.output)
+    try:
+        assert [item.state for item in restored.items.values()] == ['failed', 'ready', 'saved']
+        assert 'nucleus_002_preview' in restored.viewer.state.layers
+        assert 'nucleus_003' in restored.viewer.state.layers
+        assert not restored.model.calls
+        action(restored, 'propagate')
+        finish(restored)
+        assert restored.items[1].ready and restored.items[2].ready
+        assert restored.items[2].result['folder'] == value.items[2].result['folder']
+        assert restored.review_status()['can_merge']
+    finally:
+        restored.close()
+
+
+def test_manual_batch_placement_duplicate_clicks_and_saved_center_protection(session):
+    session.queue_action('nucleus-clicks')
+    click(session, [90, 110, 21])
+    assert not session.items
+    action(session, 'positive', mousePosition=[90, 110, 21])
+    session.queue_action('nucleus-clicks')
+    click(session, [90.4, 110.6, 21.5])
+    click(session, [109, 112, 22])
+    assert len(session.items) == 2 and not session.runs and not session.model.calls
+    action(session, 'propagate')
+    finish(session)
+    session.queue_action('nucleus-confirm-2')
+    session.queue_action('nucleus-focus-2')
+    np.testing.assert_allclose(session.viewer.state.position, [109, 112, 22.5])
+    action(session, 'accept')
+    action(session, 'merge-confirm')
+    with session.viewer.txn() as state:
+        state.layers['nucleus_centers'].annotations[0].point = [91, 110, 21]
+    action(session, 'merge-confirm')
+    assert session.merge_pending is None and session.review_objects.final is None
+    assert session.items[1].state == 'waiting' and session.items[1].result is None
+    assert 'nucleus_001_preview' not in session.viewer.state.layers
+    assert list(session.review_objects.objects) == [2]
+
+
+def test_restart_resumes_the_queue_but_stopped_centers_wait_for_v(concurrent_session):
+    value = concurrent_session
+    for z in [19, 20, 21]:
+        click(value, [80, 110, z])
+    assert value.model.started_on[19].wait(5)
+    value.queue_action('nucleus-stop-2')
+    value.close()
+    value.model.release_all()
+    value.executor.shutdown(wait=True)
+    restored = make_session(value.raw, Model(), value.output)
+    try:
+        finish(restored)
+        assert [item.state for item in restored.items.values()] == ['ready', 'stopped', 'ready']
+        action(restored, 'propagate')
+        finish(restored)
+        assert all(item.ready for item in restored.items.values())
+    finally:
+        restored.close()
+
+
+def test_version_one_reviews_keep_confirmed_objects_and_the_active_center(session):
+    add_and_predict(session, [90, 114, 22])
+    action(session, 'clear')
+    review = session.review_objects
+    data = json.loads(review.path.read_text())
+    data['schema_version'] = 1
+    del data['pending']
+    data['active'] = {'id': 'existing-center', 'point': [97, 114, 22]}
+    review.path.write_text(json.dumps(data))
+    restored = make_session(session.raw, Model(), session.output)
+    try:
+        assert restored.items[1].state == 'saved'
+        assert restored.items[2].center == data['active']
+        assert restored.items[2].state == 'waiting' and not restored.runs
+        action(restored, 'propagate')
+        finish(restored)
+        assert restored.items[2].ready
+        assert json.loads(review.path.read_text())['schema_version'] == 2
+    finally:
+        restored.close()
+
+
+def _interrupted_predictor(connection, cancel, raw_options, model_options, workers):
+    """Simulate a child exiting mid-block and a successful replacement process."""
+    from probe_em.nucleus_workers import _trace
+    with connection:
+        point, work, options = connection.recv()
+        if model_options['interrupt']:
+            (work/'video-incomplete').mkdir()
+            (work/'video-incomplete'/'frame.jpg').write_bytes(b'incomplete')
+            (work/'prediction.npz').write_bytes(b'incomplete')
+            return
+        result = _trace(Raw(), Model(), point, work, options, cancel,
+                        lambda detail: connection.send(('progress', detail)))
+        connection.send(('complete', result))
+        assert connection.recv() is None
+
+
+def test_spawned_worker_exit_is_recoverable_without_leaving_frames(tmp_path, monkeypatch):
+    from probe_em import nucleus_workers
+    monkeypatch.setattr(nucleus_workers, '_serve', _interrupted_predictor)
+    raw, model = Raw(), Model()
+    raw.url, raw.info = 'fixture', {}
+    model.worker_options = lambda count: dict(interrupt=True)
+    value = make_session(raw, model, tmp_path/'review', workers=1)
+    try:
+        click(value, [90, 114, 22])
+        finish(value)
+        assert value.items[1].state == 'failed' and 'worker exited' in value.items[1].detail
+        assert not list(value.output.rglob('video-*')) and not list(value.output.rglob('prediction.npz'))
+        model.worker_options = lambda count: dict(interrupt=False)
+        value.queue_action('nucleus-retry-1')
+        finish(value)
+        assert value.items[1].ready and value.volumes[1].mesh_report()['objects']['1']['triangles'] > 0
+        assert not list(value.output.rglob('work-*'))
+        worker, = value.workers.processes.values()
+        assert worker.process.is_alive()
+    finally:
+        value.close()
+        value.executor.shutdown(wait=True)
+    assert not worker.process.is_alive()
+
+
+def test_toolbar_keeps_the_displayed_confirm_target_when_an_earlier_job_finishes(concurrent_session):
+    from probe_em.window_browser import WindowCollection
+    value = concurrent_session
+    collection = WindowCollection([{'name': 'Nuclei'}], lambda *args: value.viewer)
+    try:
+        collection.request(0)
+        collection.futures[0].result(timeout=5)
+        for z in [19, 20, 21]:
+            click(value, [80, 110, z])
+        assert value.model.started_on[19].wait(5) and value.model.started_on[20].wait(5)
+        with value.lock:
+            first, second = value.runs[1].future, value.runs[2].future
+        value.model.release_on[20].set()
+        second.result(timeout=10)
+        review = collection.status(0)['review']
+        assert review['confirm_id'] == 2 and review['busy'] and not review['can_merge']
+        value.model.release_on[19].set()
+        first.result(timeout=10)
+        assert collection.status(0)['review']['confirm_id'] == 2
+        review = collection.review_action(0, 'nucleus-confirm-2')['review']
+        assert review['confirm_id'] == 1 and review['busy']
+        assert [j['state'] for j in review['jobs']][:2] == ['ready', 'saved']
+        with pytest.raises(ValueError, match='Unknown nucleus'):
+            collection.review_action(0, 'nucleus-remove-99')
+        with pytest.raises(ValueError, match='completed preview'):
+            collection.review_action(0, 'nucleus-confirm-2')
+        assert list(value.review_objects.objects) == [2]
+    finally:
+        value.model.release_all()
+        collection.close()
+
+
+def test_prediction_status_write_failure_can_be_retried(concurrent_session, monkeypatch):
+    from probe_em import nucleus_review
+    value = concurrent_session
+    click(value, [90, 114, 22])
+    assert value.model.started_on[22].wait(5)
+    with monkeypatch.context() as patch:
+        def fail_write(*args):
+            raise OSError('Volume unavailable')
+        patch.setattr(nucleus_review, 'write_json', fail_write)
+        value.model.release_all()
+        finish(value)
+    assert not value.runs and value.items[1].state == 'failed'
+    assert 'Volume unavailable' in value.items[1].detail
+    assert 'nucleus_001_preview' not in value.viewer.state.layers
+    action(value, 'propagate')
+    finish(value)
+    assert value.items[1].ready

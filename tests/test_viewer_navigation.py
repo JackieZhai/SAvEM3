@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -36,6 +37,10 @@ def test_extension_delegates_assets_and_configures_each_viewer_separately(monkey
     assert json.loads(source.get('probe-em-navigation.json', '?viewer=first')[0]) == {
         'enabled': True, 'min_z': 100, 'max_z': 162}
     assert json.loads(source.get('probe-em-navigation.json', '?viewer=second')[0])['min_z'] == 500
+    first.probe_em_interactive = SimpleNamespace(object_label='nucleus')
+    second.probe_em_interactive = SimpleNamespace(object_label='object')
+    assert json.loads(source.get('probe-em-navigation.json', '?viewer=first')[0])['nucleus_controls']
+    assert 'nucleus_controls' not in json.loads(source.get('probe-em-navigation.json', '?viewer=second')[0])
     assert json.loads(source.get('probe-em-navigation.json', '?viewer=unconfigured')[0]) == {'enabled': False}
     with pytest.raises(ValueError, match='integer Z bounds'):
         install_section_navigation(first, 4.5, 8)

@@ -130,12 +130,17 @@ python probe-em/scripts/demo_windows.py \
   --output-dir .cache/fish-x-review --open
 ```
 
-Use **P → V → C** to place one positive nucleus center, propagate above and
-below its section, and confirm the nucleus. Each accepted nucleus keeps its own
-colored mask; the next nucleus receives a new color. All centers remain in a
-single `nucleus_centers` annotation layer. Propagation uses bounded blocks at
-**32 x 32 x 30 nm** without additional local realignment. See the
-[nucleus guide](probe-em/README_nuclei.md) for stopping conditions and limits.
+**Click the center of each nucleus** in a slice panel, or hover and press **P**.
+Keep placing centers while SAM2 propagates above and below each section. Two
+workers run in parallel by default. Each completed prediction appears
+automatically as a colored mask and 3D mesh. The points share a single
+`nucleus_centers` layer.
+
+Open **Queue** to locate a center, inspect a partial result, or retry a job.
+**C** confirms the preview numbered in the toolbar. You can also confirm any
+finished preview in the queue. Use `--nuclei-workers 1` to reduce memory use or
+`--no-nuclei-auto-run` to place a batch and start it with **V**.
+See the [nucleus guide](probe-em/README_nuclei.md) for controls and recovery.
 
 In process windows, **P/N** adds positive/negative points, **I** predicts a
 section, and **V** propagates through the range set with **B/E**. **C** saves

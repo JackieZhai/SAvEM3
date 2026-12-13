@@ -114,8 +114,11 @@ class WindowCollection:
         review = {'enabled': session is not None}
         if session is not None:
             with session.lock:
-                review.update(busy=session.future is not None and not session.future.done(),
-                              confirmation_stage=session.merge_pending['stage'] if session.merge_pending else None)
+                review['confirmation_stage'] = session.merge_pending['stage'] if session.merge_pending else None
+                if hasattr(session, 'review_status'):
+                    review.update(session.review_status())
+                else:
+                    review['busy'] = session.future is not None and not session.future.done()
                 if getattr(session, 'object_label', None) is not None:
                     review['object_label'] = session.object_label
         return {'index': index, 'messages': feed.snapshot() if feed is not None else [], 'review': review}
@@ -123,13 +126,17 @@ class WindowCollection:
     def review_action(self, index, operation):
         actions = {'new-object': 'prompt-clear', 'accept': 'prompt-accept',
                    'confirm': 'prompt-merge-confirm', 'cancel': 'prompt-merge-cancel'}
-        if operation not in actions:
-            raise ValueError('Unknown review action')
         with self.lock:
             viewer = self.viewers.get(index)
-            if self.closed or getattr(viewer, 'probe_em_interactive', None) is None:
-                raise ValueError('Load a process window before reviewing objects')
-        viewer.actions.invoke(actions[operation], {})
+            session = getattr(viewer, 'probe_em_interactive', None)
+            if self.closed or session is None:
+                raise ValueError('Load an interactive window before reviewing objects')
+        if operation in actions:
+            viewer.actions.invoke(actions[operation], {})
+        elif operation.startswith('nucleus-') and hasattr(session, 'queue_action'):
+            session.queue_action(operation)
+        else:
+            raise ValueError('Unknown review action')
         return self.status(index)
 
 

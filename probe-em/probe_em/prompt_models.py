@@ -93,6 +93,15 @@ class PointModel:
                          'model_config': model_config, 'weights': {},
                          'multimask_output': False, 'inference_space': 'original_native_xy'}
 
+    def worker_options(self, workers):
+        """Return serializable local settings, with a share of the feature budget."""
+        if self.backend != 'sam2':
+            raise ValueError('Nucleus propagation requires SAM2')
+        options = dict(self.runtime_options)
+        options['feature_cache_mb'] /= workers
+        return dict(backend='sam2', checkpoint=self.paths['checkpoint'], model_config=self.model_config,
+                    model_type=self.model_type, device=self.device, **options)
+
     def _load(self):
         for name, path in self.paths.items():
             self.metadata['weights'][name] = {'path': path, 'sha256': file_digest(path)}

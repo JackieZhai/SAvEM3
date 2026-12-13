@@ -1,10 +1,12 @@
-"""Persist cropped nucleus masks and export their union without a dense overview."""
+"""Persist the nucleus queue, cropped masks and sparse binary unions."""
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import gzip
 import hashlib
 import itertools
 import json
 from pathlib import Path
+import uuid
 
 import numpy as np
 
@@ -17,50 +19,95 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat()
 
 
+@dataclass(frozen=True, eq=False)
+class Nucleus:
+    """Identity and color are allocated on placement, independent of completion order."""
+    object_id: int
+    center_id: str
+    point: tuple
+    color: str
+    state: str = 'waiting'
+    result: dict | None = None
+    detail: str = ''
+
+    @property
+    def center(self):
+        return dict(id=self.center_id, point=list(self.point))
+
+    @property
+    def ready(self):
+        return self.state in ('ready', 'partial')
+
+    def record(self):
+        record = dict(object_id=self.object_id, center=self.center, color=self.color,
+                      state=self.state, detail=self.detail)
+        if self.result is not None:
+            record.update(prediction_dir=self.result['folder'].name,
+                          mask_sha256=self.result['mask_sha256'])
+        return record
+
+
 class NucleusReview:
+    """Commit immutable queue snapshots to a single manifest under the session lock."""
+
     def __init__(self, output, raw, source):
         self.output = Path(output).resolve()
         self.output.mkdir(parents=True, exist_ok=True)
         self.path = self.output/'nuclei.json'
         self.context = dict(source=str(source), shape_xyz=list(map(int, raw.shape)),
                             voxel_offset_xyz=list(map(int, raw.offset)), resolution_xyz_nm=RESOLUTION)
-        self.objects, self.next_id, self.active, self.final = {}, 1, None, None
-        if self.path.is_file():
-            data = json.loads(self.path.read_text())
-            if data.get('schema_version') != 1 or data.get('context') != self.context:
-                raise ValueError('Saved nuclei belong to another dataset or voxel grid; use a new output directory')
-            for record in data['objects']:
-                key = record['object_id']
+        self.items, self.next_id, self.final = {}, 1, None
+        if not self.path.is_file():
+            return
+        data = json.loads(self.path.read_text())
+        version = data.get('schema_version')
+        if version not in (1, 2) or data.get('context') != self.context:
+            raise ValueError('Saved nuclei belong to another dataset or voxel grid. Use a new output directory.')
+        self.next_id, self.final = data['next_object_id'], data.get('final')
+        records = [dict(record, state='saved') for record in data['objects']]
+        if version == 1 and data.get('active') is not None:
+            # One-center reviews had no durable reference to an unconfirmed mask.
+            records.append(dict(object_id=self.next_id, center=data['active'],
+                                color=object_color(self.next_id), state='waiting'))
+            self.next_id += 1
+        if version == 2:
+            records.extend(data['pending'])
+        center_ids = set()
+        for record in records:
+            key, center = record['object_id'], record['center']
+            state = record['state']
+            if (type(key) is not int or key < 1 or key in self.items
+                    or not isinstance(center['id'], str) or not center['id'] or center['id'] in center_ids
+                    or state not in ('waiting', 'queued', 'stopped', 'failed', 'ready', 'partial', 'saved')):
+                raise ValueError('Invalid or duplicate nucleus record')
+            center_ids.add(center['id'])
+            self.validate_center(center['point'])
+            item = Nucleus(key, center['id'], tuple(center['point']), record['color'],
+                           state, detail=record.get('detail', ''))
+            if item.ready or state == 'saved':
                 folder = (self.output/record['prediction_dir']).resolve()
-                if not folder.is_relative_to(self.output) or type(key) is not int or key < 1 or key in self.objects:
-                    raise ValueError('Invalid saved nucleus record')
-                with np.load(folder/'prediction.npz', allow_pickle=False) as value:
-                    result = dict(mask=value['mask_zyx'].copy(), offset=value['voxel_offset_xyz'].copy(),
-                                  center=np.array(record['center']['point']), folder=folder,
-                                  center_id=record['center']['id'], object_id=key, color=record['color'])
-                    if (not np.array_equal(value['resolution_xyz_nm'], RESOLUTION)
-                            or not np.array_equal(value['frame_z'], np.arange(result['offset'][2],
-                                                                 result['offset'][2]+len(result['mask'])))):
-                        raise ValueError('Saved nucleus section coordinates or resolution differ')
-                self._validate(result)
-                if hashlib.sha256(result['mask'].tobytes()).hexdigest() != record['mask_sha256']:
+                if folder.parent != self.output:
+                    raise ValueError('Invalid saved nucleus directory')
+                if state == 'saved' and not (folder/'accepted.json').is_file():
+                    raise ValueError('Saved nucleus is missing its confirmation')
+                result = self.load_prediction(item, folder)
+                if result['mask_sha256'] != record['mask_sha256']:
                     raise ValueError('Saved nucleus mask checksum differs')
-                self.objects[key] = result
-            if len({r['center_id'] for r in self.objects.values()}) != len(self.objects):
-                raise ValueError('Saved nucleus centers must have unique annotation IDs')
-            self.next_id, self.active, self.final = data['next_object_id'], data.get('active'), data.get('final')
-            if type(self.next_id) is not int or self.next_id <= max(self.objects, default=0):
-                raise ValueError('Invalid next nucleus ID')
-            if self.active is not None:
-                self.validate_center(self.active['point'])
-                if self.active['id'] in {result['center_id'] for result in self.objects.values()}:
-                    raise ValueError('Active center already belongs to a saved nucleus')
-            if self.final is not None:
-                folder = (self.output/self.final['path']).resolve()
-                if (not folder.is_relative_to(self.output) or not (folder/'accepted.json').is_file()
-                        or not (folder/'precomputed/info').is_file()
-                        or not set(self.final['parents']) <= self.objects.keys()):
-                    raise ValueError('Invalid saved nuclei union')
+                item = replace(item, result=result)
+            self.items[key] = item
+        self.items = dict(sorted(self.items.items()))
+        if type(self.next_id) is not int or self.next_id <= max(self.items, default=0):
+            raise ValueError('Invalid next nucleus ID')
+        if self.final is not None:
+            folder = (self.output/self.final['path']).resolve()
+            if (folder.parent != self.output or not (folder/'accepted.json').is_file()
+                    or not (folder/'precomputed/info').is_file()
+                    or not set(self.final['parents']) <= self.objects.keys()):
+                raise ValueError('Invalid saved nuclei union')
+
+    @property
+    def objects(self):
+        return {key: item.result for key, item in self.items.items() if item.state == 'saved'}
 
     def validate_center(self, center):
         center = np.asarray(center, float)
@@ -68,39 +115,75 @@ class NucleusReview:
         if center.shape != (3,) or not np.isfinite(center).all() or np.any(center < low) or np.any(center >= low+shape):
             raise ValueError('Nucleus center must be inside the 32 nm raw volume')
 
-    def _validate(self, result):
+    def validate_prediction(self, item, result):
         mask, offset = result['mask'], np.asarray(result['offset'])
         low, shape = np.array(self.context['voxel_offset_xyz']), np.array(self.context['shape_xyz'])
         if (mask.dtype != bool or mask.ndim != 3 or not mask.any()
-                or offset.shape != (3,) or not np.isfinite(offset).all() or np.any(offset != np.floor(offset))
+                or offset.shape != (3,) or offset.dtype.kind not in 'iu'
                 or np.any(offset < low) or np.any(offset+mask.shape[::-1] > low+shape)):
             raise ValueError('Nucleus mask must be nonempty and inside the 32 nm grid')
         self.validate_center(result['center'])
+        if not np.allclose(result['center'], item.point, atol=.01, rtol=0):
+            raise ValueError('Nucleus prediction belongs to a different center')
         point = np.floor(result['center']).astype(int)-offset.astype(int)
         if np.any(point < 0) or np.any(point >= mask.shape[::-1]) or not mask[tuple(point[::-1])]:
             raise ValueError('Saved nucleus mask must contain its center')
+        # Results are immutable. Rehashing every prior mask on every click would
+        # put the latency of a long review directly on the viewer thread.
+        mask.setflags(write=False)
+        result.update(object_id=item.object_id, center_id=item.center_id, color=item.color,
+                      mask_sha256=hashlib.sha256(np.ascontiguousarray(mask)).hexdigest())
 
-    def save(self, *, objects=None, next_id=None, active=..., final=...):
-        objects = self.objects if objects is None else objects
-        next_id = self.next_id if next_id is None else next_id
-        active = self.active if active is ... else active
-        final = self.final if final is ... else final
-        records = [dict(object_id=key, color=result['color'],
-                        prediction_dir=result['folder'].relative_to(self.output).as_posix(),
-                        center=dict(id=result['center_id'], point=result['center'].tolist()),
-                        mask_sha256=hashlib.sha256(result['mask'].tobytes()).hexdigest())
-                   for key, result in objects.items()]
-        write_json(self.path, dict(schema_version=1, context=self.context, objects=records,
-            next_object_id=next_id, active=active, final=final, updated_at=timestamp()))
-        self.objects, self.next_id, self.active, self.final = objects, next_id, active, final
-
-    def accept(self, preview):
-        self._validate(preview)
-        result = dict(preview, object_id=self.next_id, color=object_color(self.next_id))
-        write_json(result['folder']/'accepted.json', dict(accepted_at=timestamp(),
-            object_id=self.next_id, center_id=result['center_id'], color=result['color']))
-        self.save(objects={**self.objects, self.next_id: result}, next_id=self.next_id+1, active=None)
+    def load_prediction(self, item, folder):
+        with np.load(folder/'prediction.npz', allow_pickle=False) as value:
+            offset = value['voxel_offset_xyz']
+            result = dict(mask=value['mask_zyx'], offset=offset, center=np.array(item.point), folder=folder)
+            if (not np.array_equal(value['resolution_xyz_nm'], RESOLUTION)
+                    or offset.shape != (3,) or not np.array_equal(value['frame_z'],
+                        np.arange(offset[2], offset[2]+len(result['mask'])))
+                    or not np.array_equal(value['point_labels'], [1])
+                    or value['points_xyz'].shape != (1, 3)
+                    or not np.allclose(value['points_xyz'][0], item.point, atol=.01, rtol=0)):
+                raise ValueError('Saved nucleus coordinates or resolution differ')
+        self.validate_prediction(item, result)
         return result
+
+    def save(self, *, items=None, next_id=None, final=...):
+        items = self.items if items is None else items
+        next_id = self.next_id if next_id is None else next_id
+        final = self.final if final is ... else final
+        objects, pending = [], []
+        for item in items.values():
+            (objects if item.state == 'saved' else pending).append(item.record())
+        write_json(self.path, dict(schema_version=2, context=self.context, objects=objects,
+            next_object_id=next_id, pending=pending, final=final, updated_at=timestamp()))
+        self.items, self.next_id, self.final = items, next_id, final
+
+    def add(self, point, state):
+        self.validate_center(point)
+        key = self.next_id
+        item = Nucleus(key, uuid.uuid4().hex, tuple(map(float, point)), object_color(key), state)
+        self.save(items={**self.items, key: item}, next_id=key+1)
+        return item
+
+    def update(self, item, **changes):
+        if self.items.get(item.object_id) is not item:
+            raise ValueError('Nucleus changed during review')
+        new = replace(item, **changes)
+        self.save(items={**self.items, item.object_id: new})
+        return new
+
+    def accept(self, keys):
+        items = self.items.copy()
+        for key in keys:
+            item = items[key]
+            if not item.ready:
+                raise ValueError('Only a completed preview can be confirmed')
+            result = item.result
+            write_json(result['folder']/'accepted.json', dict(accepted_at=timestamp(),
+                object_id=key, center_id=item.center_id, color=item.color, partial=item.state == 'partial'))
+            items[key] = replace(item, state='saved')
+        self.save(items=items)
 
 
 def export_union(objects, folder, cancel, progress):
@@ -113,11 +196,13 @@ def export_union(objects, folder, cancel, progress):
     low = np.min([r['offset'] for r in values], axis=0)
     high = np.max([r['offset']+r['mask'].shape[::-1] for r in values], axis=0)
     chunk_size = np.array([64, 64, 32])
-    chunks = set()
+    chunks = {}
     for result in values:
+        check_cancelled(cancel)
         start = (result['offset']-low)//chunk_size
         end = (result['offset']+result['mask'].shape[::-1]-1-low)//chunk_size
-        chunks.update(itertools.product(*(range(int(a), int(b)+1) for a, b in zip(start, end))))
+        for chunk in itertools.product(*(range(int(a), int(b)+1) for a, b in zip(start, end))):
+            chunks.setdefault(chunk, []).append(result)
     files = []
     voxels = 0
     for index, chunk in enumerate(sorted(chunks)):
@@ -125,7 +210,7 @@ def export_union(objects, folder, cancel, progress):
         first = low+np.array(chunk)*chunk_size
         last = np.minimum(high, first+chunk_size)
         merged = np.zeros(last-first, dtype=np.uint8)
-        for result in values:
+        for result in chunks[chunk]:
             begin, end = np.maximum(first, result['offset']), np.minimum(last, result['offset']+result['mask'].shape[::-1])
             if np.any(begin >= end):
                 continue

@@ -1,8 +1,8 @@
-"""Positive-only nucleus review with one persistent center annotation layer."""
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
-import json
-from pathlib import Path
+"""Asynchronous, positive-only nucleus review with one shared annotation layer."""
+from collections import Counter
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, field, replace
+import re
 import threading
 import time
 import uuid
@@ -10,294 +10,453 @@ import uuid
 import neuroglancer
 import numpy as np
 
-from probe_em.meshes import MeshVolume
-from probe_em.nuclei import NucleusOptions, trace_nucleus
+from probe_em.nuclei import NucleusOptions
 from probe_em.nucleus_review import NucleusReview, export_union
+from probe_em.nucleus_workers import NucleusWorkers, nucleus_volume
 from probe_em.propagation import PropagationCancelled, check_cancelled
-from probe_em.review_objects import object_color, write_json
+from probe_em.review_objects import write_json
 from probe_em.viewer_navigation import install_section_navigation
 from probe_em.viewer_status import set_status
 
 
 CENTERS = 'nucleus_centers'
-HELP = ('P: nucleus center; V: propagate up/down; C: confirm nucleus and start next; '
-        'U: remove active center; X: stop; D/F: slices; Y: accept/save all (two confirmations).')
+HELP = ('C confirms the next preview. V starts waiting or stopped centers and retries failures. '
+        'U removes the last unconfirmed center. X stops pending work. D/F moves through sections. '
+        'Y saves the union after two confirmations.')
+
+
+@dataclass
+class _Run:
+    cancel: threading.Event = field(default_factory=threading.Event)
+    future: Future | None = None
+    progress: str = ''
+
+
+def _mask_name(key, saved=False):
+    return f'nucleus_{key:03d}' + ('' if saved else '_preview')
+
+
+def _completion(result):
+    trace = result['metadata']
+    detail = f'{len(result["mask"])} sections.'
+    if trace['partial']:
+        first = int(result['offset'][2])
+        last = first + len(result['mask']) - 1
+        reasons = {'area_jump': 'abrupt area increase', 'xy_boundary': 'crop edge',
+                   'radius_limit': 'section limit', 'volume_boundary': 'dataset edge'}
+        ends = []
+        for direction, stop in trace['stops'].items():
+            reason = stop['reason']
+            if reason != 'empty':
+                z = first if int(direction) < 0 else last
+                ends.append(f'z={z} ({reasons.get(reason, reason)})')
+        return 'partial', f'{detail} Inspect the preview at {" and ".join(ends)}.'
+    return 'ready', detail
 
 
 class NucleusSession:
     object_label = 'nucleus'
 
-    def __init__(self, viewer, raw, model, output, source, *, options=None, auto_run=False):
+    def __init__(self, viewer, raw, model, output, source, *, options=None, auto_run=True, workers=2):
+        if type(workers) is not int or not 1 <= workers <= 8:
+            raise ValueError('Nucleus workers must be an integer from 1 to 8')
         self.viewer, self.raw, self.model = viewer, raw, model
-        self.output = Path(output)
         self.options = options or NucleusOptions()
-        self.auto_run = auto_run
+        self.auto_run, self.click_centers = auto_run, True
         self.review_objects = NucleusReview(output, raw, source)
+        self.output = self.review_objects.output
         self.lock = threading.RLock()
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='nucleus-review')
-        self.future, self.preview, self.merge_pending = None, None, None
+        self.executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix='nucleus-review')
+        self.workers = NucleusWorkers(raw, model, self.review_objects, self.options, viewer.state.dimensions, workers)
+        self.runs = {}
+        self.confirm_id = None
+        self.export = None
+        self.closed = False
+        self.annotation_error = ''
+        self.merge_pending = None
         self.confirmation_bindings = {}
-        self.cancel_event = threading.Event()
-        self.generation, self.closed = 0, False
-        self.volumes = {}
+        self.volumes = {key: nucleus_volume(item.result, viewer.state.dimensions)
+                        for key, item in self.items.items() if item.result is not None}
+        if not auto_run and any(item.state == 'queued' for item in self.items.values()):
+            self.review_objects.save(items={k: replace(v, state='waiting') if v.state == 'queued' else v
+                                            for k, v in self.items.items()})
         viewer.probe_em_interactive = self
-        with viewer.txn() as state:
-            for key, result in self.review_objects.objects.items():
-                self._render_mask(state, f'nucleus_{key:03d}', result)
-            self._render_centers(state)
-            state.selected_layer.layer = CENTERS
-            if self.review_objects.final is not None:
-                self._render_union(state)
-        self._save_centers_layer()
-        with viewer.config_state.txn() as state:
-            if 'overview-navigation' in state.status_messages:
-                del state.status_messages['overview-navigation']
-        callbacks = {'prompt-positive': self.add_center, 'prompt-negative': self.reject_negative,
-                     'prompt-propagate': self.propagate, 'prompt-clear': self.new_object,
-                     'prompt-undo': self.undo, 'prompt-stop': self.stop,
+        self._refresh(initial=True)
+        self._bind()
+        with self.lock:
+            for item in self.items.values():
+                if item.state == 'queued':
+                    self._submit(item)
+            self.status('Completed meshes appear automatically.')
+
+    @property
+    def items(self):
+        return self.review_objects.items
+
+    def _bind(self):
+        callbacks = {'prompt-positive': self.add_center, 'nucleus-click': self.click,
+                     'prompt-negative': self.reject_negative, 'prompt-propagate': self.propagate,
+                     'prompt-clear': self.new_object, 'prompt-undo': self.undo, 'prompt-stop': self.stop,
                      'prompt-accept': self.request_merge, 'prompt-merge-confirm': self.confirm_merge,
                      'prompt-merge-cancel': self.cancel_merge,
-                     'prompt-previous-section': lambda a: self.navigate(a, -1),
-                     'prompt-next-section': lambda a: self.navigate(a, 1)}
+                     'prompt-previous-section': lambda a: self.navigate(-1),
+                     'prompt-next-section': lambda a: self.navigate(1)}
         for name, callback in callbacks.items():
-            viewer.actions.add(name, self._guard(callback))
-        with viewer.config_state.txn() as state:
+            self.viewer.actions.add(name, self._guard(callback))
+        with self.viewer.config_state.txn() as state:
+            if 'overview-navigation' in state.status_messages:
+                del state.status_messages['overview-navigation']
             for scope in (state.input_event_bindings.viewer, state.input_event_bindings.slice_view):
                 for key, action in [('p', 'positive'), ('n', 'negative'), ('v', 'propagate'), ('c', 'clear'),
                                     ('u', 'undo'), ('x', 'stop'), ('y', 'accept'),
                                     ('d', 'previous-section'), ('f', 'next-section')]:
                     scope[f'key{key}'] = 'prompt-'+action
-        install_section_navigation(viewer, int(raw.offset[2]), int(raw.offset[2]+raw.shape[2]-1))
-        self.status('Place a positive point at the center of one nucleus.')
+            state.input_event_bindings.slice_view['at:click0'] = 'nucleus-click'
+        install_section_navigation(self.viewer, int(self.raw.offset[2]), int(self.raw.offset[2]+self.raw.shape[2]-1))
 
     def status(self, message, controls=True):
-        mode = 'Placing P starts propagation automatically. ' if self.auto_run else ''
-        set_status(self.viewer, 'probe-em-interactive',
-            f'Nucleus {self.review_objects.next_id}; {len(self.review_objects.objects)} saved. '
-            f'32 x 32 x 30 nm; local realignment OFF. {mode}{message}' + (' '+HELP if controls else ''))
+        counts = Counter(self._state(item) for item in self.items.values())
+        summary = (f'{counts["running"]} running · {counts["queued"]} queued · '
+                   f'{counts["ready"]} ready · {counts["partial"]} partial · {counts["saved"]} saved')
+        for state in ('failed', 'stopped', 'waiting'):
+            if counts[state]:
+                summary += f' · {counts[state]} {state}'
+        placement = 'Click or press P' if self.click_centers else 'Press P'
+        action = 'queue a center' if self.auto_run else 'mark centers'
+        help_text = f' {placement} to {action}. {HELP}' if controls else ''
+        if self.annotation_error:
+            message = f'{self.annotation_error} {message}'
+        set_status(self.viewer, 'probe-em-interactive', f'{summary}. {message}{help_text}')
+
+    def _state(self, item):
+        run = self.runs.get(item.object_id)
+        return 'running' if run is not None and run.progress else item.state
+
+    def _next_preview(self):
+        # A late completion must not change the target of an already displayed C button.
+        if self.confirm_id not in self.items or not self.items[self.confirm_id].ready:
+            self.confirm_id = next((k for k, item in self.items.items() if item.ready), None)
+        return self.confirm_id
+
+    def review_status(self):
+        """Return a consistent, JSON-safe snapshot for the toolbar."""
+        with self.lock:
+            jobs = []
+            for key, item in self.items.items():
+                run = self.runs.get(key)
+                jobs.append(dict(id=key, color=item.color, point=list(item.point), state=self._state(item),
+                                 detail=run.progress if run else item.detail))
+            return dict(busy=bool(self.runs) or self.export is not None, exporting=self.export is not None,
+                        workers=self.workers.max_workers, click_centers=self.click_centers, auto_run=self.auto_run,
+                        jobs=jobs, confirm_id=self._next_preview(),
+                        can_merge=self.export is None and bool(self.items)
+                        and all(item.result is not None for item in self.items.values()))
 
     def _guard(self, callback):
         def invoke(action):
-            try:
-                with self.lock:
-                    if self.closed:
-                        return
+            with self.lock:
+                if self.closed:
+                    return
+                try:
                     if self.merge_pending and callback not in (self.request_merge, self.confirm_merge, self.cancel_merge):
                         self._cancel_merge()
+                    self._sync_edits()
                     return callback(action)
-            except Exception as error:
-                self._cancel_merge()
-                self.status(f'{type(error).__name__}: {error}')
+                except Exception as error:
+                    self._cancel_merge()
+                    self.status(f'{type(error).__name__}: {error}')
         return invoke
 
-    def _busy(self):
-        return self.future is not None and not self.future.done()
-
-    def _pending(self, state=None):
-        state = self.viewer.state if state is None else state
-        known = {r['center_id']: r for r in self.review_objects.objects.values()}
-        pending = []
-        for annotation in state.layers[CENTERS].annotations:
-            if annotation.type != 'point':
-                raise ValueError('Use only positive point annotations for nucleus centers')
-            point = np.asarray(annotation.point, dtype=float).copy()
-            point[2] = np.floor(point[2])
-            if annotation.id in known:
-                if not np.allclose(point, known[annotation.id]['center'], atol=.01, rtol=0):
-                    raise ValueError('A saved center was moved; restore it before tracing another nucleus')
-            else:
-                self.review_objects.validate_center(point)
-                pending.append(dict(id=annotation.id, point=point.tolist()))
-        if len(pending) > 1:
-            raise ValueError('Use one active nucleus center at a time; confirm each nucleus with C')
-        return pending[0] if pending else None
-
-    @staticmethod
-    def _same(first, second):
-        if first is None or second is None:
-            return first is second
-        return first['id'] == second['id'] and np.allclose(first['point'], second['point'], atol=.01, rtol=0)
-
-    def _check_client(self, action):
-        if action is not None and CENTERS in action.viewer_state.layers:
-            if not self._same(self._pending(), self._pending(action.viewer_state)):
-                raise ValueError('Center edits are still synchronizing; wait and retry')
-
-    def _render_centers(self, state):
-        annotations = [neuroglancer.PointAnnotation(id=r['center_id'], point=r['center'],
-            description=f'Nucleus {key:03d} (saved)') for key, r in self.review_objects.objects.items()]
-        if self.review_objects.active is not None:
-            point = self.review_objects.active
-            annotations.append(neuroglancer.PointAnnotation(id=point['id'], point=point['point'],
-                description=f'Nucleus {self.review_objects.next_id:03d} (active)'))
-        state.layers[CENTERS] = neuroglancer.LocalAnnotationLayer(
-            dimensions=state.dimensions, annotation_color='#00ff80', annotations=annotations)
-
-    def _save_centers_layer(self):
-        write_json(self.output/'nucleus_centers.json', self.viewer.state.layers[CENTERS].layer.to_json())
-
-    def _render_mask(self, state, name, result):
-        source = MeshVolume(result['mask'].transpose(2, 1, 0).astype(np.uint8),
-                            dimensions=state.dimensions, voxel_offset=result['offset'])
-        self.volumes[name] = source
-        state.layers[name] = neuroglancer.SegmentationLayer(source=source, segments=[1],
-            segment_colors={'1': result.get('color', object_color(self.review_objects.next_id))},
-            selected_alpha=.45, hover_highlight=False, pick=False)
-
-    def _render_union(self, state):
-        parents = self.review_objects.final['parents']
-        state.layers['nuclei_final'] = neuroglancer.SegmentationLayer(
-            source=[self.volumes[f'nucleus_{key:03d}'] for key in parents], segments=[1],
-            segment_colors={'1': '#ffffff'}, selected_alpha=.45, hover_highlight=False, pick=False)
-        for key in parents:
-            state.layers[f'nucleus_{key:03d}'].visible = False
-
-    def _invalidate(self):
-        self.cancel_event.set()
-        self.generation += 1
-        self.preview = None
-        self._cancel_merge()
+    def _refresh(self, *, initial=False, show_union=False):
+        """Publish masks and centers together, preserving the current view and layer settings."""
+        self._next_preview()
+        annotations = [neuroglancer.PointAnnotation(id=item.center_id, point=item.point,
+            description=f'Nucleus {key:03d} ({self._state(item)})') for key, item in self.items.items()]
+        final = self.review_objects.final
         with self.viewer.txn() as state:
-            if 'nucleus_preview' in state.layers:
-                del state.layers['nucleus_preview']
-        self.volumes.pop('nucleus_preview', None)
+            if CENTERS in state.layers:
+                state.layers[CENTERS].annotations = annotations
+            else:
+                state.layers[CENTERS] = neuroglancer.LocalAnnotationLayer(
+                    dimensions=state.dimensions, annotation_color='#00ff80', annotations=annotations)
+            if initial:
+                state.selected_layer.layer = CENTERS
+            for key in list(self.volumes):
+                if key not in self.items or self.items[key].result is None:
+                    self.volumes.pop(key)
+                    if _mask_name(key) in state.layers:
+                        del state.layers[_mask_name(key)]
+                    continue
+                item = self.items[key]
+                name = _mask_name(key, item.state == 'saved')
+                if item.state == 'saved' and _mask_name(key) in state.layers:
+                    state.layers[_mask_name(key)].name = name
+                if name not in state.layers:
+                    state.layers[name] = neuroglancer.SegmentationLayer(source=self.volumes[key], segments=[1],
+                        segment_colors={'1': item.color}, selected_alpha=.45, hover_highlight=False, pick=False)
+            if final and (show_union or initial and set(final['parents']) == self.items.keys()):
+                state.layers['nuclei_final'] = neuroglancer.SegmentationLayer(
+                    source=[self.volumes[k] for k in final['parents']], segments=[1],
+                    segment_colors={'1': '#ffffff'}, selected_alpha=.45, hover_highlight=False, pick=False)
+                for key in final['parents']:
+                    state.layers[_mask_name(key, True)].visible = False
+            elif final and 'nuclei_final' in state.layers and state.layers['nuclei_final'].visible:
+                state.layers['nuclei_final'].visible = False
+                for key in final['parents']:
+                    state.layers[_mask_name(key, True)].visible = True
+        # The manifest is authoritative. A failed copy of the annotation layer
+        # must not leave a persisted center queued without a worker.
+        try:
+            write_json(self.output/'nucleus_centers.json', self.viewer.state.layers[CENTERS].layer.to_json())
+            self.annotation_error = ''
+        except OSError as error:
+            self.annotation_error = f'Could not update nucleus_centers.json ({error}).'
+
+    def _sync_edits(self):
+        """Invalidate only the jobs whose annotations moved or disappeared."""
+        state = self.viewer.state
+        if CENTERS not in state.layers:
+            self._refresh()
+            return
+        annotations = {a.id: a for a in state.layers[CENTERS].annotations}
+        items = self.items.copy()
+        changed, restore = [], False
+        for key, item in self.items.items():
+            annotation = annotations.pop(item.center_id, None)
+            point = None
+            if annotation is not None and annotation.type == 'point':
+                point = np.asarray(annotation.point, float).copy()
+                point[2] = np.floor(point[2])
+                if np.allclose(point, item.point, atol=.01, rtol=0):
+                    continue
+            if item.state == 'saved':
+                restore = True
+                continue
+            if point is None:
+                del items[key]
+            else:
+                try:
+                    self.review_objects.validate_center(point)
+                except ValueError:
+                    restore = True
+                    continue
+                items[key] = replace(item, point=tuple(point.tolist()), state='waiting',
+                                     result=None, detail='Moved. Press V to predict again.')
+            changed.append(key)
+        if changed:
+            self.review_objects.save(items=items)
+            for key in changed:
+                self._cancel_run(key)
+            self._cancel_merge()
+        if changed or restore or annotations:
+            self._refresh()
+            if restore or annotations:
+                self.status('Saved centers are fixed. Use a slice click or P to add centers inside the raw volume.')
+            else:
+                self.status('Center edits applied. Press V to predict moved centers.')
+
+    def click(self, action):
+        if self.click_centers:
+            self.add_center(action)
 
     def add_center(self, action):
-        if self._busy():
-            raise ValueError('Wait for propagation to finish, or press X to stop it')
-        self._check_client(action)
-        if self._pending() is not None:
-            raise ValueError('Confirm the current nucleus with C, or remove its center with U')
         if action.mouse_voxel_coordinates is None:
-            raise ValueError('Hover over an XY section before placing the nucleus center')
-        center = np.asarray(action.mouse_voxel_coordinates, float).copy()
-        center[2] = np.floor(self.viewer.state.position[2])
-        self.review_objects.validate_center(center)
-        self._invalidate()
-        self.review_objects.save(active=dict(id=uuid.uuid4().hex, point=center.tolist()))
-        with self.viewer.txn() as state:
-            self._render_centers(state)
-            if 'nuclei_final' in state.layers:
-                state.layers['nuclei_final'].visible = False
-            state.selected_layer.layer = CENTERS
-        self._save_centers_layer()
+            raise ValueError('Hover over a slice before placing the nucleus center')
+        # The click carries its own XYZ. Earlier clicks may not yet be present
+        # in the client's annotation snapshot, especially during fast scrolling.
+        point = np.asarray(action.mouse_voxel_coordinates, float).copy()
+        self.review_objects.validate_center(point)
+        point[2] = np.floor(point[2])
+        for item in self.items.values():
+            if np.array_equal(np.floor(item.point), np.floor(point)):
+                self.status(f'Nucleus {item.object_id} already has a center here.')
+                return
+        item = self.review_objects.add(point, 'queued' if self.auto_run else 'waiting')
+        self._refresh()
         if self.auto_run:
-            self.propagate()
-        else:
-            self.status('Center added. Press V to propagate above and below it.')
+            self._submit(item)
+        self.status(f'Center {item.object_id} added.')
 
     def reject_negative(self, _=None):
         raise ValueError('Nuclei mode uses positive center points only')
 
-    def undo(self, _=None):
-        self._invalidate()
-        self.review_objects.save(active=None)
-        with self.viewer.txn() as state:
-            self._render_centers(state)
-        self._save_centers_layer()
-        self.status('Active center removed. Saved nuclei and their centers are retained.')
-
-    def stop(self, _=None):
-        self._invalidate()
-        self.status('Stop requested; the current model step may finish first. The center is retained.')
-
-    def navigate(self, action, step):
+    def navigate(self, step):
         with self.viewer.txn() as state:
             position = np.asarray(state.position).copy()
             position[2] = np.clip(np.floor(position[2])+step, self.raw.offset[2],
-                                   self.raw.offset[2]+self.raw.shape[2]-1)+.5
+                                  self.raw.offset[2]+self.raw.shape[2]-1)+.5
             state.position = position
 
-    def propagate(self, action=None):
-        if self._busy():
-            raise ValueError('Propagation is running; X stops it')
-        self._check_client(action)
-        center = self._pending()
-        if center is None:
-            raise ValueError('Place a nucleus center with P before propagating')
-        self._invalidate()
-        self.review_objects.save(active=center)
-        self._save_centers_layer()
-        generation = self.generation
-        self.cancel_event = threading.Event()
-        self.future = self.executor.submit(self._predict, center, generation, self.cancel_event)
+    def _submit(self, item):
+        run = self.runs[item.object_id] = _Run()
+        run.future = self.executor.submit(self._predict, item, run)
+        return run.future
 
-    def _predict(self, center, generation, cancel):
-        folder = self.output/('nucleus_'+uuid.uuid4().hex)
-        folder.mkdir()
-        metadata = dict(schema_version=1, status='running', center=center,
-                        created_at=datetime.now(timezone.utc).isoformat(),
-                        context=self.review_objects.context)
+    def _cancel_run(self, key):
+        run = self.runs.pop(key, None)
+        if run is not None:
+            run.cancel.set()
+            run.future.cancel()
+
+    def _predict(self, item, run):
+        key = item.object_id
+
         def progress(message):
-            check_cancelled(cancel)
             with self.lock:
-                if self.closed or self.generation != generation or not self._same(center, self._pending()):
-                    raise PropagationCancelled('Center changed; stale nucleus result discarded')
-                self.status(message+' X stops.')
-        try:
-            write_json(folder/'metadata.json', metadata)
-            result = trace_nucleus(self.raw, self.model, center['point'], folder, self.options, cancel, progress)
-            progress('Preparing nucleus preview.')
-            with self.lock:
-                check_cancelled(cancel)
-                if self.closed or generation != self.generation or not self._same(center, self._pending()):
-                    raise PropagationCancelled('Center changed before publishing the nucleus preview')
-                result.update(folder=folder, center_id=center['id'], generation=generation)
-                metadata.update(result['metadata'], model=self.model.metadata, status='complete')
-                np.savez_compressed(folder/'prediction.npz', mask_zyx=result['mask'],
-                    voxel_offset_xyz=result['offset'], resolution_xyz_nm=self.raw.resolution,
-                    frame_z=np.arange(result['offset'][2], result['offset'][2]+len(result['mask'])),
-                    points_xyz=result['center'][None], point_labels=np.array([1]))
-                write_json(folder/'metadata.json', metadata)
-                self.preview = result
-                with self.viewer.txn() as state:
-                    self._render_mask(state, 'nucleus_preview', result)
-                warning = ('Preview is partial: '+', '.join(sorted({v['reason'] for v in result['metadata']['stops'].values()
-                            if v['reason'] != 'empty'}))+'. Increase crop/radius or inspect the stopping section. '
-                           if result['metadata']['partial'] else '')
-                self.status(warning+f'Preview: {len(result["mask"])} sections. Inspect, then confirm with C.')
-        except Exception as error:
-            metadata.update(status='cancelled' if isinstance(error, PropagationCancelled) else 'failed',
-                            error=f'{type(error).__name__}: {error}')
-            write_json(folder/'metadata.json', metadata)
-            with self.lock:
-                if not self.closed and self.generation == generation:
-                    self.preview = None
-                    self.status(f'Nucleus propagation {metadata["status"]}: {error}')
+                if self.runs.get(key) is run and not self.closed:
+                    run.progress = message
 
-    def _ready(self, action=None):
-        if self._busy():
-            raise ValueError('Wait for the current task before accepting')
-        self._check_client(action)
-        pending = self._pending()
-        if pending is not None:
-            if (self.preview is None or self.preview['generation'] != self.generation
-                    or not self._same(pending, dict(id=self.preview['center_id'], point=self.preview['center']))):
-                raise ValueError('Run V for the current center before confirming; the center is retained')
-        elif self.preview is not None:
-            raise ValueError('The preview center was removed; place a center and run V again')
-        return pending
+        with self.lock:
+            if self.closed or self.runs.get(key) is not run:
+                return
+            run.progress = 'Starting SAM2.'
+            self.status(f'Predicting nucleus {key}.')
+        try:
+            result, volume = self.workers.predict(item, run.cancel, progress)
+            phase, detail = _completion(result)
+        except Exception as error:
+            result = volume = None
+            phase = 'stopped' if isinstance(error, PropagationCancelled) else 'failed'
+            detail = f'{type(error).__name__}: {error}'
+        with self.lock:
+            if self.closed or self.runs.get(key) is not run:
+                return
+            self._sync_edits()
+            if self.items.get(key) is not item or self.runs.get(key) is not run:
+                return
+            self.runs.pop(key)
+            try:
+                self.review_objects.update(item, state=phase, result=result, detail=detail)
+            except OSError as error:
+                # The last durable manifest still has this center queued. Keep
+                # retry available in the live session if storage is unavailable.
+                phase, detail = 'failed', f'Could not save prediction status ({error}). Retry this center.'
+                self.review_objects.items = {**self.items, key: replace(item, state=phase, detail=detail)}
+                volume = None
+            if volume is not None:
+                self.volumes[key] = volume
+            self._refresh()
+            self.status(f'Nucleus {key} {phase}. {detail}')
+
+    def _start(self, keys):
+        items = self.items.copy()
+        for key in keys:
+            item = items[key]
+            if item.state not in ('waiting', 'stopped', 'failed', 'partial', 'ready'):
+                raise ValueError(f'Nucleus {key} cannot be restarted')
+            items[key] = replace(item, state='queued', result=None, detail='')
+        self.review_objects.save(items=items)
+        self._refresh()
+        for key in keys:
+            self._submit(items[key])
+        self.status(f'Queued {len(keys)} center(s).')
+
+    def propagate(self, _=None):
+        keys = [k for k, item in self.items.items() if item.state in ('waiting', 'stopped', 'failed')]
+        if not keys:
+            self.status('No centers to start. Add another point or use the queue to retry a preview.')
+            return
+        self._start(keys)
+
+    def _stop(self, keys):
+        items = self.items.copy()
+        for key in keys:
+            if key not in self.runs:
+                raise ValueError(f'Nucleus {key} is no longer running')
+            items[key] = replace(items[key], state='stopped', detail='Press V or Retry to resume.')
+        self.review_objects.save(items=items)
+        for key in keys:
+            self._cancel_run(key)
+        self._refresh()
+        self.status('Stop requested. Centers and completed masks are retained.')
+
+    def stop(self, _=None):
+        if self.export is not None:
+            self.export.cancel.set()
+        if self.runs:
+            self._stop(list(self.runs))
+        elif self.export is not None:
+            self.status('Stopping the union export.')
+        else:
+            self.status('No pending work to stop.')
+
+    def _remove(self, key):
+        if self.items[key].state == 'saved':
+            raise ValueError('Confirmed nuclei cannot be removed from the queue')
+        self.review_objects.save(items={k: item for k, item in self.items.items() if k != key})
+        self._cancel_run(key)
+        self._refresh()
+        self.status(f'Removed unconfirmed center {key}.')
+
+    def undo(self, _=None):
+        key = next((k for k in reversed(self.items) if self.items[k].state != 'saved'), None)
+        if key is None:
+            raise ValueError('There are no unconfirmed centers to remove')
+        self._remove(key)
+
+    def _accept(self, key):
+        self.review_objects.accept([key])
+        self._refresh()
+        self.status(f'Confirmed nucleus {key}. Its mask and center are retained.')
 
     def new_object(self, action=None):
-        if self._ready(action) is None:
-            raise ValueError('Place a nucleus center and run V before confirming')
-        result = self.review_objects.accept(self.preview)
-        self._invalidate()
-        with self.viewer.txn() as state:
-            self._render_mask(state, f'nucleus_{result["object_id"]:03d}', result)
-            self._render_centers(state)
-            state.selected_layer.layer = CENTERS
-        self._save_centers_layer()
-        self.status(f'Confirmed nucleus {result["object_id"]}. Place the next center; its mask uses a new color.')
+        key = self._next_preview()
+        if key is None:
+            raise ValueError('There are no completed previews to confirm')
+        if (action is not None and CENTERS in action.viewer_state.layers
+                and _mask_name(key) not in action.viewer_state.layers):
+            raise ValueError('Wait for the selected preview to appear before confirming')
+        self._accept(key)
 
-    def _merge_signature(self, action=None):
-        pending = self._ready(action)
-        if not self.review_objects.objects and pending is None:
+    def _toggle_clicks(self):
+        self.click_centers = not self.click_centers
+        with self.viewer.config_state.txn() as state:
+            bindings = state.input_event_bindings.slice_view
+            if self.click_centers:
+                bindings['at:click0'] = 'nucleus-click'
+            elif 'at:click0' in bindings:
+                del bindings['at:click0']
+        self.status('Click placement enabled.' if self.click_centers else 'Click placement paused. P still adds centers.')
+
+    def queue_action(self, operation):
+        """Route toolbar actions by stable ID, never by a changing list position."""
+        with self.lock:
+            if self.closed:
+                raise ValueError('Nucleus session closed')
+            self._cancel_merge()
+            self._sync_edits()
+            if operation == 'nucleus-clicks':
+                return self._toggle_clicks()
+            match = re.fullmatch(r'nucleus-(focus|confirm|stop|retry|remove)-([1-9][0-9]*)', operation)
+            if not match or int(match[2]) not in self.items:
+                raise ValueError('Unknown nucleus or queue action')
+            action, key = match[1], int(match[2])
+            if action == 'focus':
+                point = list(self.items[key].point)
+                point[2] += .5
+                with self.viewer.txn() as state:
+                    state.position = point
+                self.status(f'Centered on nucleus {key}.')
+            elif action == 'confirm':
+                self._accept(key)
+            elif action == 'stop':
+                self._stop([key])
+            elif action == 'retry':
+                self._start([key])
+            else:
+                self._remove(key)
+
+    def _merge_signature(self):
+        if self.export is not None:
+            raise ValueError('The combined mask is already being saved')
+        if not self.items:
             raise ValueError('Trace at least one nucleus before accepting all')
-        return (tuple(self.review_objects.objects), json.dumps(pending, sort_keys=True))
+        if any(item.result is None for item in self.items.values()):
+            raise ValueError('Finish, retry or remove unresolved centers in the queue before saving all nuclei')
+        return tuple(self.items.values())
 
-    def request_merge(self, action=None):
-        signature = self._merge_signature(action)
+    def request_merge(self, _=None):
+        signature = self._merge_signature()
         self._cancel_merge()
         self.merge_pending = dict(stage=1, signature=signature, expires=time.monotonic()+60)
         with self.viewer.config_state.txn() as state:
@@ -306,7 +465,9 @@ class NucleusSession:
                 for key, value in [('enter', 'prompt-merge-confirm'), ('escape', 'prompt-merge-cancel')]:
                     self.confirmation_bindings[scope, key] = bindings.get(key)
                     bindings[key] = value
-        self.status('Accept/save all nuclei as a binary union? Confirmation 1/2: Enter continues; Esc cancels.', False)
+        partial = sum(item.state == 'partial' for item in signature)
+        self.status(f'Save all {len(signature)} nuclei, including {partial} partial previews? '
+                    'Confirmation 1/2. Enter continues. Esc cancels.', False)
 
     def _cancel_merge(self):
         self.merge_pending = None
@@ -325,40 +486,57 @@ class NucleusSession:
         self._cancel_merge()
         self.status('Acceptance cancelled. Nuclei and centers are retained.')
 
-    def confirm_merge(self, action=None):
+    def confirm_merge(self, _=None):
         pending = self.merge_pending
         if pending is None or time.monotonic() > pending['expires']:
-            raise ValueError('Request acceptance again; no active confirmation remains')
-        if pending['signature'] != self._merge_signature(action):
-            raise ValueError('Nuclei or center changed; request acceptance again')
+            raise ValueError('Request acceptance again. No active confirmation remains.')
+        if pending['signature'] != self._merge_signature():
+            raise ValueError('Nuclei or centers changed. Request acceptance again.')
         if pending['stage'] == 1:
             pending['stage'] = 2
-            self.status('Confirmation 2/2: Enter saves the union. All nucleus layers and centers are retained. Esc cancels.', False)
+            self.status('Confirmation 2/2. Enter saves the union. All layers and centers are retained. Esc cancels.', False)
             return
-        if self.preview is not None:
-            self.new_object(action)
         self._cancel_merge()
-        self.cancel_event = threading.Event()
-        self.future = self.executor.submit(self._export, self.cancel_event)
+        self.review_objects.accept([k for k, item in self.items.items() if item.ready])
+        self._refresh()
+        self.export = _Run()
+        # A later click may start another job while this exact snapshot exports.
+        self.export.future = self.executor.submit(self._export, self.review_objects.objects, self.export)
 
-    def _export(self, cancel):
+    def _export(self, objects, run):
+        def progress(message):
+            with self.lock:
+                if not self.closed:
+                    self.status(message)
+
         folder = self.output/('union_'+uuid.uuid4().hex)
         try:
-            final = export_union(self.review_objects.objects, folder, cancel, self.status)
+            final = export_union(objects, folder, run.cancel, progress)
             with self.lock:
-                check_cancelled(cancel)
+                check_cancelled(run.cancel)
+                if self.closed:
+                    return
                 self.review_objects.save(final=final)
-                with self.viewer.txn() as state:
-                    self._render_union(state)
-                self.status('Accepted/saved the binary union. Individual nuclei and the shared center layer are retained.')
+                if self.items.keys() == objects.keys():
+                    self._refresh(show_union=True)
+                self.status(f'Saved the combined mask for {len(objects)} nuclei. Individual objects are retained.')
         except Exception as error:
             with self.lock:
                 if not self.closed:
-                    self.status(f'Union export failed: {error}. Saved nuclei are retained.')
+                    self.status(f'Union export stopped. {error}. Saved nuclei are retained.')
+        finally:
+            with self.lock:
+                self.export = None
 
     def close(self):
         with self.lock:
+            if self.closed:
+                return
             self.closed = True
-            self.cancel_event.set()
+            for key in list(self.runs):
+                self._cancel_run(key)
+            if self.export is not None:
+                self.export.cancel.set()
             self._cancel_merge()
         self.executor.shutdown(wait=False, cancel_futures=True)
+        self.workers.close()

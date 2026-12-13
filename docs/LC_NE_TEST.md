@@ -135,15 +135,27 @@ are licensed under Apache-2.0.
 
 ### 3. Nucleus segmentation on the 32 nm overview
 
+If the full dataset is already extracted, skip to the viewer command below.
+Otherwise, [request access and sign in](#2-full-dataset-from-hugging-face),
+then download and restore just the raw volume.
+
+```bash
+hf download JackieZhai/Fish-X_LC-NE_Test --repo-type dataset --revision b209e99872579da55d1855422a13bb1affcd2872 --local-dir /data/fish-x-package --include "zfishlc_raw/*" --include "restore.py" --include "manifest.json" --include "LICENSE" --include "NOTICE"
+python /data/fish-x-package/restore.py restore --package /data/fish-x-package/zfishlc_raw --destination /data/Fish-X-LC-NE-Test
+```
+
+Launch the nucleus overview and the five bundled process windows.
+
 ```bash
 python probe-em/scripts/demo_windows.py --dataset nuclei --data-root /data/Fish-X-LC-NE-Test --checkpoint /models/sam2_hiera_tiny.pt --output-dir .cache/fish-x-review --open
 ```
 
-Place a positive nucleus-center point with **P**, run bidirectional SAM2
-propagation with **V**, and confirm with **C**. All saved centers share one
-`nucleus_centers` layer; masks keep separate colors. This mode uses bounded
-32 x 32 x 30 nm blocks without additional local realignment. Whole-volume raw
-must be restored first; the other full context datasets are optional.
+Click each nucleus center or hover and press **P**. You can keep placing points
+while SAM2 processes two nuclei at a time in bounded 32 x 32 x 30 nm blocks.
+Completed masks and 3D meshes appear automatically in distinct colors. All
+centers share one `nucleus_centers` layer. Use **Queue** to inspect individual
+results and **C** to confirm the numbered preview. This mode uses the released
+alignment. Restore the 32 nm raw scale first. Other full volumes are optional.
 See [nucleus controls, limits, and saved files](../probe-em/README_nuclei.md).
 
 ## Demo views

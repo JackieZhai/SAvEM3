@@ -22,17 +22,20 @@ Fresh process reviews load eight saved objects and 55 annotation points from
 the bundled starter session. Existing reviews are preserved; use
 `--no-starter-session` with a new output directory to start blank.
 
-For nuclei, **P → V → C** places one positive center, propagates in both section
-directions, and confirms the nucleus. All centers share one `nucleus_centers`
-layer, while each accepted nucleus has its own colored mask. Negative points
-are not used in this mode. In either workflow, **C** saves the current object
-and starts the next in a new color; **Y** saves a combined mask after two
-confirmations, retaining the individual masks and annotations.
+For nuclei, click each center in a slice panel or press **P** over it. Two SAM2
+workers propagate in both section directions while you keep marking nuclei.
+Colored masks and 3D meshes appear as each prediction finishes. All points
+share one positive-only `nucleus_centers` layer. **Queue** shows progress and
+lets you review results in any order. **C** confirms the numbered preview.
+
+In process windows, **C** saves the current object and starts another in a new
+color. In both workflows, **Y** saves the combined mask after two confirmations
+and retains the individual masks and annotations.
 
 | Guide | Contents |
 | --- | --- |
 | [Interactive review](README_interactive.md) | Positive/negative points, I/V prediction, acceptance |
-| [Nucleus segmentation](README_nuclei.md) | Positive centers, bounded bidirectional propagation, one shared annotation layer |
+| [Nucleus segmentation](README_nuclei.md) | Parallel predictions, automatic meshes, queue controls, and recovery |
 | [Test windows](README_windows.md) | Window selector, manifests, overview layers |
 | [Local realignment](README_alignment.md) | Saved fields and method selection |
 | [SOFIMA](README_sofima.md) | Optional local elastic registration |
