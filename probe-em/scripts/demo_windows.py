@@ -9,6 +9,7 @@ import webbrowser
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from probe_em.fish_x_lc_ne import DATASET_NAME, prepare_dataset, review_folder
 from probe_em.model_catalog import PRESETS, WindowModels
+from probe_em.sam2_acceleration import RUNTIMES
 
 
 def main(argv=None):
@@ -27,11 +28,13 @@ def main(argv=None):
     parser.add_argument('--checkpoint', help='Use a local checkpoint instead of downloading weights')
     parser.add_argument('--model-config', help='Hydra config for a custom SAM2 checkpoint')
     parser.add_argument('--device', default='auto')
-    parser.add_argument('--sam2-runtime', choices=['torch', 'onnx'], default='torch')
-    parser.add_argument('--sam2-onnx-dir', type=Path)
+    parser.add_argument('--sam2-runtime', choices=RUNTIMES, default='auto',
+                        help='Device-aware inference (default), original PyTorch, or an exported ONNX encoder')
+    parser.add_argument('--sam2-onnx-dir', type=Path, help='One validated export or a folder of per-model exports')
     parser.add_argument('--onnx-provider', choices=['cpu', 'coreml', 'cuda', 'directml'], default='cpu')
     parser.add_argument('--onnx-threads', type=int, default=0)
-    parser.add_argument('--feature-cache-mb', type=float, default=512)
+    parser.add_argument('--feature-cache-mb', type=float,
+                        help='Override the feature cache in MiB for process windows and nucleus workers')
     parser.add_argument('--propagate-max-slices', type=int, default=64)
     parser.add_argument('--propagate-radius', type=int, default=4)
     parser.add_argument('--nuclei-box-size', type=int, default=384, help='Nucleus XY crop width in 32 nm voxels')
@@ -100,7 +103,7 @@ def main(argv=None):
         model = models.get(models.initial)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    print(f'Prediction model: {models.labels[models.initial]}', flush=True)
+    print(f'Prediction model: {models.labels[models.initial]} ({model.runtime_label})', flush=True)
 
     def build(index, item):
         folder = review_folder(output, item, index, supplied_dataset=supplied_dataset)

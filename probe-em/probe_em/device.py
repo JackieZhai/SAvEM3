@@ -39,9 +39,11 @@ def resolve_device(explicit=None, gpu_id=None):
 
 
 def autocast_dtype(device):
-    """Use bfloat16 only on CUDA when supported; otherwise float16."""
-    if str(device).startswith("cuda") and torch.cuda.is_bf16_supported():
-        return torch.bfloat16
+    """Choose native BF16 on the selected CUDA device, or FP16 otherwise."""
+    if str(device).startswith("cuda") and torch.cuda.is_available():
+        with torch.cuda.device(device):
+            if torch.cuda.is_bf16_supported(including_emulation=False):
+                return torch.bfloat16
     return torch.float16
 
 

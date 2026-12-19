@@ -16,7 +16,7 @@ Run commands from the repository root after [installation](../INSTALL.md).
 | `verify_traces_neuroglancer.py` | Segment-set annotation and review |
 | `compare_alignment.py` | Local raw/ECC/SOFIMA geometry comparison |
 | `sofima_worker.py` | Isolated SOFIMA execution |
-| `export_sam2_onnx.py` | Export a SAM2 image encoder for ONNX Runtime |
+| `export_sam2_onnx.py` | Export one or all three image encoders as FP32 or CPU INT8 for ONNX Runtime |
 | `benchmark_sam2_runtime.py` | Measure encoder and propagation performance |
 
 Use `python probe-em/scripts/SCRIPT.py --help` for complete arguments.
@@ -41,6 +41,8 @@ Fresh review directories load the bundled saved objects and points. Use
 Each center click starts background segmentation and mesh generation.
 The default is **MicroSAM2 Tiny**. Use `--model` or the
 [model selector](../README_windows.md#prediction-models) to change it.
+Automatic mode selects CUDA, Apple MPS or CPU. The [runtime guide](../README_acceleration.md)
+covers ONNX export, CPU INT8 and benchmarks on a bundled example.
 `--nuclei-workers` limits concurrent predictions (default 2, range 1–8).
 `--no-nuclei-auto-run` lets you place multiple centers before pressing **V**.
 See the [nucleus guide](../README_nuclei.md).

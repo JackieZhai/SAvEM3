@@ -42,6 +42,8 @@ The interactive viewer loads [MicroSAM2](https://computational-cell-analytics.gi
 It needs no separate annotation application or automatic segmentation decoder.
 The first prediction downloads **MicroSAM2 Tiny** (about 149 MiB) unless you
 choose another [prediction model](README_windows.md#prediction-models).
+Automatic inference supports CPU, NVIDIA CUDA and Apple MPS. See the
+[runtime guide](README_acceleration.md) for optional ONNX Runtime and CPU INT8.
 The seed-based tracing CLI still reads local model paths from `configs/config.json`.
 
 ## Probe-EM Dependencies

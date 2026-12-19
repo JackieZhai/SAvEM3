@@ -33,12 +33,6 @@ def _micro(label, name, size, share, digest):
 PRESETS = {
     'microsam2-tiny': _micro('Tiny', 'hvit_t_cells', 't', 'XZuc5IqxQ1AlWaN',
         'db5d41fdad7bf81572138beff4a83530b768b455ef577325094a7345d519d01b'),
-    'microsam2-small': _micro('Small', 'hvit_s_cells', 's', 'oFWEPBQQqOwxq07',
-        '6b886ba55044b710d0505e2430643ecf5dbc8a596340f982bb9856cd510311d2'),
-    'microsam2-base-plus': _micro('Base+', 'hvit_b_cells', 'b+', 'IgyXnqw3YuGXP3L',
-        'c26efd8151a9310ebb81eaeb898d5c023dc53b808ee87f6be6b0a0f49697881c'),
-    'microsam2-large': _micro('Large', 'hvit_l_cells', 'l', 'MBLqZEMuaC94toI',
-        'f0c69bfc7b9b76f26232fc58e13ab6d40ce7043da73e3b5cbfccf4b04645288d'),
     'microsam2-em-nuclei': _micro('EM nuclei (Small)', 'hvit_s_em_nuclei', 's', '0fxQ0upPSOWA0CB',
         '342da46b3b1ebf71f0ed275921256e948d38212efdce1670d655484902c7b30e'),
     'sam2-tiny': Preset('SAM2 Tiny', 'sam2', 'sam2_hiera_tiny.pt', 'sam2_hiera_t.yaml',
@@ -63,7 +57,7 @@ def prediction_label(metadata):
     for spec in PRESETS.values():
         if digest == spec.sha256:
             return spec.label
-    return 'SAM2 (local)' if metadata.get('backend') == 'sam2' else ''
+    return {'sam2': 'SAM2 (local)', 'microsam2': 'MicroSAM2'}.get(metadata.get('backend'), '')
 
 
 def verified_checkpoint(preset, path, *, download):
@@ -112,14 +106,29 @@ class WindowModels:
     """Share a lazy predictor across windows using the same weights."""
 
     def __init__(self, model=None, checkpoint=None, model_config=None, model_dir=None, **runtime):
+        runtime.setdefault('sam2_runtime', 'auto')
+        runtime.setdefault('feature_cache_mb', None)
         self.options = sam2_options(model, checkpoint, model_config, model_dir, **runtime)
         self.initial = self.options.get('preset', 'sam2')
         self.labels = {key: preset.label for key, preset in PRESETS.items()}
         if self.initial == 'sam2':
+            # A custom SAM2 checkpoint occupies the SAM2 slot in this session.
+            self.labels.pop('sam2-tiny')
             self.labels['sam2'] = 'SAM2 (local)'
-        # Each exported ONNX encoder is verified against exactly one checkpoint.
+        # A collection has a separate validated encoder for each preset.
+        # Preserve the single-directory interface for existing exports.
         if runtime.get('sam2_runtime') == 'onnx':
-            self.labels = {self.initial: self.labels[self.initial]}
+            if runtime.get('onnx_dir') is None:
+                raise ValueError('ONNX requires --sam2-onnx-dir')
+            root = Path(runtime['onnx_dir']).expanduser()
+            available = {key: label for key, label in self.labels.items()
+                         if (root/key/'manifest.json').is_file()}
+            if not available or (root/'manifest.json').is_file():
+                self.labels = {self.initial: self.labels[self.initial]}
+            elif self.initial not in available:
+                raise ValueError(f'No ONNX export for {self.initial} in {root}')
+            else:
+                self.labels = available
         self.models = weakref.WeakValueDictionary()
         self.lock = threading.Lock()
         # Hydra and the MPS shader cache are process-wide. Nucleus workers

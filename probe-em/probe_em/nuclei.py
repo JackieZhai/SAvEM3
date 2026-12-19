@@ -99,6 +99,19 @@ def touches_boundary(mask):
     return bool(mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any())
 
 
+def _boundary_reason(mask, low, high, raw):
+    """Distinguish a local tracking limit from a missing side of the volume."""
+    if not touches_boundary(mask):
+        return None
+    end = raw.offset + raw.shape
+    if ((low[0] == raw.offset[0] and mask[:, 0].any())
+            or (low[1] == raw.offset[1] and mask[0].any())
+            or (high[0] == end[0] and mask[:, -1].any())
+            or (high[1] == end[1] and mask[-1].any())):
+        return 'volume_boundary'
+    return 'xy_boundary'
+
+
 def trace_nucleus(raw, model, center, output, options, cancel, progress):
     """Track two independent directions in small videos, carrying the last mask.
 
@@ -123,7 +136,10 @@ def trace_nucleus(raw, model, center, output, options, cancel, progress):
     seed_mask = center_component(seed['mask'], point=point)
     if not seed_mask.any():
         raise ValueError('SAM2 did not include the nucleus center; reposition the center and retry')
-    if touches_boundary(seed_mask):
+    boundary_reason = _boundary_reason(seed_mask, xy_low, xy_high, raw)
+    if boundary_reason == 'volume_boundary':
+        raise ValueError('Center mask reaches the dataset edge. A larger crop cannot recover missing tissue.')
+    if boundary_reason == 'xy_boundary':
         raise ValueError('Center mask reaches the XY crop edge; increase --nuclei-box-size or reposition the center')
     masks = {anchor: seed_mask}
     stops, blocks = {}, []
@@ -166,8 +182,9 @@ def trace_nucleus(raw, model, center, output, options, cancel, progress):
                         progress(f'Nucleus propagation at z={z}; {len(masks)} sections evaluated.')
                         if mask.any():
                             previous, empty, last_nonempty = mask, 0, z
-                            if touches_boundary(mask):
-                                reason, finished = 'xy_boundary', True
+                            boundary_reason = _boundary_reason(mask, xy_low, xy_high, raw)
+                            if boundary_reason:
+                                reason, finished = boundary_reason, True
                                 break
                         else:
                             empty += 1

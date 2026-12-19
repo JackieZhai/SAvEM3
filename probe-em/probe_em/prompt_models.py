@@ -1,5 +1,6 @@
 """Lazy local image predictors for explicitly triggered point-prompt sessions."""
 import hashlib
+import json
 from pathlib import Path
 import threading
 
@@ -7,6 +8,7 @@ import numpy as np
 
 from probe_em.model_catalog import (DEFAULT_MODEL, DEFAULT_MODEL_DIR, PRESETS, SAM2_BACKENDS,
                                     file_digest, verified_checkpoint)
+from probe_em.sam2_acceleration import RUNTIMES, memory_precision
 
 
 class BaseSAMPredictor:
@@ -77,10 +79,21 @@ class PointModel:
             raise ValueError('SAM 2 requires a model config matching its checkpoint')
         if backend == 'saem2' and not decoder_checkpoint:
             raise ValueError('SAEM2 requires both HQ and trained decoder checkpoints')
-        if backend not in SAM2_BACKENDS and (sam2_runtime != 'torch' or onnx_dir is not None):
+        if backend not in SAM2_BACKENDS and (sam2_runtime == 'onnx' or onnx_dir is not None):
             raise ValueError('ONNX acceleration requires SAM2 or MicroSAM2')
-        if sam2_runtime not in ('torch', 'onnx') or (sam2_runtime == 'onnx' and onnx_dir is None):
-            raise ValueError('Use torch, or onnx with an exported --sam2-onnx-dir')
+        if sam2_runtime not in RUNTIMES or (sam2_runtime == 'onnx' and onnx_dir is None):
+            raise ValueError('Use auto, torch, or onnx with an exported --sam2-onnx-dir')
+        if sam2_runtime == 'onnx':
+            onnx_dir = Path(onnx_dir).expanduser()
+            if preset and not (onnx_dir/'manifest.json').is_file() and (onnx_dir/preset/'manifest.json').is_file():
+                onnx_dir = onnx_dir/preset
+            manifest = onnx_dir/'manifest.json'
+            if not manifest.is_file():
+                raise ValueError(f'No ONNX export in {onnx_dir}. Run export_sam2_onnx.py first.')
+            # The encoder verifies the checkpoint and export hashes before loading.
+            self.onnx_precision = json.loads(manifest.read_text()).get('precision', 'float32')
+            if self.onnx_precision == 'int8' and onnx_provider != 'cpu':
+                raise ValueError('An INT8 encoder requires --onnx-provider cpu')
         paths = {'checkpoint': checkpoint}
         if backend == 'saem2':
             paths['decoder_checkpoint'] = decoder_checkpoint
@@ -97,6 +110,10 @@ class PointModel:
         self.image_key = None
         self.lock = threading.RLock()
         self.weights_lock = threading.Lock()
+        self.default_cache = feature_cache_mb is None
+        if self.default_cache:
+            # Hashing every CUDA input on the host defeats device-bound inference.
+            feature_cache_mb = 0 if self.device.startswith('cuda') else 512
         self.runtime_options = dict(sam2_runtime=sam2_runtime, onnx_dir=onnx_dir,
                                     onnx_provider=onnx_provider, onnx_threads=onnx_threads,
                                     feature_cache_mb=feature_cache_mb)
@@ -105,6 +122,18 @@ class PointModel:
                          'multimask_output': False, 'inference_space': 'original_native_xy'}
         if preset is not None:
             self.metadata['preset'] = preset
+
+    @property
+    def runtime_label(self):
+        runtime = self.runtime_options['sam2_runtime']
+        device = self.device.upper()
+        if runtime == 'onnx':
+            provider = self.runtime_options['onnx_provider']
+            return f'ONNX Runtime ({provider}, {self.onnx_precision}) and PyTorch {device}'
+        precision = memory_precision(self.device, runtime)
+        if precision != 'float32':
+            return f'PyTorch {device} · {precision} memory attention'
+        return f'PyTorch {device} · float32'
 
     def prepare_weights(self):
         """Resolve the selected weights once, including before spawning nucleus workers."""
@@ -131,7 +160,12 @@ class PointModel:
             raise ValueError('Nucleus propagation requires SAM2 or MicroSAM2')
         self.prepare_weights()
         options = dict(self.runtime_options)
-        options['feature_cache_mb'] /= workers
+        if self.default_cache and options['sam2_runtime'] == 'auto' and self.backend == 'microsam2':
+            # Each block has its own contrast. The same section rarely has
+            # identical encoder input in adjacent blocks of a one-pass trace.
+            options['feature_cache_mb'] = 0
+        else:
+            options['feature_cache_mb'] /= workers
         return dict(backend=self.backend, preset=self.preset, checkpoint=self.paths['checkpoint'],
                     model_config=self.model_config, model_type=self.model_type, device=self.device, **options)
 

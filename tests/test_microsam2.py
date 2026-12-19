@@ -51,9 +51,10 @@ def test_sam2_resource_layout_matches_the_active_package(tmp_path, monkeypatch):
         assert sam2_config_name(filename) == f'configs/{version}/{filename}'
 
 
-def test_menu_is_lazy_and_onnx_is_bound_to_one_checkpoint(tmp_path):
+def test_menu_is_lazy_and_single_export_is_bound_to_one_checkpoint(tmp_path):
     pytest.importorskip('torch')
     models = WindowModels(model_dir=tmp_path, device='cpu')
+    assert list(models.labels.values()) == ['MicroSAM2 Tiny', 'MicroSAM2 EM nuclei (Small)', 'SAM2 Tiny']
     assert models.initial == DEFAULT_MODEL and models.labels[models.initial] == 'MicroSAM2 Tiny'
     tiny = models.get(DEFAULT_MODEL)
     assert models.get(DEFAULT_MODEL) is tiny
@@ -64,9 +65,54 @@ def test_menu_is_lazy_and_onnx_is_bound_to_one_checkpoint(tmp_path):
     assert not list(tmp_path.iterdir())
     single = WindowModels(sam2_runtime='onnx', onnx_dir=tmp_path)
     assert list(single.labels) == [DEFAULT_MODEL]
+    with pytest.raises(ValueError, match='No ONNX export'):
+        single.get(DEFAULT_MODEL)
     for key in ('sam2-tiny', '../../other.pt'):
         with pytest.raises(ValueError, match='Unknown prediction model'):
             single.get(key)
+
+
+def test_onnx_collection_resolves_each_encoder_separately(tmp_path):
+    pytest.importorskip('torch')
+    for key in PRESETS:
+        (tmp_path/key).mkdir()
+        (tmp_path/key/'manifest.json').write_text('{}')
+    models = WindowModels(sam2_runtime='onnx', onnx_dir=tmp_path, device='cpu')
+    assert list(models.labels) == list(PRESETS)
+    for key in models.labels:
+        model = models.get(key)
+        assert model.preset == key and model.runtime_options['onnx_dir'] == tmp_path/key
+        assert model.model_config == PRESETS[key].config
+        assert 'float32' in model.runtime_label
+    (tmp_path/'sam2-tiny'/'manifest.json').write_text('{"precision": "int8"}')
+    quantized = WindowModels(sam2_runtime='onnx', onnx_dir=tmp_path, device='cpu')
+    assert 'int8' in quantized.get('sam2-tiny').runtime_label
+    gpu = WindowModels(sam2_runtime='onnx', onnx_dir=tmp_path, onnx_provider='cuda', device='cuda')
+    with pytest.raises(ValueError, match='requires --onnx-provider cpu'):
+        gpu.get('sam2-tiny')
+    (tmp_path/DEFAULT_MODEL/'manifest.json').unlink()
+    with pytest.raises(ValueError, match='No ONNX export'):
+        WindowModels(sam2_runtime='onnx', onnx_dir=tmp_path)
+    partial = WindowModels('sam2-tiny', sam2_runtime='onnx', onnx_dir=tmp_path)
+    assert DEFAULT_MODEL not in partial.labels
+
+
+def test_auto_cache_budget_for_process_windows_and_nucleus_workers(monkeypatch, tmp_path):
+    pytest.importorskip('torch')
+    from probe_em.prompt_models import PointModel
+    monkeypatch.setattr(PointModel, 'prepare_weights', lambda self: None)
+    models = WindowModels(model_dir=tmp_path, device='cpu')
+    for key in PRESETS:
+        model = models.get(key)
+        assert model.runtime_options['feature_cache_mb'] == 512
+        options = model.worker_options(2)
+        assert options['sam2_runtime'] == 'auto'
+        assert options['feature_cache_mb'] == (256 if key == 'sam2-tiny' else 0)
+    local = tmp_path/'weights.pt'
+    local.touch()
+    custom = WindowModels(checkpoint=local, device='cpu')
+    assert len(custom.labels) == 3 and custom.get(custom.initial).paths['checkpoint'] == str(local.resolve())
+    assert WindowModels(device='cuda:1').get(DEFAULT_MODEL).worker_options(2)['feature_cache_mb'] == 0
 
 
 def test_only_verified_weights_are_published_and_local_files_are_never_replaced(tmp_path, monkeypatch):

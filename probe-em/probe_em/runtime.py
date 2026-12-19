@@ -15,7 +15,8 @@ class PredictorCache:
         from probe_em.sam2_acceleration import EncoderRuntime
         self.acceleration = EncoderRuntime(checkpoint, model_config, runtime=sam2_runtime,
                                           onnx_dir=onnx_dir, provider=onnx_provider,
-                                          threads=onnx_threads, feature_cache_mb=feature_cache_mb)
+                                          threads=onnx_threads, feature_cache_mb=feature_cache_mb,
+                                          device=self.device)
 
     def image(self):
         if self._image is None:

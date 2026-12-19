@@ -125,6 +125,7 @@ class WindowCollection:
                 if self.models is not None:
                     review['models'] = self.models.labels
                     review['model'] = session.model.preset or 'sam2'
+                    review['runtime'] = session.model.runtime_label
         return {'index': index, 'messages': feed.snapshot() if feed is not None else [], 'review': review}
 
     def review_action(self, index, operation):

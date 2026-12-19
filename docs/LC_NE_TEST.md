@@ -58,7 +58,9 @@ are preserved. Add `--no-starter-session` with a new output directory to start b
 Install the [viewer with SAM 2.1](../probe-em/INSTALL.md). The examples need
 no Hugging Face account. The default **MicroSAM2 Tiny** weights download on the
 first prediction. Use the [model selector](../probe-em/README_windows.md#prediction-models)
-in a process window or the nuclei view to change models.
+in a process window or the nuclei view to switch to **MicroSAM2 EM nuclei (Small)**
+or **SAM2 Tiny**. The [runtime guide](../probe-em/README_acceleration.md) covers
+automatic device selection, ONNX Runtime and CPU INT8.
 
 ### 1. Bundled lc overview and five examples
 

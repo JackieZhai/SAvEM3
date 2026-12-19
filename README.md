@@ -96,11 +96,12 @@ is reserved for testing.
 Install [Probe-EM with SAM 2.1](probe-em/INSTALL.md) and run these commands
 from the repository root. Keep the Python server running while using the viewer.
 
-**MicroSAM2 Tiny** is the default in all three options. Choose a
-[prediction model](probe-em/README_windows.md#prediction-models) next to the
-window selector in any process window or the nuclei view. The first prediction
-downloads and verifies the selected weights. For the EM nucleus specialist,
-select **MicroSAM2 EM nuclei (Small)** or launch with `--model microsam2-em-nuclei`.
+**MicroSAM2 Tiny** is the default in all three options. The
+[model selector](probe-em/README_windows.md#prediction-models) also offers
+**MicroSAM2 EM nuclei (Small)** and **SAM2 Tiny**. The first prediction downloads
+and verifies the selected weights. The viewer automatically uses CUDA, Apple
+Metal (MPS) or CPU. Hover over the selector to see the active runtime. See
+[inference options](probe-em/README_acceleration.md) for ONNX Runtime and CPU INT8.
 
 **Option 1: bundled overview and five process windows.** No dataset download is
 needed. The overview shows `lc` and `test_windows`; raw images are included in

@@ -95,14 +95,12 @@ The overview for `examples` and `full` is for browsing and has no model selector
 | Model | `--model` | Checkpoint file |
 | --- | --- | --- |
 | **MicroSAM2 Tiny** (default) | `microsam2-tiny` | `hvit_t_cells.pt` |
-| MicroSAM2 Small | `microsam2-small` | `hvit_s_cells.pt` |
-| MicroSAM2 Base+ | `microsam2-base-plus` | `hvit_b_cells.pt` |
-| MicroSAM2 Large | `microsam2-large` | `hvit_l_cells.pt` |
 | MicroSAM2 EM nuclei (Small) | `microsam2-em-nuclei` | `hvit_s_em_nuclei.pt` |
 | SAM2 Tiny | `sam2-tiny` | `sam2_hiera_tiny.pt` |
 
-The [MicroSAM2 models](https://computational-cell-analytics.github.io/micro-sam/micro_sam.html#finetuned-models) include four general microscopy models and a
-separate Small model trained for EM nuclei. MicroSAM2 uses per-channel
+The two [MicroSAM2 checkpoints](https://computational-cell-analytics.github.io/micro-sam/micro_sam.html#finetuned-models)
+cover general microscopy (Tiny) and EM nuclei (Small). SAM2 Tiny uses the
+original Meta SAM2 weights. MicroSAM2 uses per-channel
 2nd and 98th percentiles for contrast, computed over one image or a video
 block. Frames keep their aspect ratio. Predictions return to the native grid.
 
@@ -117,7 +115,11 @@ loading. The cache defaults to `~/.cache/probe-em/models/`. Use `--model-dir PAT
 to share a cache or supply the named files offline. You can also pair a preset
 with `--checkpoint FILE` for a local copy of its official weights. For a custom
 SAM2 checkpoint, use `--checkpoint FILE --model-config CONFIG` without a preset.
-An [ONNX export](README_acceleration.md) fixes the model for that session.
+
+Hover over the model selector or expand the status text to see the device and
+runtime. Automatic mode selects CUDA, Apple MPS or CPU. For [ONNX Runtime](README_acceleration.md#export-onnx-encoders),
+export all three models together to keep switching enabled. A single-model
+export restricts the session to its matching model.
 
 ## Display and session options
 

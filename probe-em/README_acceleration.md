@@ -1,140 +1,155 @@
-# SAM2 runtime options for interactive review
+# Interactive inference on CPU, CUDA and Apple Silicon
 
-Interactive demos default to **PyTorch with a 512 MiB CPU image-feature cache**.
-The cache accelerates returning to earlier sections and repeating propagation
-after point edits. It does not store predictions or temporal memory. An optional
-hybrid backend runs the SAM2 image encoder in ONNX Runtime while retaining the
-upstream PyTorch prompt decoder, memory encoder, memory attention and propagation.
-Both **I** and **V** use the selected encoder; V still performs real SAM2 tracking.
+The [window browser](README_windows.md) and [single-window viewer](README_interactive.md)
+default to `--sam2-runtime auto`. Choose **MicroSAM2 Tiny** (default),
+**MicroSAM2 EM nuclei (Small)** or **SAM2 Tiny**. The first prediction
+downloads and checks the matching weights. Hover over the model selector or
+expand the status in the window browser to see the active runtime.
 
-This integration applies to `demo.py --interactive` and `demo_windows.py`.
-The existing tracing CLI and training paths retain their runtime defaults.
-[MicroSAM2 and SAM2](README_windows.md#prediction-models) both support these
-encoder options. Each ONNX export belongs to one configuration and checkpoint.
-The model selector stays locked when using an export. For MicroSAM2 Tiny, use
-`hvit_t_cells.pt` with `--model-config configs/sam2.1/sam2.1_hiera_t.yaml` during
-export and `--model microsam2-tiny` when launching the window browser.
+## Automatic mode
 
-## Portable installation and provider selection
+Install [Probe-EM with SAM 2.1](INSTALL.md) and run from the repository root.
 
-Install Probe-EM, PyTorch and the matching upstream SAM2 source first, following
-[INSTALL.md](INSTALL.md). ONNX is optional and needs Python **3.11 or newer** for
-the pinned runtime. The pinned exporter/runtime pair is ONNX 1.23.2 and ONNX
-Runtime 1.31.1, with Torch 2.14.1 / Torchvision 0.29.1.
+```bash
+python probe-em/scripts/demo_windows.py \
+  --dataset examples --output-dir .cache/fish-x-review --open
+```
+
+The device priority is CUDA, Apple MPS, then CPU. Override it with `--device`
+in `demo_windows.py` or `--prompt-device` in `demo.py`.
+
+| Device | Automatic inference |
+| --- | --- |
+| `cuda` or `cuda:N` | PyTorch mixed precision uses BF16 when supported and FP16 otherwise. The host feature cache is off by default to avoid transferring each image to the CPU. |
+| `mps` on Apple Silicon | PyTorch uses FP16 autocasting inside video memory attention. The image predictor, rotary arithmetic and mask decoder retain FP32 precision. |
+| `cpu` | PyTorch uses FP32. Concurrent nucleus workers divide the available Torch threads. |
+
+The three models reuse their fixed position grids across slices. A new
+propagation run starts with fresh video memory. Use `--sam2-runtime torch`
+for the original PyTorch settings, including FP32 on MPS and CPU and
+mixed precision on CUDA. Small changes in numerical precision can affect
+mask boundaries and the stopping section of a trace. Inspect previews before
+accepting them. These options apply to interactive inference. The tracing
+and training commands keep their own settings.
+
+SAM2 Tiny uses an optional CUDA extension to fill small holes in video masks.
+On CPU and MPS, SAM2 can report that it skipped this step. Both MicroSAM2
+models run without this postprocessing step.
+
+## Export ONNX encoders
+
+ONNX Runtime is optional. It runs the image encoder for both **I** and **V**.
+The prompt decoder, memory encoder and propagation run in PyTorch.
+The pinned ONNX packages require Python 3.11 or newer.
 
 ```bash
 python -m pip install -r probe-em/requirements-onnx.txt
 python -m pip check
 python -c "import onnxruntime as ort; print(ort.get_available_providers())"
+python probe-em/scripts/export_sam2_onnx.py \
+  --model all --output-dir .cache/encoders-fp32
 ```
 
-| Host | `--onnx-provider` | ORT distribution | PyTorch decoder/memory device |
+The exporter creates one subdirectory per toolbar model. Each contains
+`encoder.onnx`, `positions.npz` and `manifest.json`. The viewer checks the
+checkpoint SHA-256, configuration and artifact hashes before inference.
+Choose a new output directory for each export. Re-export if you change the
+checkpoint or SAM2 source.
+
+```bash
+python probe-em/scripts/demo_windows.py \
+  --dataset examples --output-dir .cache/fish-x-review --open \
+  --device cpu --sam2-runtime onnx --onnx-provider cpu \
+  --sam2-onnx-dir .cache/encoders-fp32
+```
+
+For one model, replace `all` with `microsam2-tiny`, `microsam2-em-nuclei`
+or `sam2-tiny` during export. Pass the same `--model` to the viewer.
+A single export locks the selector to its checkpoint. For custom SAM2 weights,
+use `--checkpoint FILE --model-config CONFIG` in both commands. Use
+`--model-dir PATH` to locate cached preset weights offline.
+
+| Host | `--onnx-provider` | Runtime package | Torch device |
 | --- | --- | --- | --- |
-| macOS, Windows, Linux | `cpu` | `onnxruntime` | `cpu`, or another available Torch device |
-| macOS | `coreml` | `onnxruntime` with CoreML provider | `mps` on Apple Silicon, or `cpu` |
-| Windows/Linux with compatible NVIDIA GPU | `cuda` | `onnxruntime-gpu` | `cuda` recommended |
-| Windows with supported DirectX 12 GPU | `directml` | `onnxruntime-directml` | `cpu`; this does not add DirectML to Torch |
+| macOS, Windows, Linux | `cpu` | `onnxruntime` | `cpu` |
+| Apple Silicon | `coreml` | `onnxruntime` with CoreML | `mps` |
+| Windows or Linux with NVIDIA GPU | `cuda` | `onnxruntime-gpu` | `cuda` or `cuda:N` |
+| Windows with compatible DirectX 12 GPU | `directml` | `onnxruntime-directml` | `cpu` |
 
-Install **one** ORT distribution per environment. For CUDA, use the official
-[installation and CUDA compatibility guidance](https://onnxruntime.ai/docs/install/),
-installing `onnx==1.23.2` and a compatible `onnxruntime-gpu` instead of the CPU
-requirements file. Select a provider package compatible with the installed accelerator runtime.
-The [CoreML provider](https://onnxruntime.ai/docs/execution-providers/CoreML-ExecutionProvider.html)
-uses MLProgram with static input shapes. The
-[DirectML provider](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html)
-uses sequential execution with memory patterns disabled.
+Install one ONNX Runtime package per environment. For GPU packages, follow
+the [ONNX Runtime installation instructions](https://onnxruntime.ai/docs/install/)
+and install `onnx==1.23.2` separately. The requested provider must be present.
+Individual unsupported operations may still run on CPU.
 
-CPU is the common portable option. An unavailable or failed requested provider raises an error. Accelerator sessions
-allow CPU execution of unsupported graph nodes and report their provider list.
-This is separate from silently replacing the requested provider, which is rejected.
+Matching CPU and CUDA configurations use [I/O binding](https://onnxruntime.ai/docs/performance/tune-performance/iobinding.html)
+to write the three feature levels into PyTorch tensors. CUDA uses the chosen
+device and [PyTorch stream](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html#user_compute_stream).
+[CoreML](https://onnxruntime.ai/docs/execution-providers/CoreML-ExecutionProvider.html)
+uses a static MLProgram. [DirectML](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html)
+uses sequential execution. Both use host buffers. Compare warm latency with
+automatic mode on the deployment hardware.
 
-## Export the encoder for your exact weights
+## Optional CPU INT8
 
 ```bash
 python probe-em/scripts/export_sam2_onnx.py \
-  --checkpoint /path/to/sam2_hiera_tiny.pt \
-  --model-config sam2_hiera_t.yaml \
-  --output-dir .cache/sam2-tiny-onnx
+  --model all --int8 --output-dir .cache/encoders-int8
 ```
 
-The exporter uses the installed SAM2 implementation and a fixed batch of one
-normalized RGB image at the model's encoder size (1024 squared for the tested Tiny
-model). It exports the three projected feature levels used by both image and video
-predictors. Constant positional encodings are stored once in `positions.npz`.
-An ONNX checker and CPU numerical comparison must pass before `manifest.json`
-is marked validated. The export tolerance is 1e-3 absolute/relative.
+Use `--sam2-onnx-dir .cache/encoders-int8 --sam2-runtime onnx --onnx-provider cpu`
+to run these encoders. [Dynamic quantization](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html)
+uses per-channel INT8 weights for constant matrix multiplications. Other
+operations remain in floating point. Smaller files can reduce storage. Speed
+and mask agreement depend on the processor and data.
 
-The runtime verifies artifact hashes, the checkpoint SHA-256 and the config name
-before loading. Keep the same SAM2 source/config implementation for export and
-inference; re-export after changing that source, config or checkpoint. An incompatible pyramid or input geometry raises an error. Exported weights and benchmark data belong in local
-caches and are excluded from Git.
+Both exports use a fixed batch of one normalized 1024 × 1024 RGB image.
+The FP32 check compares each feature level with PyTorch at `atol=rtol=0.001`.
+The INT8 check also requires finite values and relative L2 error at most
+0.10 per level on the exporter input. These checks cover encoder output.
+Compare masks on representative images before choosing INT8 for a project.
 
-## Run and tune
+## Feature cache and workers
 
-Append these options to the [interactive demo](README_interactive.md) or
-[window browser](README_windows.md) command:
+The default process-window host cache is 512 MiB on CPU and MPS, and zero on
+CUDA. A 1024 × 1024 FP32 feature pyramid occupies about 16 MiB. The cache
+identifies normalized pixels, geometry, precision and device within each model.
+It returns independent copies to the predictor. Model weights, position grids
+and video state use additional memory.
 
-```text
---sam2-runtime onnx --sam2-onnx-dir .cache/sam2-tiny-onnx --onnx-provider cpu
-```
+The [nuclei view](README_nuclei.md) uses two isolated workers by default.
+Automatic MicroSAM2 workers skip the feature cache because contrast is
+normalized separately for each video block. Other workers divide the cache
+budget. Set `--feature-cache-mb N` to override it, including zero to disable
+caching. Use `--nuclei-workers 1` to reduce peak memory. Idle workers exit
+after two minutes. With multiple workers, `--onnx-threads 0` divides the Torch
+thread budget across workers. A positive value sets the ORT threads per worker.
 
-For a CoreML trial on Apple Silicon, select `--onnx-provider coreml` and Torch
-`--prompt-device mps` (`--device mps` in `demo_windows.py`). `--onnx-threads 4`
-sets ORT's CPU thread count. Zero uses the runtime default except when several
-nucleus workers share the CPU. The Torch device controls the
-decoder and video memory independently of the ONNX provider. This implementation
-copies encoder inputs/outputs through CPU memory, including for GPU providers;
-it does not yet implement device I/O binding or full-video ONNX export.
+## Measure latency and mask agreement
 
-`--feature-cache-mb 512` is the interactive default for either encoder. Use zero
-to disable it. Entries are detached CPU feature tensors, keyed by normalized pixel
-content, shape, device and precision within one model instance. A 1024-squared
-float32 Tiny pyramid occupies about 16 MiB. Callers receive independent copies,
-so decoder mutations cannot corrupt another window's cached features. Position
-encodings, active predictor state, model weights and loaded ROI arrays are additional
-memory; the option is a feature-store budget, not a total process-memory limit.
-
-Pixel hashing prevents reusing features for a different ROI or a differently
-registered section. Revising points reuses valid image features but always creates
-fresh temporal memory. Calls sharing a model are serialized to keep each window's
-image and points together. Cancellation remains cooperative between model steps.
-Eviction affects speed only; the original forward pass reconstructs the features.
-
-### Parallel nucleus predictions
-
-The [nucleus overview](README_nuclei.md) launches independent SAM2 processes
-as centers arrive. With the defaults, two workers can predict concurrently
-with up to 256 MiB of cached features each. The process windows keep their own
-shared predictor and cache. Each nucleus worker also needs memory for model
-weights and the current video block. Set `--nuclei-workers 1` if GPU or system
-memory is limited.
-
-CPU inference divides Torch's thread count among nucleus workers. For parallel
-ONNX inference, `--onnx-threads 0` applies the same per-worker limit to ONNX
-Runtime. A positive value sets the thread count **per worker**. Workers exit
-after two idle minutes and reload on the next request.
-
-## Measure your workload
-
-`benchmark_sam2_runtime.py` measures image edits that alternate between three
-sections and repeated bidirectional propagation through an odd-sized local window.
-It records cold startup separately, synchronizes the selected Torch device, checks
-complete frame coverage and writes masks, input fingerprints, timings, repeated-run
-agreement and optional agreement with a reference. Failures leave a failed status.
+The following example uses a point in the bundled 30001 process window.
+Each run needs a fresh output directory.
 
 ```bash
+python probe-em/scripts/demo_windows.py \
+  --dataset examples --prepare-only --output-dir .cache/fish-x-review
+
 python probe-em/scripts/benchmark_sam2_runtime.py \
-  --local-dir /path/to/neuron/cache --point 5590 6119 956 \
-  --checkpoint /path/to/sam2_hiera_tiny.pt --device cpu \
-  --output-dir .cache/bench-torch
+  --local-dir .cache/fish-x-review/dataset/process_windows/neuron_30001/cache \
+  --point 6864 3982 1156 --model microsam2-tiny --device cpu \
+  --runtime torch --output-dir .cache/bench-torch
+
 python probe-em/scripts/benchmark_sam2_runtime.py \
-  --local-dir /path/to/neuron/cache --point 5590 6119 956 \
-  --checkpoint /path/to/sam2_hiera_tiny.pt --device cpu \
-  --runtime onnx --onnx-dir .cache/sam2-tiny-onnx --provider cpu \
-  --reference .cache/bench-torch --output-dir .cache/bench-onnx
+  --local-dir .cache/fish-x-review/dataset/process_windows/neuron_30001/cache \
+  --point 6864 3982 1156 --model microsam2-tiny --device cpu \
+  --runtime auto --reference .cache/bench-torch --output-dir .cache/bench-auto
 ```
 
-The absolute point and cached ROI must match. `--feature-cache-mb`, `--threads`,
-`--slices` and `--repeats` control the experiment. A reference from different raw
-pixels, frame encoding or prompts is rejected. These are runtime/mask-agreement
-measurements, not GT accuracy or whole-neuron tracing scores.
+To compare an export, use `--runtime onnx --provider cpu --onnx-dir .cache/encoders-int8`
+and a new output directory. Set `--threads`, `--slices`, `--repeats` and
+`--feature-cache-mb` consistently across runs. The benchmark synchronizes
+the selected device, times the first prediction separately, alternates among
+three image sections and repeats bidirectional propagation. `report.json`
+records warm timings, speed ratios, Dice agreement and differing voxels.
+References must use the same model, raw pixels, encoded frames and prompt.
+Dice here measures agreement with the reference run. Ground-truth accuracy
+requires independent labels.

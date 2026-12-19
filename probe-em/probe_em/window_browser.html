@@ -144,8 +144,10 @@
     }
     if(model.value!==review.model)model.value=review.model;
     model.disabled=Boolean(review.busy||review.confirmation_stage||model.options.length<2);
-    model.title=model.disabled?'Model locked during prediction, confirmation or ONNX use':
+    const hint=model.options.length<2?'One encoder export is available.':
+      model.disabled?'Finish the current prediction or confirmation to change models.':
       'Model for new predictions in this window. Weights download on first use.';
+    model.title=[review.runtime,hint].filter(Boolean).join('\n');
   }
   function showStatus(messages,review={}) {
     const nuclei=Array.isArray(review.jobs);
@@ -153,7 +155,8 @@
     const interactive=messages.find(item=>item.id==='probe-em-interactive')?.text||'';
     document.querySelector('#status-line-1').textContent=(nuclei?interactive.split('. ')[0]:lines[0])||'';
     document.querySelector('#status-line-2').textContent=nuclei?interactive.slice(interactive.indexOf('. ')+2):lines.slice(1).join(' · ');
-    const full=lines.join('\n\n'); statusText.textContent=full; status.title=full+'\nClick to expand the full status.';
+    const full=[...lines,review.runtime].filter(Boolean).join('\n\n');
+    statusText.textContent=full; status.title=full+'\nClick to expand the full status.';
     showQueue(review);
     showModel(review);
     newObject.disabled=!review.enabled||(nuclei?!review.confirm_id:Boolean(review.busy));

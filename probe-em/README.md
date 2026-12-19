@@ -23,8 +23,9 @@ the bundled starter session. Existing reviews are preserved; use
 `--no-starter-session` with a new output directory to start blank.
 
 **MicroSAM2 Tiny** is the default for process tracing and nucleus segmentation.
-Use the [model selector](README_windows.md#prediction-models) to choose another
-size, the EM nucleus specialist, or SAM2 Tiny. Weights are cached on first use.
+Use the [model selector](README_windows.md#prediction-models) to switch to
+**MicroSAM2 EM nuclei (Small)** or **SAM2 Tiny**. Weights are cached on first
+use. Hover over the selector to check the device and inference settings.
 
 For nuclei, click each center in a slice panel or press **P** over it. Two
 workers propagate in both section directions while you keep marking nuclei.
@@ -43,7 +44,7 @@ and retains the individual masks and annotations.
 | [Test windows](README_windows.md) | Window selector, manifests, overview layers |
 | [Local realignment](README_alignment.md) | Saved fields and method selection |
 | [SOFIMA](README_sofima.md) | Optional local elastic registration |
-| [SAM2 runtime](README_acceleration.md) | Feature caching and ONNX Runtime |
+| [Inference settings](README_acceleration.md) | CPU, CUDA, Apple MPS, ONNX Runtime, INT8 and benchmarking |
 | [SAEM² backend](README_saem2.md) | Image prediction with the membrane decoder |
 | [Evaluation](README_local_gt.md) | Bounded mask evaluation against neuron labels |
 

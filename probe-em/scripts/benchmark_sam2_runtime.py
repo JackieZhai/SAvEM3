@@ -1,4 +1,4 @@
-"""Measure local SAM2 image/video latency and agreement across encoder runtimes."""
+"""Measure local MicroSAM2 and SAM2 image/video latency and mask agreement."""
 import argparse
 import hashlib
 import json
@@ -13,8 +13,10 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from demo import load_local
+from probe_em.model_catalog import PRESETS, sam2_options
 from probe_em.prompt_models import PointModel
 from probe_em.propagation import PropagationGrid
+from probe_em.sam2_acceleration import RUNTIMES
 
 
 def agreement(a, b):
@@ -31,10 +33,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--local-dir', type=Path, required=True)
     parser.add_argument('--point', type=int, nargs=3, required=True, metavar=('X', 'Y', 'Z'))
-    parser.add_argument('--checkpoint', required=True)
-    parser.add_argument('--model-config', default='sam2_hiera_t.yaml')
+    parser.add_argument('--model', choices=list(PRESETS), help='Default: MicroSAM2 Tiny, or SAM2 with a local checkpoint')
+    parser.add_argument('--model-dir', type=Path)
+    parser.add_argument('--checkpoint')
+    parser.add_argument('--model-config')
     parser.add_argument('--device', default='cpu')
-    parser.add_argument('--runtime', choices=['torch', 'onnx'], default='torch')
+    parser.add_argument('--runtime', choices=RUNTIMES, default='torch')
     parser.add_argument('--onnx-dir', type=Path)
     parser.add_argument('--provider', choices=['cpu', 'coreml', 'cuda', 'directml'], default='cpu')
     parser.add_argument('--feature-cache-mb', type=float, default=0)
@@ -65,9 +69,10 @@ def run_benchmark(args, output):
         raise ValueError('Choose an interior point with enough sections around it')
     lo, hi = int(point[2])-args.slices//2, int(point[2])+args.slices//2
     grid = PropagationGrid(raw, offset, lo, hi)
-    frames = grid.encode(output/'frames', threading.Event())
+    options = sam2_options(args.model, args.checkpoint, args.model_config, args.model_dir)
+    frames = grid.encode(output/'frames', threading.Event(), lossless=options['backend'] == 'microsam2')
     prompts = grid.prompts(np.asarray([point]), np.array([1]))
-    model = PointModel('sam2', args.checkpoint, model_config=args.model_config, device=args.device,
+    model = PointModel(**options, device=args.device,
                        sam2_runtime=args.runtime, onnx_dir=args.onnx_dir, onnx_provider=args.provider,
                        onnx_threads=args.threads, feature_cache_mb=args.feature_cache_mb)
 
@@ -112,20 +117,29 @@ def run_benchmark(args, output):
                  'point_xyz': point.tolist(), 'z_range_inclusive': [lo, hi],
                  'image_sections': sections, 'frame_hashes': [item['sha256'] for item in frames]}
     comparisons = None
+    timings = {'cold_image': cold, 'alternating_images': image_times, 'video_runs': video_times,
+               'warm_image_median': float(np.median(image_times)),
+               'warm_video_median': float(np.median(video_times[1:]))}
     if args.reference:
         reference = json.loads((args.reference/'report.json').read_text())
         if signature != reference['input']:
             raise ValueError('Benchmark reference uses different inputs')
+        previous = reference['model']
+        if (previous['backend'] != model.backend
+                or previous['weights']['checkpoint']['sha256'] != model.metadata['weights']['checkpoint']['sha256']):
+            raise ValueError('Benchmark reference uses a different model')
+        baseline = reference['timing_seconds']
         with np.load(args.reference/'masks.npz', allow_pickle=False) as saved:
             comparisons = {'images': agreement(image_masks, saved['images']),
-                           'video': agreement(video_masks, saved['video'])}
+                           'video': agreement(video_masks, saved['video']),
+                           'image_speedup': float(np.median(baseline['alternating_images'])) / timings['warm_image_median'],
+                           'video_speedup': baseline['warm_video_median'] / timings['warm_video_median']}
     report = {'platform': platform.platform(), 'torch_version': torch.__version__, 'threads': args.threads,
               'model': model.metadata, 'input': signature, 'repeats': args.repeats,
-              'timing_seconds': {'cold_image': cold, 'alternating_images': image_times,
-                                 'video_runs': video_times, 'warm_video_median': float(np.median(video_times[1:]))},
+              'timing_seconds': timings,
               'agreement_with_reference': comparisons,
               'agreement_between_video_repeats': repeat_agreement,
-              'scope': 'Batch one; image encoder runtime changes only; PyTorch decoder and fresh video memory'}
+              'scope': 'Batch one with a PyTorch decoder and fresh video memory for every run'}
     (output/'report.json').write_text(json.dumps(report, indent=2))
     (output/'status.json').write_text(json.dumps({'status': 'complete'}))
     print(json.dumps(report, indent=2))

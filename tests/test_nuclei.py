@@ -98,6 +98,24 @@ def test_radius_limits_are_reported_and_empty_block_boundary_terminates(tmp_path
     assert 'z=17 (section limit)' in detail and 'z=27 (section limit)' in detail
 
 
+@pytest.mark.parametrize('point', [[49, 114, 22], [142, 114, 22], [90, 73, 22], [90, 150, 22]])
+def test_center_at_dataset_edge_does_not_suggest_a_larger_crop(tmp_path, point):
+    with pytest.raises(ValueError, match='dataset edge'):
+        trace_nucleus(Raw(), Model(), point, tmp_path, NucleusOptions(box_size=48),
+                      threading.Event(), lambda _: None)
+
+
+def test_crop_edge_depends_on_which_side_the_mask_touches():
+    from probe_em.nuclei import _boundary_reason
+    raw = Raw()
+    mask = np.zeros((48, 48), dtype=bool)
+    low, high = raw.offset[:2], raw.offset[:2] + 48
+    mask[10, -1] = True
+    assert _boundary_reason(mask, low, high, raw) == 'xy_boundary'
+    mask[10, 0] = True
+    assert _boundary_reason(mask, low, high, raw) == 'volume_boundary'
+
+
 def test_center_component_excludes_other_objects_and_rejects_missing_center():
     mask = np.zeros((20, 20), bool)
     mask[3:6, 3:6] = True

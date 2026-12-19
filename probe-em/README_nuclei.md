@@ -33,8 +33,8 @@ defaults: `4panel-alt`, axes on, and `showSlices=false`.
 
 **MicroSAM2 Tiny** is the default. Select **MicroSAM2 EM nuclei (Small)** for
 the model trained on EM nuclei, or add `--model microsam2-em-nuclei` at launch.
-Each model downloads once on first use. See the [complete list](README_windows.md#prediction-models)
-for other sizes, SAM2 Tiny and offline setup.
+**SAM2 Tiny** uses the original SAM2 weights. Each model downloads once on
+first use. See the [model list](README_windows.md#prediction-models) for offline setup.
 
 Wait for the queue to finish or press **X** before switching. Existing predictions
 keep their masks and meshes. To try the selected model on the same point,
@@ -93,8 +93,10 @@ placed during export belong to the next batch.
 
 Two independent workers run by default. Extra centers wait in the queue.
 Each worker loads its own model on demand and shuts down after two minutes
-without an inference request. The workers divide the image feature cache
-budget. Model weights and video memory are separate for each worker. On a
+without an inference request. In [automatic mode](README_acceleration.md),
+MicroSAM2 workers skip the image feature cache during one-pass tracking.
+An explicit `--feature-cache-mb` budget is split across workers. Model
+weights and video memory are separate for each worker. On a
 memory-constrained machine, set `--nuclei-workers 1` to process the queue
 sequentially while keeping the viewer interactive. Increasing the limit uses
 more memory and may provide little benefit on an already busy GPU.
@@ -105,10 +107,15 @@ block. Video memory resets between blocks. Raw chunks are cached locally by
 the viewer server; temporary video frames stay inside the review directory and
 are removed after each block.
 
-The center-containing mask component initializes the trace. Later sections keep
-the component overlapping the previous mask after a two-pixel dilation. Two
-consecutive empty sections stop that direction. Abrupt area growth, crop edges,
-section limits, and dataset boundaries produce a **partial preview** message.
+The center-containing mask component initializes the trace. A mask clipped on
+the center section cannot initialize a complete trace. If it reaches the local
+crop edge, increase `--nuclei-box-size` or reposition the center. If it reaches
+the dataset edge, a larger crop cannot recover the missing tissue.
+
+Later sections keep the component overlapping the previous mask after a
+two-pixel dilation. Two consecutive empty sections stop that direction.
+Abrupt area growth, crop edges, section limits, and dataset boundaries
+produce a **partial preview** message.
 Inspect these cases and enlarge the crop or section limit when appropriate.
 Unavailable raw chunks fail the run instead of being treated as empty tissue.
 

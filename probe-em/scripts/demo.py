@@ -319,6 +319,7 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
 
 def main():
     from probe_em.model_catalog import PRESETS, sam2_options
+    from probe_em.sam2_acceleration import RUNTIMES
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--local-dir', required=True)
     parser.add_argument('--results-dir', help='Completed trace directory; optional in interactive mode')
@@ -360,13 +361,13 @@ def main():
     parser.add_argument('--prompt-config', help='Hydra config for a custom SAM2 checkpoint')
     parser.add_argument('--prompt-model-type', choices=['vit_b', 'vit_l', 'vit_h'], default='vit_b')
     parser.add_argument('--prompt-device', default='auto', help='auto, cpu, mps, cuda or cuda:N')
-    parser.add_argument('--sam2-runtime', choices=['torch', 'onnx'], default='torch',
-                        help='Image encoder runtime; decoder and temporal memory remain in PyTorch')
+    parser.add_argument('--sam2-runtime', choices=RUNTIMES, default='auto',
+                        help='Device-aware inference (default), original PyTorch, or an exported ONNX encoder')
     parser.add_argument('--sam2-onnx-dir', type=Path, help='Validated local export from export_sam2_onnx.py')
     parser.add_argument('--onnx-provider', choices=['cpu', 'coreml', 'cuda', 'directml'], default='cpu')
     parser.add_argument('--onnx-threads', type=int, default=0)
-    parser.add_argument('--feature-cache-mb', type=float, default=512,
-                        help='Bounded SAM2 image-feature cache on CPU; 0 disables it (default 512 MiB)')
+    parser.add_argument('--feature-cache-mb', type=float,
+                        help='Host feature cache in MiB (default 512 on CPU/MPS, 0 on CUDA)')
     parser.add_argument('--propagate-radius', type=int, default=4,
                         help='Initial propagation range extends this many sections around the starting view (default 4)')
     parser.add_argument('--propagate-max-slices', type=int, default=32,
