@@ -143,8 +143,9 @@ automatically as a colored mask and 3D mesh. The points share a single
 Open **Queue** to locate a center, **Show** or **Hide** a mask and its mesh,
 or retry a job. **Confirm all (C)** saves every ready and partial preview,
 including hidden ones, in one `nuclei_saved` layer. Each nucleus keeps its
-ID, color and center. Neuroglancer streams multiresolution meshes from the
-saved CloudVolume precomputed dataset as you zoom. Other jobs keep running.
+ID, color and center. Neuroglancer loads the appropriate segmentation scale
+and mesh detail as you zoom. The precomputed dataset includes four label
+grids from 32 x 32 x 30 to 256 x 256 x 240 nm. Other jobs keep running.
 Press **C** again to add the next batch or **Confirm** on a queue row to save
 one nucleus.
 Use `--nuclei-workers 1` to reduce memory use or

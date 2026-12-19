@@ -160,9 +160,11 @@ Completed masks and 3D meshes appear automatically in distinct colors. All
 centers share one `nucleus_centers` layer. In **Queue**, **Show** and **Hide**
 toggle the mask and mesh for a single nucleus. **C** saves all ready and
 partial previews, including hidden ones, as separate labels in `nuclei_saved`.
-Each label keeps its queue ID. Neuroglancer streams multiresolution meshes
-from the saved precomputed dataset. This mode uses the released
-alignment. Restore the 32 nm raw scale first. Other full volumes are optional.
+Each label keeps its queue ID. The saved segmentation uses the same four
+grids as the overview from 32 x 32 x 30 through 256 x 256 x 240 nm.
+Neuroglancer selects label and mesh detail as you zoom. This mode uses the
+released alignment. Restore the 32 nm raw scale first. Other full volumes
+are optional.
 See [nucleus controls, limits, and saved files](../probe-em/README_nuclei.md).
 
 ## Demo views

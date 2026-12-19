@@ -33,9 +33,10 @@ Colored masks and 3D meshes appear as each prediction finishes. All points
 share one positive-only `nucleus_centers` layer. In **Queue**, use **Show**
 or **Hide** to inspect individual predictions. **Confirm all (C)** saves all
 ready and partial previews, including hidden ones, as separate labels in one
-`nuclei_saved` layer. The viewer streams compressed multiresolution meshes
-from the precomputed dataset. Use **Confirm** on a queue row to save a single
-nucleus.
+`nuclei_saved` layer. Neuroglancer loads the appropriate label grid and
+mesh detail at each zoom. Use **Confirm** on a queue row to save a single
+nucleus. See the [saved results](README_nuclei.md#saved-results) for the
+four segmentation scales and a CloudVolume example.
 
 In process windows, **C** saves the current object and starts another in a new
 color. In both workflows, **Y** saves a binary union after two confirmations

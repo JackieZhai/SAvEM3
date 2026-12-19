@@ -173,8 +173,13 @@
     const interactive=messages.find(item=>item.id==='probe-em-interactive')?.text||'';
     document.querySelector('#status-line-1').textContent=(nuclei?interactive.split('. ')[0]:lines[0])||'';
     document.querySelector('#status-line-2').textContent=nuclei?interactive.slice(interactive.indexOf('. ')+2):lines.slice(1).join(' · ');
-    const progress=review.mesh_progress;
-    const saving=review.saving_labels?(progress&&progress[0]<progress[1]?'Saving meshes '+progress.join('/'):'Saving labeled volume'):'';
+    const progress=review.mesh_progress,scale=review.scale_progress;
+    let saving='';
+    if(review.saving_labels){
+      if(scale)saving='Saving labels at '+scale[0].join(' × ')+' nm · '+scale[1]+'/'+scale[2]+' chunks';
+      else if(progress&&progress[0]<progress[1])saving='Saving meshes '+progress.join('/');
+      else saving='Saving labeled volume';
+    }
     if(saving)document.querySelector('#status-line-2').textContent=saving+' · '+document.querySelector('#status-line-2').textContent;
     const full=[...lines,saving,review.runtime].filter(Boolean).join('\n\n');
     statusText.textContent=full; status.title=full+'\nClick to expand the full status.';

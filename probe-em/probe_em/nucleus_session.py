@@ -200,6 +200,7 @@ class NucleusSession:
                         workers=self.workers.max_workers, click_centers=self.click_centers, auto_run=self.auto_run,
                         jobs=jobs, confirm_count=sum(item.ready for item in self.items.values()),
                         saving_labels=writing, mesh_progress=self.saved_volume.labels.mesh_progress if writing else None,
+                        scale_progress=self.saved_volume.labels.scale_progress if writing else None,
                         label_error=self.label_error,
                         can_merge=self.export is None and bool(self.items)
                         and all(item.result is not None for item in self.items.values()))

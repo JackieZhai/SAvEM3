@@ -1,8 +1,6 @@
-"""Sparse instance labels for confirmed nuclei on the native overview grid."""
+"""Resolve confirmed nuclei on the overview grid and publish their labels and meshes."""
 import hashlib
-import itertools
 import json
-import os
 from pathlib import Path
 import re
 import tempfile
@@ -14,12 +12,12 @@ import numpy as np
 
 from probe_em.nuclei import RESOLUTION
 from probe_em.nucleus_mesh import MESH_INFO, provisional_mesh, write_mesh
+from probe_em.nucleus_pyramid import FACTORS, LabelScale
 from probe_em.nucleus_review import PackedMask
 from probe_em.review_objects import write_json
 
 
 SAVED = 'nuclei_saved'
-_CHUNK = np.array([64, 64, 64])
 _FORMAT = 'probe-em-nucleus-labels-v1'
 
 
@@ -42,6 +40,7 @@ class NucleusLabels:
         self.offset = np.asarray(offset, dtype=np.int64)
         self.ids = tuple(sorted(objects))
         self.mesh_progress = None
+        self.scale_progress = None
         if not self.ids or self.ids[0] < 1 or self.ids[-1] > np.iinfo(self.dtype).max:
             raise ValueError('Saved nuclei require positive uint32 IDs')
         self.objects = {key: objects[key] for key in self.ids}
@@ -106,16 +105,6 @@ class NucleusLabels:
         start, end, _ = zip(*(s.indices(n) for s, n in zip(key, self.shape)))
         return self.read(self.offset + start, self.offset + np.maximum(start, end))
 
-    def chunks(self, ids):
-        indices = set()
-        for key, start, end in zip(self.ids, self.starts, self.ends):
-            if key in ids:
-                first, last = (start-self.offset)//_CHUNK, (end-self.offset-1)//_CHUNK
-                indices.update(itertools.product(*(range(a, b+1) for a, b in zip(first, last))))
-        for index in sorted(indices):
-            start = self.offset + index*_CHUNK
-            yield start, np.minimum(start+_CHUNK, self.offset+self.shape)
-
 
 class NucleusLabelVolume(neuroglancer.LocalVolume):
     """Provide immediate feedback until Neuroglancer can open the precomputed source."""
@@ -131,11 +120,6 @@ class NucleusLabelVolume(neuroglancer.LocalVolume):
             raise InvalidObjectIdForMesh()
         offset = self.labels.objects[key]['offset'] - self.voxel_offset
         return provisional_mesh(self.labels.masks[key], offset)
-
-
-def _chunk_count(directory):
-    with os.scandir(directory) as entries:
-        return sum(entry.is_file(follow_symlinks=False) and not entry.name.startswith('.') for entry in entries)
 
 
 def _read_info(path):
@@ -168,39 +152,44 @@ def _mesh_plan(labels, directory, previous):
     return entries, pending
 
 
-def write_label_volume(labels, directory):
-    """Publish sparse labels and their matching multiresolution mesh fragments together."""
-    from cloudvolume import chunks
+def _scale_plan(labels, directory, previous, index):
+    """Upgrade single-scale reviews in place and repair an incomplete level independently."""
+    existing = previous.get('scales') or []
+    old = previous.get('nucleus_labels', {})
+    key = existing[0].get('key', '') if existing else ''
+    match = re.fullmatch('32_32_30-([0-9a-f]{32})', key)
+    if (previous.get('format') != _FORMAT or not match or any(index.get(k) != v for k, v in old.items())
+            or LabelScale(labels, directory, 1, match[1]).info != existing[0]):
+        previous, existing, old = {}, [], {}
+    revision = match[1] if existing else uuid.uuid4().hex
+    scales = [LabelScale(labels, directory, factor, revision) for factor in FACTORS]
+    counts = previous.get('nucleus_chunk_counts', [previous.get('nucleus_chunk_count')])
+    all_ids = set(labels.ids)
+    added = all_ids.difference(map(int, old))
+    changed = []
+    for level, scale in enumerate(scales):
+        complete = (level < len(existing) and existing[level] == scale.info
+                    and level < len(counts) and counts[level] is not None and counts[level] == scale.chunk_count())
+        changed.append(added if complete else all_ids)
+    return scales, changed, previous
 
+
+def write_label_volume(labels, directory):
+    """Publish the sparse segmentation pyramid and matching multiresolution meshes together."""
+    labels.scale_progress = None
+    labels.mesh_progress = None
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     path = directory/'info'
     index = {str(key): dict(color=obj['color'], center_id=obj['center_id'], point_xyz=obj['center'].tolist(),
                             mask_sha256=obj['mask_sha256'], voxel_offset_xyz=obj['offset'].tolist())
              for key, obj in labels.objects.items()}
-    scale = dict(resolution=RESOLUTION, voxel_offset=labels.offset.tolist(), size=list(labels.shape),
-                 chunk_sizes=[_CHUNK.tolist()], encoding='compressed_segmentation',
-                 compressed_segmentation_block_size=[8, 8, 8])
-    previous = _read_info(path)
-    old = previous.get('nucleus_labels', {})
-    existing = (previous.get('scales') or [{}])[0]
-    key = existing.get('key', '')
-    incremental = (previous.get('format') == _FORMAT and re.fullmatch('32_32_30-[0-9a-f]{32}', key)
-                   and all(existing.get(k) == v for k, v in scale.items())
-                   and all(index.get(k) == v for k, v in old.items()))
-    scale['key'] = key if incremental else '32_32_30-' + uuid.uuid4().hex
-    target = directory/scale['key']
-    if target.resolve().parent != directory.resolve() or target.is_symlink():
-        raise ValueError('Invalid saved nucleus scale directory')
-    target.mkdir(exist_ok=True)
-    changed = set(labels.ids)
-    if incremental and previous.get('nucleus_chunk_count') == _chunk_count(target):
-        changed.difference_update(map(int, old))
+    scales, changed, previous = _scale_plan(labels, directory, _read_info(path), index)
     mesh = directory/'mesh'
     if mesh.is_symlink():
         raise ValueError('Invalid saved nucleus mesh directory')
-    records, pending = _mesh_plan(labels, mesh, previous if incremental else {})
-    if not changed and not pending and previous.get('mesh') == mesh.name:
+    records, pending = _mesh_plan(labels, mesh, previous)
+    if not any(changed) and not pending and previous.get('mesh') == mesh.name:
         return
     # Stage both parts of the batch before replacing any published files. The
     # review manifest and original predictions are authoritative after a crash.
@@ -211,19 +200,21 @@ def write_label_volume(labels, directory):
         for i, key in enumerate(pending):
             records[str(key)].update(write_mesh(staged, key, labels.objects[key], labels.masks[key]))
             labels.mesh_progress = (i+1, len(pending))
-        write_json(staged/'info', MESH_INFO)
-        blocks = Path(work)/'blocks'
-        blocks.mkdir()
-        for start, end in labels.chunks(changed):
-            block = labels.read(start, end)
-            if not block.any():
-                continue
-            name = '_'.join(f'{a}-{b}' for a, b in zip(start, end))
-            (blocks/name).write_bytes(chunks.encode(block[..., None], 'compressed_segmentation', block_size=[8]*3))
+        if pending:
+            write_json(staged/'info', MESH_INFO)
+        finer = None
+        for scale, ids in zip(scales, changed):
+            if ids:
+                scale.stage(Path(work), labels, ids, finer)
+            finer = scale
+        labels.scale_progress = None
+        for scale in scales:
+            scale.publish()
         mesh.mkdir(exist_ok=True)
-        for source, dest in ((blocks, target), (staged, mesh)):
-            for temporary in list(source.iterdir()):
-                temporary.replace(dest/temporary.name)
-        write_json(path, dict(type='segmentation', data_type='uint32', num_channels=1, scales=[scale],
+        for temporary in list(staged.iterdir()):
+            temporary.replace(mesh/temporary.name)
+        counts = [scale.chunk_count() for scale in scales]
+        write_json(path, dict(type='segmentation', data_type='uint32', num_channels=1,
+                              scales=[s.info for s in scales], nucleus_chunk_counts=counts,
                               mesh=mesh.name, nucleus_meshes=records,
-                              format=_FORMAT, nucleus_labels=index, nucleus_chunk_count=_chunk_count(target)))
+                              format=_FORMAT, nucleus_labels=index, nucleus_chunk_count=counts[0]))

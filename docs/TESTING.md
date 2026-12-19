@@ -56,8 +56,10 @@ windows and return. Hide one preview in **Queue** and check that its center
 remains visible. Press **C** while another job runs. Check that completed
 previews become distinct labels in `nuclei_saved` and that the hidden label
 stays hidden until you click **Show**. Confirm a later result from its queue
-row and verify that it joins the same layer. After the write finishes, zoom
-in and check for byte-range requests to `mesh/<ID>`. Verify that each mesh
+row and verify that it joins the same layer. After the write finishes, check
+the four segmentation scales in `nuclei_saved/info`. Zoom out to check
+coarser label requests, then zoom in and check for byte-range requests to
+`mesh/<ID>`. Verify that each mesh
 matches its colored slice overlay, that stopping or
 removing one job leaves the others intact, and that **Y** stays unavailable
 until all remaining centers have predictions. Reopen the output directory to

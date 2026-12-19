@@ -169,29 +169,45 @@ Results are stored in `OUTPUT/nuclei/interactive/`:
 | `nucleus_*/metadata.json` | Job status, model settings, block hashes, stopping reasons, and mesh statistics |
 | `nucleus_*/mesh/` | Cached preview mesh at 32 x 32 x 30 nm, read on demand |
 | `nucleus_*/accepted.json` | Confirmation record and nucleus ID |
-| `nuclei_saved/` | Sparse uint32 precomputed segmentation of all confirmed nuclei. Zero is background. The `nucleus_labels` table in `info` maps segment IDs to centers and colors |
+| `nuclei_saved/` | Four sparse uint32 segmentation scales. Zero is background. The `nucleus_labels` table in `info` maps segment IDs to centers and colors |
 | `nuclei_saved/mesh/` | Multiresolution Draco meshes. Each label has an `<ID>.index` manifest and an `<ID>` file containing the compressed levels |
 | `union_*/precomputed/` | Sparse, gzip-compressed binary union at 32 x 32 x 30 nm |
 
-Coordinates use the 32 x 32 x 30 nm grid. Multiply XYZ voxel coordinates by
+Center points use the 32 x 32 x 30 nm grid. Multiply XYZ voxel coordinates by
 `[32, 32, 30]` for absolute nanometers. NPZ files load with `allow_pickle=False`.
 Confirmation saves the review first. A background writer updates the labeled
 volume and meshes while you keep working. Expand the toolbar status to check
-progress. Reopening the review resumes an interrupted export and adds meshes
-to older labeled volumes. The writer reuses unchanged meshes and rebuilds
-surfaces affected by overlapping predictions.
+progress. Reopening the review resumes an interrupted export and fills in
+missing scales and meshes. Later confirmations update the affected chunks
+at every scale and reuse unchanged meshes.
+
+### Segmentation scales
+
+| CloudVolume mip | XYZ voxel size (nm) |
+| ---: | --- |
+| 0 | 32 x 32 x 30 |
+| 1 | 64 x 64 x 60 |
+| 2 | 128 x 128 x 120 |
+| 3 | 256 x 256 x 240 |
+
+Use mip 0 for measurements. Each coarser voxel takes the most frequent label
+in a 2 x 2 x 2 block of the preceding scale, including background. Ties
+favor a nucleus over background, then the lower ID. At the volume edges
+only in-bounds voxels vote. Fine structures may disappear at coarse scales.
+The grids align with the raw and lc volumes in physical coordinates.
 
 The viewer switches to the precomputed dataset when the write finishes.
-Neuroglancer requests the detail it needs from the
+Neuroglancer selects the segmentation scale and requests detail from the
 [multiresolution mesh files](https://neuroglancer-docs.web.app/datasource/precomputed/mesh.html).
-Level 0 follows the saved labels at 32 x 32 x 30 nm. Up to three coarser
-levels approximate the surface at 2, 4 and 8 times the voxel spacing.
-The segmentation retains its original resolution. The server keeps masks
-packed in memory and reads compressed mesh fragments from disk on demand.
+Mesh level 0 follows the native labels. Up to three coarser levels
+approximate the surface. The server keeps masks packed in memory and reads
+compressed mesh fragments from disk on demand.
 
-Both volumes omit empty chunks. Use `fill_missing=True` with CloudVolume and
-read bounded regions. This example checks the first confirmed center and
-loads just the coarsest mesh for that label.
+### Read labels and meshes with CloudVolume
+
+Empty chunks are omitted. Use `fill_missing=True` and read bounded regions.
+This example checks the first confirmed center, samples the same location
+at each segmentation scale and loads the coarsest mesh for that label.
 
 ```python
 from pathlib import Path
@@ -205,6 +221,13 @@ key, entry = next(iter(labels.info["nucleus_labels"].items()))
 x, y, z = np.floor(entry["point_xyz"]).astype(int)
 assert labels[x:x+1, y:y+1, z:z+1].item() == int(key)
 
+point_nm = np.asarray(entry["point_xyz"]) * labels.resolution
+for mip in labels.available_mips:
+    labels.mip = mip
+    x, y, z = np.floor(point_nm / labels.resolution).astype(int)
+    print(mip, labels.resolution, labels[x:x+1, y:y+1, z:z+1].item())
+
+labels.mip = 0
 segment_id = int(key)
 manifest = labels.mesh.get_manifest(segment_id)
 mesh = labels.mesh.get(segment_id, lod=manifest.num_lods - 1)[segment_id]

@@ -8,6 +8,7 @@
 | `nuclei.py` | Bounded 32 nm raw reads and center-outward SAM2 nucleus propagation |
 | `nucleus_session.py` | Background queue, one positive center layer, and per-nucleus review controls |
 | `nucleus_labels.py` | Resolve overlaps, write sparse precomputed labels and update meshes for changed masks |
+| `nucleus_pyramid.py` | Downsample instance IDs on the overview grids and update affected segmentation chunks |
 | `nucleus_mesh.py` | Read preview surfaces on demand and encode multiresolution Draco meshes for confirmed nuclei |
 | `nucleus_workers.py` | Independent SAM2 processes, cancellation, idle shutdown, and cached 3D meshes |
 | `nucleus_review.py` | Stable nucleus IDs, saved previews, queue recovery, and sparse binary union export |

@@ -88,7 +88,8 @@ Use **Hide flagged** or **Show flagged** to toggle all partial previews,
 possible duplicates and failed center markers together.
 **Confirm all (C)** saves completed previews,
 including hidden ones, in one `nuclei_saved` layer. Each nucleus keeps its
-queue ID as its segment label. The viewer fetches mesh detail as you zoom.
+queue ID as its segment label. The viewer chooses among four segmentation
+scales and streams mesh detail as you zoom.
 Press **C** again to add later batches.
 
 Jobs continue while you visit any of the five process windows. See the
