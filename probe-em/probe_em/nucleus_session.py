@@ -11,6 +11,7 @@ import neuroglancer
 import numpy as np
 
 from probe_em.nuclei import NucleusOptions
+from probe_em.nucleus_labels import SAVED, NucleusLabels, NucleusLabelVolume, write_label_volume
 from probe_em.nucleus_review import NucleusReview, export_union
 from probe_em.nucleus_workers import NucleusWorkers, nucleus_volume
 from probe_em.propagation import PropagationCancelled, check_cancelled
@@ -20,7 +21,8 @@ from probe_em.viewer_status import set_status
 
 
 CENTERS = 'nucleus_centers'
-HELP = ('C confirms the next preview. V starts waiting or stopped centers and retries failures. '
+HELP = ('C saves all completed previews as separate labels in nuclei_saved. '
+        'V starts waiting or stopped centers and retries failures. '
         'U removes the last unconfirmed center. X stops pending work. D/F moves through sections. '
         'Y saves the union after two confirmations.')
 
@@ -32,8 +34,8 @@ class _Run:
     progress: str = ''
 
 
-def _mask_name(key, saved=False):
-    return f'nucleus_{key:03d}' + ('' if saved else '_preview')
+def _mask_name(key):
+    return f'nucleus_{key:03d}_preview'
 
 
 def _completion(result):
@@ -69,7 +71,6 @@ class NucleusSession:
         self.executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix='nucleus-review')
         self.workers = NucleusWorkers(raw, model, self.review_objects, self.options, viewer.state.dimensions, workers)
         self.runs = {}
-        self.confirm_id = None
         self.export = None
         self.closed = False
         self.annotation_error = ''
@@ -77,6 +78,10 @@ class NucleusSession:
         self.confirmation_bindings = {}
         self.volumes = {key: nucleus_volume(item.result, viewer.state.dimensions)
                         for key, item in self.items.items() if item.result is not None}
+        self.saved_volume = self._label_volume(self.review_objects.objects)
+        self.label_writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix='nucleus-labels')
+        self.label_future = None
+        self.label_error = ''
         if not auto_run and any(item.state == 'queued' for item in self.items.values()):
             self.review_objects.save(items={k: replace(v, state='waiting') if v.state == 'queued' else v
                                             for k, v in self.items.items()})
@@ -84,6 +89,8 @@ class NucleusSession:
         self._refresh(initial=True)
         self._bind()
         with self.lock:
+            if self.saved_volume is not None:
+                self._save_labels()
             for item in self.items.values():
                 if item.state == 'queued':
                     self._submit(item)
@@ -140,17 +147,13 @@ class NucleusSession:
         help_text = f' {placement} to {action}. {HELP}' if controls else ''
         if self.annotation_error:
             message = f'{self.annotation_error} {message}'
+        if self.label_error:
+            message = f'{self.label_error} {message}'
         set_status(self.viewer, 'probe-em-interactive', f'{summary}. {message}{help_text}')
 
     def _state(self, item):
         run = self.runs.get(item.object_id)
         return 'running' if run is not None and run.progress else item.state
-
-    def _next_preview(self):
-        # A late completion must not change the target of an already displayed C button.
-        if self.confirm_id not in self.items or not self.items[self.confirm_id].ready:
-            self.confirm_id = next((k for k, item in self.items.items() if item.ready), None)
-        return self.confirm_id
 
     def review_status(self):
         """Return a consistent, JSON-safe snapshot for the toolbar."""
@@ -160,10 +163,13 @@ class NucleusSession:
                 run = self.runs.get(key)
                 jobs.append(dict(id=key, color=item.color, point=list(item.point), state=self._state(item),
                                  model=(item.result or {}).get('model_label', ''),
+                                 shared_centers=self.shared_centers.get(key, []),
                                  detail=run.progress if run else item.detail))
             return dict(busy=bool(self.runs) or self.export is not None, exporting=self.export is not None,
                         workers=self.workers.max_workers, click_centers=self.click_centers, auto_run=self.auto_run,
-                        jobs=jobs, confirm_id=self._next_preview(),
+                        jobs=jobs, confirm_count=sum(item.ready for item in self.items.values()),
+                        saving_labels=self.label_future is not None and not self.label_future.done(),
+                        label_error=self.label_error,
                         can_merge=self.export is None and bool(self.items)
                         and all(item.result is not None for item in self.items.values()))
 
@@ -182,9 +188,9 @@ class NucleusSession:
                     self.status(f'{type(error).__name__}: {error}')
         return invoke
 
-    def _refresh(self, *, initial=False, show_union=False):
+    def _refresh(self, *, initial=False, show_union=False, confirmed=()):
         """Publish masks and centers together, preserving the current view and layer settings."""
-        self._next_preview()
+        self.shared_centers = self.review_objects.shared_centers()
         annotations = [neuroglancer.PointAnnotation(id=item.center_id, point=item.point,
             description=f'Nucleus {key:03d} ({self._state(item)})') for key, item in self.items.items()]
         final = self.review_objects.final
@@ -197,28 +203,40 @@ class NucleusSession:
             if initial:
                 state.selected_layer.layer = CENTERS
             for key in list(self.volumes):
-                if key not in self.items or self.items[key].result is None:
+                name = _mask_name(key)
+                item = self.items.get(key)
+                if item is None or item.result is None:
                     self.volumes.pop(key)
-                    if _mask_name(key) in state.layers:
-                        del state.layers[_mask_name(key)]
-                    continue
-                item = self.items[key]
-                name = _mask_name(key, item.state == 'saved')
-                if item.state == 'saved' and _mask_name(key) in state.layers:
-                    state.layers[_mask_name(key)].name = name
-                if name not in state.layers:
+                if item is None or not item.ready:
+                    if name in state.layers:
+                        if state.selected_layer.layer == name:
+                            state.selected_layer.layer = SAVED if item and item.state == 'saved' else CENTERS
+                        del state.layers[name]
+                elif name not in state.layers:
                     state.layers[name] = neuroglancer.SegmentationLayer(source=self.volumes[key], segments=[1],
                         segment_colors={'1': item.color}, selected_alpha=.45, hover_highlight=False, pick=False)
+            if self.saved_volume is not None:
+                if SAVED not in state.layers:
+                    ids = self.saved_volume.labels.ids
+                    state.layers[SAVED] = neuroglancer.SegmentationLayer(
+                        source=self.saved_volume, segments=list(ids), selected_alpha=.45, hover_highlight=False,
+                        segment_colors={str(key): self.items[key].color for key in ids})
+                elif confirmed:
+                    # Preserve the user's opacity, colors and hidden segments across batches.
+                    layer = state.layers[SAVED]
+                    layer.source = self.saved_volume
+                    layer.visible = True
+                    for key in confirmed:
+                        layer.segments.add(key)
+                        layer.segment_colors[str(key)] = self.items[key].color
             if final and (show_union or initial and set(final['parents']) == self.items.keys()):
                 state.layers['nuclei_final'] = neuroglancer.SegmentationLayer(
                     source=[self.volumes[k] for k in final['parents']], segments=[1],
                     segment_colors={'1': '#ffffff'}, selected_alpha=.45, hover_highlight=False, pick=False)
-                for key in final['parents']:
-                    state.layers[_mask_name(key, True)].visible = False
+                state.layers[SAVED].visible = False
             elif final and 'nuclei_final' in state.layers and state.layers['nuclei_final'].visible:
                 state.layers['nuclei_final'].visible = False
-                for key in final['parents']:
-                    state.layers[_mask_name(key, True)].visible = True
+                state.layers[SAVED].visible = True
         # The manifest is authoritative. A failed copy of the annotation layer
         # must not leave a persisted center queued without a worker.
         try:
@@ -410,19 +428,54 @@ class NucleusSession:
             raise ValueError('There are no unconfirmed centers to remove')
         self._remove(key)
 
-    def _accept(self, key):
-        self.review_objects.accept([key])
-        self._refresh()
-        self.status(f'Confirmed nucleus {key}. Its mask and center are retained.')
+    def _label_volume(self, objects):
+        if not objects:
+            return None
+        labels = NucleusLabels(objects, self.raw.shape, self.raw.offset)
+        return NucleusLabelVolume(labels, self.volumes, self.viewer.state.dimensions)
+
+    def _save_labels(self):
+        # A single writer publishes snapshots in order. Never queue a file write
+        # behind a long-running prediction or lose newly confirmed labels.
+        if self.label_future is not None:
+            self.label_future.cancel()
+        self.label_error = ''
+        self.label_future = self.label_writer.submit(self._write_labels, self.saved_volume.labels)
+
+    def _write_labels(self, labels):
+        try:
+            write_label_volume(labels, self.output/SAVED)
+        except Exception as error:
+            with self.lock:
+                if not self.closed and self.saved_volume.labels is labels:
+                    self.label_error = f'Label export failed ({error}). Confirmed masks are safe. Press C to retry.'
+                    self.status('Review data retained.')
+
+    def _accept(self, keys):
+        objects = self.review_objects.objects
+        for key in keys:
+            if not self.items[key].ready:
+                raise ValueError('Only a completed preview can be confirmed')
+            objects[key] = self.items[key].result
+        volume = self._label_volume(objects)
+        self.review_objects.accept(keys)
+        self.saved_volume = volume
+        self._refresh(confirmed=keys)
+        self._save_labels()
 
     def new_object(self, action=None):
-        key = self._next_preview()
-        if key is None:
+        """Confirm the current batch under the session lock. Later jobs stay previews."""
+        keys = [k for k, item in self.items.items() if item.ready]
+        if not keys:
+            if self.label_error:
+                self._save_labels()
+                self.status('Retrying label export.')
+                return
             raise ValueError('There are no completed previews to confirm')
-        if (action is not None and CENTERS in action.viewer_state.layers
-                and _mask_name(key) not in action.viewer_state.layers):
-            raise ValueError('Wait for the selected preview to appear before confirming')
-        self._accept(key)
+        self._accept(keys)
+        count = len(self.saved_volume.labels.ids)
+        self.status(f'Confirmed {len(keys)} {"preview" if len(keys) == 1 else "previews"}. '
+                    f'{count} {"label" if count == 1 else "labels"} in {SAVED}.')
 
     def _toggle_clicks(self):
         self.click_centers = not self.click_centers
@@ -443,6 +496,8 @@ class NucleusSession:
             self._sync_edits()
             if operation == 'nucleus-clicks':
                 return self._toggle_clicks()
+            if operation == 'nucleus-confirm-all':
+                return self.new_object()
             match = re.fullmatch(r'nucleus-(focus|confirm|stop|retry|remove)-([1-9][0-9]*)', operation)
             if not match or int(match[2]) not in self.items:
                 raise ValueError('Unknown nucleus or queue action')
@@ -454,7 +509,8 @@ class NucleusSession:
                     state.position = point
                 self.status(f'Centered on nucleus {key}.')
             elif action == 'confirm':
-                self._accept(key)
+                self._accept([key])
+                self.status(f'Confirmed nucleus {key} as label {key} in {SAVED}.')
             elif action == 'stop':
                 self._stop([key])
             elif action == 'retry':
@@ -482,7 +538,7 @@ class NucleusSession:
                     self.confirmation_bindings[scope, key] = bindings.get(key)
                     bindings[key] = value
         partial = sum(item.state == 'partial' for item in signature)
-        self.status(f'Save all {len(signature)} nuclei, including {partial} partial previews? '
+        self.status(f'Save the binary union of {len(signature)} nuclei, including {partial} partial previews? '
                     'Confirmation 1/2. Enter continues. Esc cancels.', False)
 
     def _cancel_merge(self):
@@ -510,11 +566,12 @@ class NucleusSession:
             raise ValueError('Nuclei or centers changed. Request acceptance again.')
         if pending['stage'] == 1:
             pending['stage'] = 2
-            self.status('Confirmation 2/2. Enter saves the union. All layers and centers are retained. Esc cancels.', False)
+            self.status('Confirmation 2/2. Enter saves the union. Labeled nuclei and centers are retained. Esc cancels.', False)
             return
         self._cancel_merge()
-        self.review_objects.accept([k for k, item in self.items.items() if item.ready])
-        self._refresh()
+        keys = [k for k, item in self.items.items() if item.ready]
+        if keys:
+            self._accept(keys)
         self.export = _Run()
         # A later click may start another job while this exact snapshot exports.
         self.export.future = self.executor.submit(self._export, self.review_objects.objects, self.export)
@@ -556,3 +613,4 @@ class NucleusSession:
             self._cancel_merge()
         self.executor.shutdown(wait=False, cancel_futures=True)
         self.workers.close()
+        self.label_writer.shutdown(wait=True)

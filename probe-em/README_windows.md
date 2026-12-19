@@ -4,9 +4,12 @@ Use **Previous**, **Next** or the window selector in the **SAEM²-SAEvM³** tool
 to switch views. In an interactive view, choose the [prediction model](#prediction-models)
 next to **Next**. **Open in tab** opens the current view separately. Click the
 status text on the right to see prediction and local realignment details.
-**New object (C)** saves the current object and its point layers before starting
-another in a new color. **Accept/save (Y)** combines the window's objects after
-two confirmations. The matching keys work inside the viewer.
+
+In the five process windows, **New object (C)** saves the current object and its
+point layers before starting another in a new color. **Accept/save (Y)** combines
+the window's objects after two confirmations. In the [nuclei view](README_nuclei.md),
+**Confirm all (C)** saves all completed previews as separate labels in one layer.
+The matching keys work inside the viewer.
 
 ## Start the Fish-X LC-NE Test demo
 
@@ -80,7 +83,9 @@ Click successive nucleus centers in the **32 x 32 x 30 nm** slice panels, or
 press **P** at each center. Predictions run in the background with two workers by
 default. Each finished mask and mesh appears in its own color. All points stay
 in one `nucleus_centers` layer. **Queue** lets you find, stop, retry, remove or
-confirm individual predictions. **C** confirms the indicated preview.
+confirm individual predictions. **Confirm all (C)** replaces the completed
+preview layers with one `nuclei_saved` layer. Each nucleus uses its queue ID
+as its segment label. Later batches join the same layer when you press **C**.
 
 Jobs continue while you visit any of the five process windows. See the
 [nucleus guide](README_nuclei.md) for worker limits, manual batch submission

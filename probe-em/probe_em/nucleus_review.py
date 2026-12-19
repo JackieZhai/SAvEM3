@@ -113,6 +113,23 @@ class NucleusReview:
     def objects(self):
         return {key: item.result for key, item in self.items.items() if item.state == 'saved'}
 
+    def shared_centers(self):
+        """Flag previews when both predictions contain both centers, without merging IDs."""
+        if not any(item.ready for item in self.items.values()):
+            return {}
+        predictions = {k: item.result for k, item in self.items.items() if item.result is not None}
+        keys = list(predictions)
+        centers = np.floor([obj['center'] for obj in predictions.values()]).astype(np.int64)
+        covered = {}
+        for key, obj in predictions.items():
+            local = centers - obj['offset']
+            mask = obj['mask']
+            inside = np.all((local >= 0) & (local < mask.shape[::-1]), axis=1)
+            covered[key] = {keys[i] for i in np.flatnonzero(inside)
+                            if keys[i] != key and mask[tuple(local[i, ::-1])]}
+        return {key: sorted(other for other in others if key in covered[other])
+                for key, others in covered.items() if others and self.items[key].ready}
+
     def validate_center(self, center):
         center = np.asarray(center, float)
         low, shape = np.array(self.context['voxel_offset_xyz']), np.array(self.context['shape_xyz'])
@@ -179,15 +196,29 @@ class NucleusReview:
 
     def accept(self, keys):
         items = self.items.copy()
+        confirmations = {}
+        accepted_at = timestamp()
         for key in keys:
             item = items[key]
             if not item.ready:
                 raise ValueError('Only a completed preview can be confirmed')
-            result = item.result
-            write_json(result['folder']/'accepted.json', dict(accepted_at=timestamp(),
-                object_id=key, center_id=item.center_id, color=item.color, partial=item.state == 'partial'))
+            confirmations[item.result['folder']/'accepted.json'] = dict(
+                accepted_at=accepted_at, object_id=key, center_id=item.center_id,
+                color=item.color, partial=item.state == 'partial')
             items[key] = replace(item, state='saved')
-        self.save(items=items)
+        # Commit the whole batch with one manifest replacement. A failed
+        # confirmation leaves every preview available to retry.
+        created = []
+        try:
+            for path, data in confirmations.items():
+                if not path.exists():
+                    created.append(path)
+                write_json(path, data)
+            self.save(items=items)
+        except OSError:
+            for path in created:
+                path.unlink(missing_ok=True)
+            raise
 
 
 def export_union(objects, folder, cancel, progress):

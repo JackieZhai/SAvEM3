@@ -1,4 +1,4 @@
-"""Center-outward tracking, bounded reads, positive-only review, and sparse unions."""
+"""Center-outward tracking, bounded reads, labeled nucleus review and sparse unions."""
 import json
 from pathlib import Path
 import sys
@@ -187,6 +187,230 @@ def add_and_predict(session, point):
     assert session.items[max(session.items)].ready
 
 
+def saved_labels(session):
+    from cloudvolume import CloudVolume
+    session.label_future.result(timeout=15)
+    assert not session.label_error
+    return CloudVolume((session.output/'nuclei_saved').as_uri(), fill_missing=True, progress=False)
+
+
+def test_three_overlapping_masks_use_physical_distance_and_keep_original_predictions():
+    from probe_em.nucleus_labels import NucleusLabels
+    centers = {7: [6, 4, 4], 17: [4, 4, 6], 119: [1, 1, 1]}
+    objects = {k: dict(center=Raw.offset + center, offset=Raw.offset, mask=np.ones((9, 9, 9), bool))
+               for k, center in reversed(centers.items())}
+    labels = NucleusLabels(objects, Raw.shape, Raw.offset)
+    xyz = np.moveaxis(np.indices((9, 9, 9)), 0, -1)
+    distances = [np.sum(((xyz-point)*Raw.resolution)**2, axis=-1) for point in centers.values()]
+    expected = np.array(list(centers))[np.argmin(distances, axis=0)]
+    assert labels[4:5, 4:5, 4:5].item() == 17  # Two Z steps are shorter than two X steps.
+    np.testing.assert_array_equal(labels[:9, :9, :9], expected)
+    assert all(obj['mask'].all() for obj in objects.values())
+    with pytest.raises(ValueError, match='share a center'):
+        NucleusLabels({**objects, 120: objects[7]}, Raw.shape, Raw.offset)
+
+
+def test_confirm_all_combines_previews_with_distinct_labels_in_viewer_and_on_disk(session):
+    from probe_em.meshes import mesh_geometry
+    from neuroglancer.local_volume import InvalidObjectIdForMesh
+    for point in ([90, 114, 22], [94, 114, 22]):
+        add_and_predict(session, point)
+    original = {k: item.result['mask'].copy() for k, item in session.items.items()}
+    assert not any(job['shared_centers'] for job in session.review_status()['jobs'])
+    action(session, 'positive', mousePosition=[110, 114, 22])
+    with session.viewer.txn() as state:
+        state.selected_layer.layer = 'nucleus_002_preview'
+    action(session, 'clear', viewerState=session.viewer.state.to_json())
+    state = session.viewer.state
+    assert [l.name for l in state.layers] == ['raw', 'nucleus_centers', 'nuclei_saved']
+    assert state.selected_layer.layer == 'nuclei_saved'
+    assert [v.state for v in session.items.values()] == ['saved', 'saved', 'waiting']
+    assert len(state.layers['nucleus_centers'].annotations) == 3
+    layer = state.layers['nuclei_saved']
+    assert len(layer.source) == 1 and set(layer.segments) == {1, 2}
+    assert all(layer.segment_colors[str(k)] == session.items[k].color for k in (1, 2))
+    volume = session.saved_volume
+    assert volume.info()['dataType'] == 'uint32'
+    np.testing.assert_array_equal(volume.voxel_offset, session.raw.offset)
+    # x=92 is equidistant from both center voxels. Its label is the lower ID.
+    expected = np.zeros(session.raw.shape, np.uint32)
+    expected[39:45, 39:46, 7:18] = 1
+    expected[45:50, 39:46, 7:18] = 2
+    np.testing.assert_array_equal(volume.data[:, :, :], expected)
+    encoded, _ = volume.get_encoded_subvolume('raw', np.zeros(3, int), np.ceil(session.raw.shape/2).astype(int), '2,2,2')
+    np.testing.assert_array_equal(np.frombuffer(encoded, '<u4'), expected[::2, ::2, ::2].ravel(order='C'))
+    disk = saved_labels(session)
+    np.testing.assert_array_equal(np.asarray(disk[disk.bounds])[..., 0], expected)
+    assert set(disk.info['nucleus_labels']) == {'1', '2'}
+    for key in (1, 2):
+        np.testing.assert_array_equal(session.items[key].result['mask'], original[key])
+        bounds = np.array(mesh_geometry(volume.get_object_mesh(key))['local_bounds_nm'])
+        assert bounds[0, 0] < (session.items[key].point[0]-session.raw.offset[0])*32 < bounds[1, 0]
+    with pytest.raises(InvalidObjectIdForMesh):
+        volume.get_object_mesh(3)
+    restored = make_session(session.raw, Model(), session.output, auto_run=False)
+    try:
+        assert restored.items[3].state == 'waiting'
+        np.testing.assert_array_equal(restored.saved_volume.data[:, :, :], expected)
+        assert not restored.model.calls
+    finally:
+        restored.close()
+
+
+def test_queue_flags_shared_centers_before_batch_confirmation_and_keeps_both_labels(session):
+    for point in ([90, 114, 22], [91, 114, 22], [128, 114, 22]):
+        add_and_predict(session, point)
+    assert [job['shared_centers'] for job in session.review_status()['jobs']] == [[2], [1], []]
+    session.queue_action('nucleus-confirm-2')
+    assert [job['shared_centers'] for job in session.review_status()['jobs']] == [[2], [], []]
+    action(session, 'clear')
+    assert not any(job['shared_centers'] for job in session.review_status()['jobs'])
+    disk = saved_labels(session)
+    assert disk[90:91, 114:115, 22:23].item() == 1
+    assert disk[91:92, 114:115, 22:23].item() == 2
+    assert set(session.viewer.state.layers['nuclei_saved'].segments) == {1, 2, 3}
+
+
+def test_confirm_all_appends_partial_previews_preserving_colors_visibility_and_id_gaps(session):
+    add_and_predict(session, [90, 114, 22])
+    session.queue_action('nucleus-confirm-1')
+    saved_labels(session)
+    before = session.saved_volume
+    packet = session.volumes[1].get_object_mesh(1)
+    with session.viewer.txn() as state:
+        layer = state.layers['nuclei_saved']
+        layer.selected_alpha = .23
+        layer.starred_segments[1] = False
+    session.review_objects.save(next_id=513)
+    session.workers.options = NucleusOptions(box_size=48, max_radius=3, block_slices=2)
+    add_and_predict(session, [130, 114, 22])
+    assert session.items[513].state == 'partial'
+    session.queue_action('nucleus-confirm-all')
+    layer = session.viewer.state.layers['nuclei_saved']
+    assert set(layer.segments) == {513} and layer.starred_segments[1] is False
+    assert layer.selected_alpha == pytest.approx(.23)
+    assert layer.segment_colors['513'] == session.items[513].color
+    assert json.loads((session.items[513].result['folder']/'accepted.json').read_text())['partial']
+    assert not before.data[82:83, 42:43, 12:13].any()
+    disk = saved_labels(session)
+    assert np.asarray(disk[90:91, 114:115, 22:23]).item() == 1
+    assert np.asarray(disk[130:131, 114:115, 22:23]).item() == 513
+    assert session.saved_volume.data[82:83, 42:43, 12:13].item() == 513
+    assert session.volumes[1].get_object_mesh(1) == packet
+    assert session.saved_volume.get_object_mesh(1) != packet
+    assert session.review_status()['confirm_count'] == 0
+
+
+def test_batch_confirmation_failure_leaves_the_entire_batch_retryable(session, monkeypatch):
+    from probe_em import nucleus_review
+    for point in ([90, 114, 22], [104, 114, 22]):
+        add_and_predict(session, point)
+    before = session.review_objects.path.read_bytes()
+    write = nucleus_review.write_json
+
+    def fail_manifest(path, data):
+        if path == session.review_objects.path:
+            raise OSError('Disk full')
+        write(path, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(nucleus_review, 'write_json', fail_manifest)
+        action(session, 'clear')
+    assert session.review_objects.path.read_bytes() == before
+    assert session.saved_volume is None and session.review_status()['confirm_count'] == 2
+    assert not list(session.output.glob('nucleus_*/accepted.json'))
+    action(session, 'clear')
+    assert set(session.review_objects.objects) == {1, 2}
+    saved_labels(session)
+
+
+def test_label_write_failures_preserve_saved_objects_and_can_be_retried(session, monkeypatch):
+    from probe_em import nucleus_session
+    add_and_predict(session, [90, 114, 22])
+
+    def fail_write(*args):
+        raise OSError('Write interrupted')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(nucleus_session, 'write_label_volume', fail_write)
+        action(session, 'clear')
+        session.label_future.result(timeout=10)
+        assert 'Write interrupted' in session.review_status()['label_error']
+    assert session.items[1].state == 'saved' and session.saved_volume is not None
+    action(session, 'clear')
+    assert np.asarray(saved_labels(session)[90:91, 114:115, 22:23]).item() == 1
+
+
+def test_interrupted_append_keeps_previous_labels_until_retry_across_chunk_boundary(session, monkeypatch):
+    from cloudvolume import chunks
+    for point in ([110, 114, 22], [114, 114, 22]):
+        add_and_predict(session, point)
+    session.queue_action('nucleus-confirm-2')
+    first = saved_labels(session)
+    before = np.asarray(first[first.bounds]).copy()
+    encode = chunks.encode
+    calls = 0
+
+    def interrupt(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError('Interrupted compression')
+        return encode(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(chunks, 'encode', interrupt)
+        action(session, 'clear')
+        session.label_future.result(timeout=10)
+        assert 'Interrupted compression' in session.review_status()['label_error']
+        assert json.loads((session.output/'nuclei_saved/info').read_text())['nucleus_labels'].keys() == {'2'}
+        np.testing.assert_array_equal(np.asarray(first[first.bounds]), before)
+    action(session, 'clear')
+    disk = saved_labels(session)
+    np.testing.assert_array_equal(np.asarray(disk[disk.bounds])[..., 0], session.saved_volume.data[:, :, :])
+    assert disk[112:113, 114:115, 22:23].item() == 1  # The lower ID was confirmed last.
+    assert disk[113:114, 114:115, 22:23].item() == 2
+
+
+def test_reopening_rebuilds_missing_labels_from_accepted_masks(session):
+    add_and_predict(session, [90, 114, 22])
+    action(session, 'clear')
+    disk = saved_labels(session)
+    folder = session.output/'nuclei_saved'/disk.info['scales'][0]['key']
+    next(folder.iterdir()).unlink()
+    restored = make_session(session.raw, Model(), session.output, auto_run=False)
+    try:
+        rebuilt = saved_labels(restored)
+        assert rebuilt[90:91, 114:115, 22:23].item() == 1
+        assert not restored.model.calls
+    finally:
+        restored.close()
+
+
+def test_confirm_while_previous_labels_are_writing_publishes_the_latest_set(session, monkeypatch):
+    from probe_em import nucleus_session
+    started, release = threading.Event(), threading.Event()
+    write = nucleus_session.write_label_volume
+
+    def hold_first(labels, folder):
+        if len(labels.ids) == 1:
+            started.set()
+            assert release.wait(10)
+        write(labels, folder)
+
+    monkeypatch.setattr(nucleus_session, 'write_label_volume', hold_first)
+    try:
+        for x in [80, 90, 100]:
+            add_and_predict(session, [x, 114, 22])
+            action(session, 'clear')
+            assert started.wait(5)
+        assert session.review_status()['saving_labels']
+        assert set(session.viewer.state.layers['nuclei_saved'].segments) == {1, 2, 3}
+    finally:
+        release.set()
+    assert set(saved_labels(session).info['nucleus_labels']) == {'1', '2', '3'}
+
+
 def test_two_nuclei_share_one_center_layer_and_reload_with_distinct_colors(session, tmp_path):
     from probe_em.nucleus_session import CENTERS
     add_and_predict(session, [90, 114, 22])
@@ -197,7 +421,10 @@ def test_two_nuclei_share_one_center_layer_and_reload_with_distinct_colors(sessi
     state = session.viewer.state
     assert [layer.name for layer in state.layers if layer.type == 'annotation'] == [CENTERS]
     assert len(state.layers[CENTERS].annotations) == 2
-    assert state.layers['nucleus_001'].segment_colors['1'] != state.layers['nucleus_002'].segment_colors['1']
+    assert [layer.name for layer in state.layers if layer.type == 'segmentation'] == ['nuclei_saved']
+    saved = state.layers['nuclei_saved']
+    assert set(saved.segments) == {1, 2}
+    assert saved.segment_colors['1'] != saved.segment_colors['2']
     assert session.review_objects.next_id == 3 and all(item.state == 'saved' for item in session.items.values())
     centers = json.loads((session.output/'nucleus_centers.json').read_text())
     assert len(centers['annotations']) == 2
@@ -206,6 +433,8 @@ def test_two_nuclei_share_one_center_layer_and_reload_with_distinct_colors(sessi
         assert restored.review_objects.next_id == 3
         np.testing.assert_array_equal(restored.review_objects.objects[1]['mask'], first)
         assert len(restored.viewer.state.layers[CENTERS].annotations) == 2
+        assert set(restored.viewer.state.layers['nuclei_saved'].segments) == {1, 2}
+        assert not restored.model.calls
     finally:
         restored.close()
     action(session, 'negative', mousePosition=[95, 114, 22])
@@ -213,11 +442,13 @@ def test_two_nuclei_share_one_center_layer_and_reload_with_distinct_colors(sessi
     assert 'positive center points only' in session.viewer.config_state.state.status_messages['probe-em-interactive']
 
 
-def test_two_confirmations_export_a_true_sparse_union_and_keep_centers(session):
+@pytest.mark.parametrize('confirm_first', [False, True])
+def test_two_confirmations_export_a_true_sparse_union_and_keep_centers(session, confirm_first):
     from cloudvolume import CloudVolume
     from probe_em.nucleus_session import CENTERS
     for point in ([90, 114, 22], [94, 114, 22]):
         add_and_predict(session, point)
+    if confirm_first:
         action(session, 'clear')
     action(session, 'accept')
     action(session, 'merge-confirm')
@@ -235,9 +466,16 @@ def test_two_confirmations_export_a_true_sparse_union_and_keep_centers(session):
     assert mask.shape == (11, 7, 11) and mask.sum() == 11*7*11
     assert session.viewer.state.layers['nuclei_final'].visible
     assert len(session.viewer.state.layers[CENTERS].annotations) == 2
-    assert not session.viewer.state.layers['nucleus_001'].visible
+    assert not session.viewer.state.layers['nuclei_saved'].visible
+    assert set(session.viewer.state.layers['nuclei_saved'].segments) == {1, 2}
     restored = NucleusReview(session.output, session.raw, 'fixture-32nm')
     assert restored.final['parents'] == [1, 2]
+    add_and_predict(session, [128, 114, 22])
+    action(session, 'clear')
+    assert not session.viewer.state.layers['nuclei_final'].visible
+    assert session.viewer.state.layers['nuclei_saved'].visible
+    assert set(session.viewer.state.layers['nuclei_saved'].segments) == {1, 2, 3}
+    assert set(saved_labels(session).info['nucleus_labels']) == {'1', '2', '3'}
 
 
 def test_unpredicted_center_survives_acceptance_and_restart(session):
@@ -397,13 +635,14 @@ def test_rapid_clicks_run_in_parallel_and_out_of_order_results_keep_their_ids(co
     value.model.release_on[22].set()
     second.result(timeout=10)
     assert value.model.started_on[23].wait(5)
-    assert value.review_status()['confirm_id'] == 2 and value.review_status()['busy']
+    assert value.review_status()['confirm_count'] == 1 and value.review_status()['busy']
     preview = value.viewer.state.layers['nucleus_002_preview']
     assert preview.visible and preview.segment_colors['1'] == '#42c5f5'
     assert value.volumes[2].mesh_report()['objects']['1']['triangles'] > 0
     action(value, 'clear')
     assert list(value.review_objects.objects) == [2]
-    assert 'nucleus_002' in value.viewer.state.layers and 'nucleus_002_preview' not in value.viewer.state.layers
+    assert 'nuclei_saved' in value.viewer.state.layers and 'nucleus_002_preview' not in value.viewer.state.layers
+    assert set(value.viewer.state.layers['nuclei_saved'].segments) == {2}
     assert value.review_status()['busy']
     action(value, 'accept')
     assert value.merge_pending is None
@@ -411,6 +650,11 @@ def test_rapid_clicks_run_in_parallel_and_out_of_order_results_keep_their_ids(co
     finish(value)
     assert list(value.items) == [1, 2, 3]
     assert [item.state for item in value.items.values()] == ['ready', 'saved', 'ready']
+    assert value.review_status()['confirm_count'] == 2
+    action(value, 'clear')
+    assert [item.state for item in value.items.values()] == ['saved']*3
+    assert set(value.viewer.state.layers['nuclei_saved'].segments) == {1, 2, 3}
+    assert not any(layer.name.endswith('_preview') for layer in value.viewer.state.layers)
     assert len({item.color for item in value.items.values()}) == 3
     assert len({r.result['folder'] for r in value.items.values()}) == 3
     assert len(value.viewer.state.layers[CENTERS].annotations) == 3
@@ -464,7 +708,7 @@ def test_failed_job_does_not_block_others_and_ready_previews_survive_restart(con
     try:
         assert [item.state for item in restored.items.values()] == ['failed', 'ready', 'saved']
         assert 'nucleus_002_preview' in restored.viewer.state.layers
-        assert 'nucleus_003' in restored.viewer.state.layers
+        assert set(restored.viewer.state.layers['nuclei_saved'].segments) == {3}
         assert not restored.model.calls
         action(restored, 'propagate')
         finish(restored)
@@ -583,7 +827,7 @@ def test_spawned_worker_exit_is_recoverable_without_leaving_frames(tmp_path, mon
     assert not worker.process.is_alive()
 
 
-def test_toolbar_keeps_the_displayed_confirm_target_when_an_earlier_job_finishes(concurrent_session):
+def test_toolbar_confirms_completed_batch_and_row_actions_keep_stable_ids(concurrent_session):
     from probe_em.window_browser import WindowCollection
     value = concurrent_session
     collection = WindowCollection([{'name': 'Nuclei'}], lambda *args: value.viewer)
@@ -598,18 +842,25 @@ def test_toolbar_keeps_the_displayed_confirm_target_when_an_earlier_job_finishes
         value.model.release_on[20].set()
         second.result(timeout=10)
         review = collection.status(0)['review']
-        assert review['confirm_id'] == 2 and review['busy'] and not review['can_merge']
+        assert review['confirm_count'] == 1 and review['busy'] and not review['can_merge']
         value.model.release_on[19].set()
         first.result(timeout=10)
-        assert collection.status(0)['review']['confirm_id'] == 2
+        assert collection.status(0)['review']['confirm_count'] == 2
         review = collection.review_action(0, 'nucleus-confirm-2')['review']
-        assert review['confirm_id'] == 1 and review['busy']
+        assert review['confirm_count'] == 1 and review['busy']
         assert [j['state'] for j in review['jobs']][:2] == ['ready', 'saved']
         with pytest.raises(ValueError, match='Unknown nucleus'):
             collection.review_action(0, 'nucleus-remove-99')
         with pytest.raises(ValueError, match='completed preview'):
             collection.review_action(0, 'nucleus-confirm-2')
         assert list(value.review_objects.objects) == [2]
+        review = collection.review_action(0, 'nucleus-confirm-all')['review']
+        assert review['confirm_count'] == 0 and review['busy']
+        assert list(value.review_objects.objects) == [1, 2]
+        value.model.release_all()
+        finish(value)
+        assert value.items[3].ready
+        assert set(value.viewer.state.layers['nuclei_saved'].segments) == {1, 2}
     finally:
         value.model.release_all()
         collection.close()

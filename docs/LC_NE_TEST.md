@@ -158,7 +158,8 @@ Click each nucleus center or hover and press **P**. You can keep placing points
 while two workers process bounded blocks at 32 x 32 x 30 nm.
 Completed masks and 3D meshes appear automatically in distinct colors. All
 centers share one `nucleus_centers` layer. Use **Queue** to inspect individual
-results and **C** to confirm the numbered preview. This mode uses the released
+results. **C** saves all ready and partial previews as separate labels in
+`nuclei_saved`. Each label keeps its queue ID. This mode uses the released
 alignment. Restore the 32 nm raw scale first. Other full volumes are optional.
 See [nucleus controls, limits, and saved files](../probe-em/README_nuclei.md).
 

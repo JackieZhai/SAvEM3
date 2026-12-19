@@ -52,11 +52,13 @@ Verify annotation persistence and overlays on prompted and unprompted sections.
 
 In the [nucleus overview](../probe-em/README_nuclei.md), place three centers
 without waiting. With two workers, check that the third center queues. Switch
-windows and return. Confirm one finished preview while another job runs.
-Verify that each mesh matches its colored slice overlay, that stopping or
+windows and return. Press **C** while another job runs. Check that completed
+previews become distinct labels in `nuclei_saved`. Confirm a later result
+from its queue row and verify that it joins the same layer. Verify that
+each mesh matches its colored slice overlay, that stopping or
 removing one job leaves the others intact, and that **Y** stays unavailable
 until all remaining centers have predictions. Reopen the output directory to
-check that unconfirmed previews and saved layers remain distinct.
+check that unconfirmed previews and saved labels remain distinct.
 
 Keep new review outputs, browser captures, and performance measurements outside
 source control. The bundled starter reviews are versioned demo examples.

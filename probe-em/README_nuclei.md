@@ -57,13 +57,32 @@ name under each result before confirming it.
    Inspect the mask through Z and check the mesh. A **partial** preview includes
    its stopping reason and the Z coordinate of the affected end of the preview.
    Review that section before accepting it.
-4. Choose **Confirm** beside any completed preview, or press **C** to confirm
-   the number shown in the toolbar. Other jobs keep running. A prediction stays
-   a preview until you confirm it individually or accept the batch.
+   If two masks contain both centers, the queue flags a possible duplicate.
+   Inspect both locations and use **Remove** on an extra point if needed.
+   Confirmation keeps both labels when you leave both points in place.
+4. Press **C** or click **Confirm all (C)** to save all ready and partial
+   previews, including hidden ones. To save only one result, use **Confirm**
+   beside that nucleus in **Queue**. Other jobs keep running.
 
 Toggle **Click centers** off to navigate without adding points by mouse.
 **P** remains available. To mark a batch before starting inference, launch with
 `--no-nuclei-auto-run`, place the centers, then press **V**.
+
+### Review the saved labels
+
+The confirmed `nucleus_XXX_preview` layers become one segmentation layer
+named `nuclei_saved`. Each nucleus keeps its color and queue number as a
+separate segment ID. For example, previews 3 and 8 become labels 3 and 8.
+Use the layer's **Segments** tab to show or hide individual nuclei.
+The `nucleus_centers` layer keeps all the points.
+
+Results that finish later appear as new previews. Press **C** again to add
+them to the same layer. Waiting, running, stopped and failed centers keep
+their queue states. Inspect partial results before confirming a batch.
+
+Each voxel has one label. If predictions overlap, the closest center voxel
+among the covering masks wins, using distances in nanometers. Equal distances
+favor the smaller ID. The original prediction files retain the full masks.
 
 ### Queue controls
 
@@ -80,14 +99,15 @@ To reposition a point, edit its coordinates in the annotation tab and press
 **V**. The old job or preview for that center is discarded. Confirmed centers
 stay fixed. You can also remove an unconfirmed center and click a new location.
 
-### Save all nuclei
+### Save an optional binary union
 
-Finish, retry or remove every unresolved center before using **Y / Accept/save**.
+Finish, retry or remove every unresolved center before using **Save union (Y)**.
 Check partial predictions first. **Y** followed by **Enter** twice confirms
 the remaining previews and exports the binary union of all confirmed masks.
 **Esc** cancels before the second confirmation. Overlap counts once and gaps
-remain empty. The viewer keeps the individual layers and centers. New points
-placed during export belong to the next batch.
+remain empty. The viewer shows `nuclei_final` and hides `nuclei_saved`.
+Toggle their visibility to return to individual labels. New points placed
+during export belong to the next batch.
 
 ## Propagation and memory
 
@@ -140,12 +160,31 @@ Results are stored in `OUTPUT/nuclei/interactive/`:
 | `nucleus_*/metadata.json` | Job status, model settings, block hashes, stopping reasons, and mesh statistics |
 | `nucleus_*/mesh/` | Cached Neuroglancer mesh at 32 x 32 x 30 nm with a one-voxel background border around the cropped mask |
 | `nucleus_*/accepted.json` | Confirmation record and nucleus ID |
+| `nuclei_saved/` | Sparse uint32 precomputed segmentation of all confirmed nuclei. Zero is background. The `nucleus_labels` table in `info` maps segment IDs to centers and colors |
 | `union_*/precomputed/` | Sparse, gzip-compressed binary union at 32 x 32 x 30 nm |
 
 Coordinates use the 32 x 32 x 30 nm grid. Multiply XYZ voxel coordinates by
 `[32, 32, 30]` for absolute nanometers. NPZ files load with `allow_pickle=False`.
-The sparse union uses zero for omitted chunks; programmatic CloudVolume reads
-should set `fill_missing=True`.
+Confirmation saves the review first. A background writer updates the labeled
+volume while the viewer remains interactive. Expand the toolbar status to check
+whether the export is still running. Reopening the review restores the layer
+from the confirmed masks and resumes an interrupted export.
+
+Both volumes omit empty chunks. Use `fill_missing=True` with CloudVolume and
+read bounded regions. This example looks up the first confirmed center.
+
+```python
+from pathlib import Path
+
+import numpy as np
+from cloudvolume import CloudVolume
+
+path = Path(".cache/fish-x-review/nuclei/interactive/nuclei_saved")
+labels = CloudVolume(path.resolve().as_uri(), fill_missing=True, progress=False)
+key, entry = next(iter(labels.info["nucleus_labels"].items()))
+x, y, z = np.floor(entry["point_xyz"]).astype(int)
+assert labels[x:x+1, y:y+1, z:z+1].item() == int(key)
+```
 
 Reopen the same output directory to restore confirmed nuclei, completed
 previews and pending centers. Interrupted jobs restart from their centers

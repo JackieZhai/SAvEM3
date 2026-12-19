@@ -33,6 +33,7 @@
   .job[data-state=failed] .job-state { color:#ff9b9b; }
   .job[data-state=ready] .job-state { color:#8ee4bb; }
   .job-detail { grid-column:1/-1; color:#afbecc; overflow-wrap:anywhere; font-size:11px; }
+  .job.shared-centers .job-detail { color:#ffd585; }
   .job-actions { display:flex; gap:4px; }
   .job-focus { font-variant-numeric:tabular-nums; font-weight:bold; }
   @media (max-width:1280px) { #queue-panel { position:fixed; left:auto; right:6px; top:60px; } }
@@ -100,13 +101,13 @@
     clickCenters.textContent=review.click_centers?'Click centers: on':'Click centers: off';
     clickCenters.title='Toggle placement with a left click in slice panels. P also adds a center.';
     const jobs=review.jobs, active=jobs.filter(job=>['running','queued'].includes(job.state)).length;
-    const attention=jobs.filter(job=>['partial','failed'].includes(job.state)).length;
-    queueButton.textContent='Queue ('+active+')'+(attention?' · '+attention+' to check':'');
+    const attention=jobs.filter(job=>['partial','failed'].includes(job.state)||job.shared_centers?.length);
+    queueButton.textContent='Queue ('+active+')'+(attention.length?' · '+attention.length+' to check':'');
     queueButton.title='Inspect centers, previews and saved nuclei';
     document.querySelector('#queue-title').textContent='Nuclei · '+jobs.length+' center'+(jobs.length===1?'':'s')+' · '+review.workers+' worker'+(review.workers===1?'':'s');
     const placement=review.click_centers?'Click or press P':'Press P';
     document.querySelector('#queue-hint').textContent=placement+(review.auto_run?' to queue each center.':' to mark centers, then press V to start them together.')+
-      ' Select a number to locate it. Inspect partial results before confirming. U removes the latest unconfirmed point. X stops all pending work.';
+      ' Select a number to locate it. C saves all ready and partial previews as separate labels. Confirm on a row saves only that nucleus. Inspect partial results first.';
     const ids=new Set(jobs.map(job=>job.id));
     for(const [id,row] of queueRows)if(!ids.has(id)){row.node.remove();queueRows.delete(id);}
     for(const job of jobs) {
@@ -121,7 +122,9 @@
         row={node,focus,state,actions,detail};queueRows.set(job.id,row);
       }
       row.focus.style.color=job.color;row.focus.title='Locate center at '+job.point.map(Math.floor).join(', ');
-      row.detail.textContent=[job.model,job.detail].filter(Boolean).join(' · ');
+      const overlap=job.shared_centers?.length?'Check for duplicate centers with '+job.shared_centers.map(id=>'#'+id).join(', ')+'.':'';
+      row.node.classList.toggle('shared-centers',Boolean(overlap));
+      row.detail.textContent=[overlap,job.model,job.detail].filter(Boolean).join(' · ');
       row.detail.hidden=!row.detail.textContent;
       row.state.textContent=job.state+' · z='+Math.floor(job.point[2]);
       if(row.node.dataset.state===job.state)continue;
@@ -155,22 +158,31 @@
     const interactive=messages.find(item=>item.id==='probe-em-interactive')?.text||'';
     document.querySelector('#status-line-1').textContent=(nuclei?interactive.split('. ')[0]:lines[0])||'';
     document.querySelector('#status-line-2').textContent=nuclei?interactive.slice(interactive.indexOf('. ')+2):lines.slice(1).join(' · ');
-    const full=[...lines,review.runtime].filter(Boolean).join('\n\n');
+    const full=[...lines,review.saving_labels?'Writing the labeled volume to disk.':'',review.runtime].filter(Boolean).join('\n\n');
     statusText.textContent=full; status.title=full+'\nClick to expand the full status.';
     showQueue(review);
     showModel(review);
-    newObject.disabled=!review.enabled||(nuclei?!review.confirm_id:Boolean(review.busy));
+    newObject.disabled=!review.enabled||(nuclei?(!review.confirm_count&&!review.label_error):Boolean(review.busy));
     acceptObjects.disabled=!review.enabled||(nuclei?!review.can_merge:Boolean(review.busy));
-    newObject.dataset.operation=nuclei?'nucleus-confirm-'+review.confirm_id:'new-object';
-    newObject.textContent=nuclei?(review.confirm_id?'Confirm #'+review.confirm_id+' (C)':'Confirm nucleus (C)'):'New object (C)';
-    newObject.title=nuclei?'Confirm the indicated preview. Other jobs keep running.':'Save this object and its points, then start another (C)';
-    acceptObjects.title=nuclei&&!review.can_merge?'Finish, retry or remove unresolved centers before saving all nuclei.':'Accept and save all objects with two confirmations (Y)';
+    newObject.dataset.operation=nuclei?'nucleus-confirm-all':'new-object';
+    const retryLabels=review.label_error&&!review.confirm_count;
+    newObject.textContent=nuclei?(retryLabels?'Retry save (C)':'Confirm all (C)'):'New object (C)';
+    newObject.title=nuclei?(retryLabels?review.label_error:
+      'Save ready and partial previews ('+review.confirm_count+') as separate labels in nuclei_saved. Other jobs keep running.'):
+      'Save this object and its points, then start another (C)';
+    acceptObjects.textContent=nuclei?'Save union (Y)':'Accept/save (Y)';
+    acceptObjects.title=nuclei?(review.can_merge?'Save an additional binary union after two confirmations. The labeled layer is retained.':
+      'Finish, retry or remove unresolved centers before saving the binary union.'):'Accept and save all objects with two confirmations (Y)';
     confirmReview.hidden=cancelReview.hidden=!review.confirmation_stage;
     confirmReview.textContent='Confirm '+(review.confirmation_stage||1)+'/2';
   }
   function closeDetails(){details.hidden=true;status.setAttribute('aria-expanded','false');}
   status.onclick=()=>{closeQueue();details.hidden=!details.hidden;status.setAttribute('aria-expanded',String(!details.hidden));};
-  queueButton.onclick=()=>{closeDetails();queuePanel.hidden=!queuePanel.hidden;queueButton.setAttribute('aria-expanded',String(!queuePanel.hidden));};
+  queueButton.onclick=()=>{
+    closeDetails();queuePanel.hidden=!queuePanel.hidden;queueButton.setAttribute('aria-expanded',String(!queuePanel.hidden));
+    if(!queuePanel.hidden&&queuePanel.scrollTop===0)
+      queueJobs.querySelector('.shared-centers')?.scrollIntoView({block:'center'});
+  };
   document.querySelector('#queue-close').onclick=()=>{closeQueue();frame.contentWindow.focus();};
   document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDetails();closeQueue();}});
   document.addEventListener('click',event=>{

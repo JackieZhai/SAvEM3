@@ -141,16 +141,19 @@ automatically as a colored mask and 3D mesh. The points share a single
 `nucleus_centers` layer.
 
 Open **Queue** to locate a center, inspect a partial result, or retry a job.
-**C** confirms the preview numbered in the toolbar. You can also confirm any
-finished preview in the queue. Use `--nuclei-workers 1` to reduce memory use or
+**Confirm all (C)** saves every completed preview, including partial ones, in
+one `nuclei_saved` segmentation layer. Each nucleus keeps its ID, color, mesh
+and center. Other jobs keep running. Press **C** again to add the next batch
+or use **Confirm** on a queue row to save one nucleus.
+Use `--nuclei-workers 1` to reduce memory use or
 `--no-nuclei-auto-run` to place a batch and start it with **V**.
 See the [nucleus guide](probe-em/README_nuclei.md) for controls and recovery.
 
 In process windows, **P/N** adds positive/negative points, **I** predicts a
 section, and **V** propagates through the range set with **B/E**. **C** saves
 the object and its nonempty point layers, then starts another object in a new
-color. In both workflows, **Y** saves the combined mask after two separate
-**Enter** confirmations; individual masks and points remain available.
+color. In both workflows, **Y** saves a binary union after two separate
+**Enter** confirmations. Individual masks and points remain available.
 **D/F** moves through sections, including while dragging. Use the top-bar
 selector to switch views and **R** to toggle local realignment in process windows.
 See [interactive controls](probe-em/README_interactive.md).
