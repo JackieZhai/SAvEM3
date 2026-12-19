@@ -140,11 +140,13 @@ workers run in parallel by default. Each completed prediction appears
 automatically as a colored mask and 3D mesh. The points share a single
 `nucleus_centers` layer.
 
-Open **Queue** to locate a center, inspect a partial result, or retry a job.
-**Confirm all (C)** saves every completed preview, including partial ones, in
-one `nuclei_saved` segmentation layer. Each nucleus keeps its ID, color, mesh
-and center. Other jobs keep running. Press **C** again to add the next batch
-or use **Confirm** on a queue row to save one nucleus.
+Open **Queue** to locate a center, **Show** or **Hide** a mask and its mesh,
+or retry a job. **Confirm all (C)** saves every ready and partial preview,
+including hidden ones, in one `nuclei_saved` layer. Each nucleus keeps its
+ID, color and center. Neuroglancer streams multiresolution meshes from the
+saved CloudVolume precomputed dataset as you zoom. Other jobs keep running.
+Press **C** again to add the next batch or **Confirm** on a queue row to save
+one nucleus.
 Use `--nuclei-workers 1` to reduce memory use or
 `--no-nuclei-auto-run` to place a batch and start it with **V**.
 See the [nucleus guide](probe-em/README_nuclei.md) for controls and recovery.

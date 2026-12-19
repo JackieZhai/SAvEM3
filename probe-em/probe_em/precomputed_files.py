@@ -10,7 +10,7 @@ import uuid
 
 
 class PrecomputedFiles:
-    """Immutable source snapshots; never reads a whole volume into memory."""
+    """Cache source snapshots and stream locally generated datasets directly from disk."""
 
     def __init__(self, cache_directory):
         self.cache = Path(cache_directory).resolve()
@@ -19,6 +19,15 @@ class PrecomputedFiles:
         self.percent_encoded_names = set()
         self.locks = [threading.Lock() for _ in range(64)]
         self.read_slots = threading.BoundedSemaphore(4)
+
+    def publish(self, url, directory):
+        """A new source URL invalidates browser chunks from the previous confirmation."""
+        source = Path(directory).resolve()
+        if not (source/'info').is_file():
+            raise FileNotFoundError('Precomputed output has no info file')
+        name = 'review_' + uuid.uuid4().hex
+        self.mounts[name] = (source, source)
+        return f'precomputed://{url}data/{name}'
 
     def register(self, name, source, *, resolution=None):
         if not re.fullmatch(r'[a-zA-Z0-9_-]+', name) or name in self.mounts:
@@ -78,6 +87,8 @@ class PrecomputedFiles:
                 cached = self._inside(destination, relative+suffix)
                 if cached.is_file():
                     return cached, cached.name.endswith('.gz')
+            if source == destination:
+                raise FileNotFoundError('Volume file not found')
             with self.read_slots:
                 if not source.is_dir():
                     raise OSError('Volume source is unavailable for uncached chunks')

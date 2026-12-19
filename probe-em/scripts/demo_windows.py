@@ -124,7 +124,8 @@ def main(argv=None):
                 NucleusSession(viewer, raw, model, folder/'interactive', item['raw_path'],
                     options=NucleusOptions(box_size=args.nuclei_box_size, max_radius=args.nuclei_max_radius,
                         block_slices=args.nuclei_block_slices, empty_sections=args.nuclei_empty_sections),
-                    auto_run=args.nuclei_auto_run, workers=args.nuclei_workers)
+                    auto_run=args.nuclei_auto_run, workers=args.nuclei_workers,
+                    publish_labels=lambda path: volumes.publish(url, path))
                 with viewer.txn() as state:
                     state.layers['lc'].visible = False
                     state.layers['test_windows'].visible = False

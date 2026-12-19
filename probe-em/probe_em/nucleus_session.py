@@ -12,8 +12,9 @@ import numpy as np
 
 from probe_em.nuclei import NucleusOptions
 from probe_em.nucleus_labels import SAVED, NucleusLabels, NucleusLabelVolume, write_label_volume
+from probe_em.nucleus_mesh import NucleusPreview
 from probe_em.nucleus_review import NucleusReview, export_union
-from probe_em.nucleus_workers import NucleusWorkers, nucleus_volume
+from probe_em.nucleus_workers import NucleusWorkers
 from probe_em.propagation import PropagationCancelled, check_cancelled
 from probe_em.review_objects import write_json
 from probe_em.viewer_navigation import install_section_navigation
@@ -21,6 +22,17 @@ from probe_em.viewer_status import set_status
 
 
 CENTERS = 'nucleus_centers'
+# Keep failed centers editable in the shared layer, even when their markers
+# are hidden. Removing an annotation would discard its job on the next edit.
+_CENTER_SHADER = """void main() {
+  setColor(defaultColor());
+  if (prop_hidden() > 0.5) {
+    setPointMarkerSize(0.0);
+    setPointMarkerBorderWidth(0.0);
+    setPointMarkerColor(vec4(0.0));
+    setPointMarkerBorderColor(vec4(0.0));
+  }
+}"""
 HELP = ('C saves all completed previews as separate labels in nuclei_saved. '
         'V starts waiting or stopped centers and retries failures. '
         'U removes the last unconfirmed center. X stops pending work. D/F moves through sections. '
@@ -36,6 +48,10 @@ class _Run:
 
 def _mask_name(key):
     return f'nucleus_{key:03d}_preview'
+
+
+def _hidden_centers(layer):
+    return {a.id for a in layer.annotations if a.props and a.props[0]} if layer is not None else set()
 
 
 def _completion(result):
@@ -59,7 +75,8 @@ def _completion(result):
 class NucleusSession:
     object_label = 'nucleus'
 
-    def __init__(self, viewer, raw, model, output, source, *, options=None, auto_run=True, workers=2):
+    def __init__(self, viewer, raw, model, output, source, *, options=None, auto_run=True, workers=2,
+                 publish_labels=None):
         if type(workers) is not int or not 1 <= workers <= 8:
             raise ValueError('Nucleus workers must be an integer from 1 to 8')
         self.viewer, self.raw, self.model = viewer, raw, model
@@ -76,8 +93,11 @@ class NucleusSession:
         self.annotation_error = ''
         self.merge_pending = None
         self.confirmation_bindings = {}
-        self.volumes = {key: nucleus_volume(item.result, viewer.state.dimensions)
-                        for key, item in self.items.items() if item.result is not None}
+        self.volumes = {key: NucleusPreview(item.result, viewer.state.dimensions)
+                        for key, item in self.items.items() if item.ready}
+        self.publish_labels = publish_labels
+        self.label_server = None
+        self.saved_source = None
         self.saved_volume = self._label_volume(self.review_objects.objects)
         self.label_writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix='nucleus-labels')
         self.label_future = None
@@ -159,16 +179,27 @@ class NucleusSession:
         """Return a consistent, JSON-safe snapshot for the toolbar."""
         with self.lock:
             jobs = []
+            layers = {layer.name: layer for layer in self.viewer.state.layers}
+            centers = layers.get(CENTERS)
+            hidden = _hidden_centers(centers)
             for key, item in self.items.items():
                 run = self.runs.get(key)
+                layer = layers.get(SAVED if item.state == 'saved' else _mask_name(key))
+                segment = key if item.state == 'saved' else 1
+                if item.state == 'failed':
+                    visible = centers and centers.visible and item.center_id not in hidden
+                else:
+                    visible = layer and layer.visible and segment in layer.segments
                 jobs.append(dict(id=key, color=item.color, point=list(item.point), state=self._state(item),
                                  model=(item.result or {}).get('model_label', ''),
+                                 visible=bool(visible),
                                  shared_centers=self.shared_centers.get(key, []),
                                  detail=run.progress if run else item.detail))
+            writing = self.label_future is not None and not self.label_future.done()
             return dict(busy=bool(self.runs) or self.export is not None, exporting=self.export is not None,
                         workers=self.workers.max_workers, click_centers=self.click_centers, auto_run=self.auto_run,
                         jobs=jobs, confirm_count=sum(item.ready for item in self.items.values()),
-                        saving_labels=self.label_future is not None and not self.label_future.done(),
+                        saving_labels=writing, mesh_progress=self.saved_volume.labels.mesh_progress if writing else None,
                         label_error=self.label_error,
                         can_merge=self.export is None and bool(self.items)
                         and all(item.result is not None for item in self.items.values()))
@@ -191,23 +222,31 @@ class NucleusSession:
     def _refresh(self, *, initial=False, show_union=False, confirmed=()):
         """Publish masks and centers together, preserving the current view and layer settings."""
         self.shared_centers = self.review_objects.shared_centers()
-        annotations = [neuroglancer.PointAnnotation(id=item.center_id, point=item.point,
-            description=f'Nucleus {key:03d} ({self._state(item)})') for key, item in self.items.items()]
         final = self.review_objects.final
         with self.viewer.txn() as state:
-            if CENTERS in state.layers:
-                state.layers[CENTERS].annotations = annotations
-            else:
+            hidden = set()
+            for key in confirmed:
+                name = _mask_name(key)
+                if name in state.layers:
+                    preview = state.layers[name]
+                    if not preview.visible or 1 not in preview.segments:
+                        hidden.add(key)
+            if CENTERS not in state.layers:
                 state.layers[CENTERS] = neuroglancer.LocalAnnotationLayer(
-                    dimensions=state.dimensions, annotation_color='#00ff80', annotations=annotations)
+                    dimensions=state.dimensions, annotation_color='#00ff80', shader=_CENTER_SHADER,
+                    annotation_properties=[neuroglancer.AnnotationPropertySpec(id='hidden', type='float32', default=0)])
+            centers = state.layers[CENTERS]
+            hidden_centers = _hidden_centers(centers)
+            centers.annotations = [neuroglancer.PointAnnotation(id=item.center_id, point=item.point,
+                props=[int(item.state == 'failed' and item.center_id in hidden_centers)],
+                description=f'Nucleus {key:03d} ({self._state(item)})') for key, item in self.items.items()]
             if initial:
                 state.selected_layer.layer = CENTERS
             for key in list(self.volumes):
                 name = _mask_name(key)
                 item = self.items.get(key)
-                if item is None or item.result is None:
-                    self.volumes.pop(key)
                 if item is None or not item.ready:
+                    self.volumes.pop(key)
                     if name in state.layers:
                         if state.selected_layer.layer == name:
                             state.selected_layer.layer = SAVED if item and item.state == 'saved' else CENTERS
@@ -216,23 +255,29 @@ class NucleusSession:
                     state.layers[name] = neuroglancer.SegmentationLayer(source=self.volumes[key], segments=[1],
                         segment_colors={'1': item.color}, selected_alpha=.45, hover_highlight=False, pick=False)
             if self.saved_volume is not None:
+                source = self.saved_source or self.saved_volume
                 if SAVED not in state.layers:
                     ids = self.saved_volume.labels.ids
                     state.layers[SAVED] = neuroglancer.SegmentationLayer(
-                        source=self.saved_volume, segments=list(ids), selected_alpha=.45, hover_highlight=False,
+                        source=source, segments=list(ids), selected_alpha=.45, hover_highlight=False, mesh_render_scale=2,
                         segment_colors={str(key): self.items[key].color for key in ids})
                 elif confirmed:
                     # Preserve the user's opacity, colors and hidden segments across batches.
                     layer = state.layers[SAVED]
-                    layer.source = self.saved_volume
+                    layer.source = source
                     layer.visible = True
                     for key in confirmed:
                         layer.segments.add(key)
                         layer.segment_colors[str(key)] = self.items[key].color
+                for key in hidden:
+                    state.layers[SAVED].starred_segments[key] = False
             if final and (show_union or initial and set(final['parents']) == self.items.keys()):
+                # The separate binary export stays available on disk. Reuse the
+                # streaming mesh source to render its parent labels as one group.
+                parents = final['parents']
                 state.layers['nuclei_final'] = neuroglancer.SegmentationLayer(
-                    source=[self.volumes[k] for k in final['parents']], segments=[1],
-                    segment_colors={'1': '#ffffff'}, selected_alpha=.45, hover_highlight=False, pick=False)
+                    source=source, segments=[min(parents)], equivalences=[parents], mesh_render_scale=2,
+                    segment_colors={str(min(parents)): '#ffffff'}, selected_alpha=.45, hover_highlight=False, pick=False)
                 state.layers[SAVED].visible = False
             elif final and 'nuclei_final' in state.layers and state.layers['nuclei_final'].visible:
                 state.layers['nuclei_final'].visible = False
@@ -432,7 +477,7 @@ class NucleusSession:
         if not objects:
             return None
         labels = NucleusLabels(objects, self.raw.shape, self.raw.offset)
-        return NucleusLabelVolume(labels, self.volumes, self.viewer.state.dimensions)
+        return NucleusLabelVolume(labels, self.viewer.state.dimensions)
 
     def _save_labels(self):
         # A single writer publishes snapshots in order. Never queue a file write
@@ -444,7 +489,27 @@ class NucleusSession:
 
     def _write_labels(self, labels):
         try:
-            write_label_volume(labels, self.output/SAVED)
+            directory = self.output/SAVED
+            write_label_volume(labels, directory)
+            with self.lock:
+                if self.closed or self.saved_volume.labels is not labels:
+                    return
+                if self.publish_labels is not None:
+                    source = self.publish_labels(directory)
+                else:
+                    # Standalone viewers do not have a window browser's HTTP server.
+                    from neuroglancer.static_file_server import StaticFileServer
+                    if self.label_server is not None:
+                        self.label_server.stop()
+                    self.label_server = StaticFileServer(str(directory), bind_address='127.0.0.1', daemon=True)
+                    source = 'precomputed://' + self.label_server.url
+                self.saved_source = source
+                with self.viewer.txn() as state:
+                    if SAVED in state.layers:
+                        state.layers[SAVED].source = source
+                    final = self.review_objects.final
+                    if final and 'nuclei_final' in state.layers and set(final['parents']) == set(labels.ids):
+                        state.layers['nuclei_final'].source = source
         except Exception as error:
             with self.lock:
                 if not self.closed and self.saved_volume.labels is labels:
@@ -460,6 +525,7 @@ class NucleusSession:
         volume = self._label_volume(objects)
         self.review_objects.accept(keys)
         self.saved_volume = volume
+        self.saved_source = None
         self._refresh(confirmed=keys)
         self._save_labels()
 
@@ -487,11 +553,51 @@ class NucleusSession:
                 del bindings['at:click0']
         self.status('Click placement enabled.' if self.click_centers else 'Click placement paused. P still adds centers.')
 
+    def _set_visible(self, target, visible):
+        if target == 'flagged':
+            keys = [k for k, item in self.items.items()
+                    if item.state in ('failed', 'partial') or self.shared_centers.get(k)]
+        else:
+            keys = [int(target)]
+        if not keys or any(k not in self.items or self.items[k].state not in ('ready', 'partial', 'saved', 'failed')
+                           for k in keys):
+            raise ValueError('No mask is available for this selection')
+        with self.viewer.txn() as state:
+            failed = {self.items[k].center_id for k in keys if self.items[k].state == 'failed'}
+            if failed:
+                centers = state.layers[CENTERS]
+                for point in centers.annotations:
+                    if point.id in failed:
+                        point.props = [int(not visible)]
+                if visible:
+                    centers.visible = True
+            for key in keys:
+                if self.items[key].state == 'failed':
+                    continue
+                saved = self.items[key].state == 'saved'
+                name = SAVED if saved else _mask_name(key)
+                if name not in state.layers:
+                    raise ValueError('The selected mask layer is no longer available')
+                layer = state.layers[name]
+                if saved:
+                    layer.starred_segments[key] = visible
+                    if visible:
+                        layer.visible = True
+                        if 'nuclei_final' in state.layers:
+                            state.layers['nuclei_final'].visible = False
+                else:
+                    layer.visible = visible
+                    if visible:
+                        layer.segments.add(1)
+
     def queue_action(self, operation):
         """Route toolbar actions by stable ID, never by a changing list position."""
         with self.lock:
             if self.closed:
                 raise ValueError('Nucleus session closed')
+            visibility = re.fullmatch(r'nucleus-(show|hide)-(flagged|[1-9][0-9]*)', operation)
+            if visibility:
+                return self._set_visible(visibility[2], visibility[1] == 'show')
             self._cancel_merge()
             self._sync_edits()
             if operation == 'nucleus-clicks':
@@ -614,3 +720,5 @@ class NucleusSession:
         self.executor.shutdown(wait=False, cancel_futures=True)
         self.workers.close()
         self.label_writer.shutdown(wait=True)
+        if self.label_server is not None:
+            self.label_server.stop()

@@ -20,6 +20,40 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat()
 
 
+class PackedMask:
+    """Keep immutable ZYX predictions at one bit per voxel. Decode only requested rows."""
+
+    def __init__(self, mask):
+        self.shape = mask.shape
+        self.bits = np.packbits(mask, axis=2, bitorder='little')
+        self.bits.setflags(write=False)
+
+    def __len__(self):
+        return self.shape[0]
+
+    def __getitem__(self, region):
+        z, y, x = region
+        if isinstance(x, (int, np.integer)):
+            if x < 0:
+                x += self.shape[2]
+            if not 0 <= x < self.shape[2]:
+                raise IndexError('Mask coordinate outside the crop')
+            return (self.bits[z, y, x//8] & (1 << (x % 8))) != 0
+        start, stop, step = x.indices(self.shape[2])
+        if step != 1:
+            return np.asarray(self)[region]
+        rows = self.bits[z, y, start//8:(stop+7)//8]
+        block = np.unpackbits(rows, axis=-1, bitorder='little').view(bool)
+        return block[..., start % 8:start % 8 + max(0, stop-start)]
+
+    def __array__(self, dtype=None, copy=None):
+        result = np.unpackbits(self.bits, axis=2, count=self.shape[2], bitorder='little').view(bool)
+        return result if dtype is None else result.astype(dtype, copy=False)
+
+    def copy(self):
+        return np.asarray(self)
+
+
 @dataclass(frozen=True, eq=False)
 class Nucleus:
     """Identity and color are allocated on placement, independent of completion order."""
@@ -96,7 +130,9 @@ class NucleusReview:
                     raise ValueError('Saved nucleus mask checksum differs')
                 metadata = folder/'metadata.json'
                 if metadata.is_file():
-                    result['model_label'] = prediction_label(json.loads(metadata.read_text()).get('model', {}))
+                    meta = json.loads(metadata.read_text())
+                    result['model_label'] = prediction_label(meta.get('model', {}))
+                    result['mesh_sha256'] = meta.get('mesh', {}).get('sha256')
                 item = replace(item, result=result)
             self.items[key] = item
         self.items = dict(sorted(self.items.items()))
@@ -122,7 +158,7 @@ class NucleusReview:
         centers = np.floor([obj['center'] for obj in predictions.values()]).astype(np.int64)
         covered = {}
         for key, obj in predictions.items():
-            local = centers - obj['offset']
+            local = centers - np.asarray(obj['offset'], dtype=np.int64)
             mask = obj['mask']
             inside = np.all((local >= 0) & (local < mask.shape[::-1]), axis=1)
             covered[key] = {keys[i] for i in np.flatnonzero(inside)
@@ -167,6 +203,7 @@ class NucleusReview:
                     or not np.allclose(value['points_xyz'][0], item.point, atol=.01, rtol=0)):
                 raise ValueError('Saved nucleus coordinates or resolution differ')
         self.validate_prediction(item, result)
+        result['mask'] = PackedMask(result['mask'])
         return result
 
     def save(self, *, items=None, next_id=None, final=...):

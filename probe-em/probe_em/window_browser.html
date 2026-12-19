@@ -22,7 +22,7 @@
   #status-detail { position:fixed; z-index:5; right:6px; top:33px; max-width:min(850px,calc(100vw - 28px)); max-height:45vh; overflow:auto; border:1px solid #667789; border-radius:3px; background:#17212b; padding:10px; box-shadow:0 4px 18px #0009; }
   #status-text { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.5 Arial,sans-serif; }
   #queue-wrap { position:relative; }
-  #queue-panel { position:absolute; z-index:6; top:calc(100% + 6px); left:0; width:min(440px,calc(100vw - 28px)); max-height:65vh; overflow:auto; background:#151e27; border:1px solid #536775; border-radius:4px; box-shadow:0 6px 22px #000b; }
+  #queue-panel { position:absolute; z-index:6; top:calc(100% + 6px); right:0; width:min(470px,calc(100vw - 28px)); max-height:65vh; overflow:auto; background:#151e27; border:1px solid #536775; border-radius:4px; box-shadow:0 6px 22px #000b; }
   #queue-head { position:sticky; top:0; background:#202d38; padding:8px 10px; display:flex; align-items:center; gap:8px; }
   #queue-title { flex:1; font-weight:bold; }
   #queue-hint { padding:8px 10px; line-height:1.5; color:#bbcad5; }
@@ -34,7 +34,8 @@
   .job[data-state=ready] .job-state { color:#8ee4bb; }
   .job-detail { grid-column:1/-1; color:#afbecc; overflow-wrap:anywhere; font-size:11px; }
   .job.shared-centers .job-detail { color:#ffd585; }
-  .job-actions { display:flex; gap:4px; }
+  .job-actions { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+  .job-actions .visibility { min-width:47px; }
   .job-focus { font-variant-numeric:tabular-nums; font-weight:bold; }
   @media (max-width:1280px) { #queue-panel { position:fixed; left:auto; right:6px; top:60px; } }
   main { flex:1; position:relative; min-height:0; }
@@ -55,7 +56,7 @@
   <div id="queue-wrap" hidden>
     <button id="queue-button" type="button" aria-controls="queue-panel" aria-expanded="false">Queue</button>
     <aside id="queue-panel" aria-label="Nucleus queue" hidden>
-      <div id="queue-head"><span id="queue-title">Nuclei</span><button id="queue-close" type="button">Close</button></div>
+      <div id="queue-head"><span id="queue-title">Nuclei</span><button id="queue-visibility" type="button" hidden></button><button id="queue-close" type="button">Close</button></div>
       <div id="queue-error" role="alert" hidden></div>
       <div id="queue-hint"></div>
       <div id="queue-jobs"></div>
@@ -84,6 +85,7 @@
   const queueButton=document.querySelector('#queue-button'), queuePanel=document.querySelector('#queue-panel');
   const queueJobs=document.querySelector('#queue-jobs'), queueRows=new Map();
   const queueError=document.querySelector('#queue-error');
+  const queueVisibility=document.querySelector('#queue-visibility');
   const model=document.querySelector('#model');
   let windows=[], current=0, generation=0, modelRevision=0, switchingModel=false;
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -102,12 +104,17 @@
     clickCenters.title='Toggle placement with a left click in slice panels. P also adds a center.';
     const jobs=review.jobs, active=jobs.filter(job=>['running','queued'].includes(job.state)).length;
     const attention=jobs.filter(job=>['partial','failed'].includes(job.state)||job.shared_centers?.length);
+    const hide=attention.some(job=>job.visible);
+    queueVisibility.hidden=!attention.length;
+    queueVisibility.textContent=hide?'Hide flagged':'Show flagged';
+    queueVisibility.dataset.operation=hide?'nucleus-hide-flagged':'nucleus-show-flagged';
+    queueVisibility.title='Toggle partial and possible duplicate masks, plus center markers for failed jobs.';
     queueButton.textContent='Queue ('+active+')'+(attention.length?' · '+attention.length+' to check':'');
     queueButton.title='Inspect centers, previews and saved nuclei';
     document.querySelector('#queue-title').textContent='Nuclei · '+jobs.length+' center'+(jobs.length===1?'':'s')+' · '+review.workers+' worker'+(review.workers===1?'':'s');
     const placement=review.click_centers?'Click or press P':'Press P';
     document.querySelector('#queue-hint').textContent=placement+(review.auto_run?' to queue each center.':' to mark centers, then press V to start them together.')+
-      ' Select a number to locate it. C saves all ready and partial previews as separate labels. Confirm on a row saves only that nucleus. Inspect partial results first.';
+      ' Select a number to locate it. Show and Hide toggle the mask and mesh, or the center marker for a failed job. C saves all ready and partial previews, including hidden ones. Confirm saves one nucleus.';
     const ids=new Set(jobs.map(job=>job.id));
     for(const [id,row] of queueRows)if(!ids.has(id)){row.node.remove();queueRows.delete(id);}
     for(const job of jobs) {
@@ -127,9 +134,17 @@
       row.detail.textContent=[overlap,job.model,job.detail].filter(Boolean).join(' · ');
       row.detail.hidden=!row.detail.textContent;
       row.state.textContent=job.state+' · z='+Math.floor(job.point[2]);
-      if(row.node.dataset.state===job.state)continue;
+      if(row.node.dataset.state===job.state&&row.visible===job.visible)continue;
       row.node.dataset.state=job.state;
+      row.visible=job.visible;
       row.actions.replaceChildren();
+      if(['ready','partial','saved','failed'].includes(job.state)){
+        const toggle=jobButton(row.actions,job.visible?'Hide':'Show',job.visible?'hide':'show');
+        toggle.className='visibility';
+        const target=job.state==='failed'?'center marker':'mask and mesh';
+        toggle.title=toggle.textContent+' the '+target+' of nucleus '+job.id;
+        toggle.setAttribute('aria-label',toggle.title);
+      }
       if(['running','queued'].includes(job.state))jobButton(row.actions,'Stop','stop');
       if(['ready','partial'].includes(job.state))jobButton(row.actions,'Confirm','confirm');
       if(['waiting','stopped','failed','partial','ready'].includes(job.state))
@@ -158,7 +173,10 @@
     const interactive=messages.find(item=>item.id==='probe-em-interactive')?.text||'';
     document.querySelector('#status-line-1').textContent=(nuclei?interactive.split('. ')[0]:lines[0])||'';
     document.querySelector('#status-line-2').textContent=nuclei?interactive.slice(interactive.indexOf('. ')+2):lines.slice(1).join(' · ');
-    const full=[...lines,review.saving_labels?'Writing the labeled volume to disk.':'',review.runtime].filter(Boolean).join('\n\n');
+    const progress=review.mesh_progress;
+    const saving=review.saving_labels?(progress&&progress[0]<progress[1]?'Saving meshes '+progress.join('/'):'Saving labeled volume'):'';
+    if(saving)document.querySelector('#status-line-2').textContent=saving+' · '+document.querySelector('#status-line-2').textContent;
+    const full=[...lines,saving,review.runtime].filter(Boolean).join('\n\n');
     statusText.textContent=full; status.title=full+'\nClick to expand the full status.';
     showQueue(review);
     showModel(review);
@@ -181,7 +199,7 @@
   queueButton.onclick=()=>{
     closeDetails();queuePanel.hidden=!queuePanel.hidden;queueButton.setAttribute('aria-expanded',String(!queuePanel.hidden));
     if(!queuePanel.hidden&&queuePanel.scrollTop===0)
-      queueJobs.querySelector('.shared-centers')?.scrollIntoView({block:'center'});
+      queueJobs.querySelector('.shared-centers,.job[data-state=partial],.job[data-state=failed]')?.scrollIntoView({block:'center'});
   };
   document.querySelector('#queue-close').onclick=()=>{closeQueue();frame.contentWindow.focus();};
   document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDetails();closeQueue();}});
@@ -262,6 +280,7 @@
     }
   }
   clickCenters.onclick=event=>reviewAction('nucleus-clicks',event);
+  queueVisibility.onclick=event=>reviewAction(queueVisibility.dataset.operation,event);
   model.onchange=async event=>{
     const version=generation;
     model.disabled=switchingModel=true;

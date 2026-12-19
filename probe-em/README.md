@@ -30,10 +30,12 @@ use. Hover over the selector to check the device and inference settings.
 For nuclei, click each center in a slice panel or press **P** over it. Two
 workers propagate in both section directions while you keep marking nuclei.
 Colored masks and 3D meshes appear as each prediction finishes. All points
-share one positive-only `nucleus_centers` layer. **Queue** shows progress and
-lets you review results in any order. **Confirm all (C)** moves all ready and
-partial previews into one `nuclei_saved` layer with a separate label for each
-nucleus. Use **Confirm** on a queue row to save a single nucleus.
+share one positive-only `nucleus_centers` layer. In **Queue**, use **Show**
+or **Hide** to inspect individual predictions. **Confirm all (C)** saves all
+ready and partial previews, including hidden ones, as separate labels in one
+`nuclei_saved` layer. The viewer streams compressed multiresolution meshes
+from the precomputed dataset. Use **Confirm** on a queue row to save a single
+nucleus.
 
 In process windows, **C** saves the current object and starts another in a new
 color. In both workflows, **Y** saves a binary union after two confirmations

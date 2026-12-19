@@ -8,22 +8,12 @@ import uuid
 
 import numpy as np
 
-from probe_em.meshes import MeshVolume
 from probe_em.model_catalog import prediction_label
 from probe_em.nuclei import NucleusRaw, trace_nucleus
+from probe_em.nucleus_mesh import NucleusPreview
 from probe_em.nucleus_review import timestamp
 from probe_em.propagation import PropagationCancelled, check_cancelled
 from probe_em.review_objects import write_json
-
-
-def nucleus_volume(result, dimensions):
-    """Add a one-voxel background halo so even a tight, solid crop has a closed mesh."""
-    padded = np.pad(result['mask'], 1, constant_values=False)
-    padded.setflags(write=False)
-    # Share the padded buffer with the native cropped mask used for exports.
-    result['mask'] = padded[1:-1, 1:-1, 1:-1]
-    return MeshVolume(padded.view(np.uint8).transpose(2, 1, 0), dimensions=dimensions,
-                      voxel_offset=result['offset']-1, mesh_cache=result['folder']/'mesh')
 
 
 def _trace(raw, model, point, folder, options, cancel, progress):
@@ -199,8 +189,8 @@ class NucleusWorkers:
             result = self.review.load_prediction(item, folder)
             result['metadata'] = trace
             result['model_label'] = prediction_label(model)
-            volume = nucleus_volume(result, self.dimensions)
-            report = volume.precompute_meshes([1])['objects']['1']
+            volume = NucleusPreview(result, self.dimensions)
+            report = volume.mesh_report()['objects']['1']
             if not report['triangles']:
                 raise ValueError('Nucleus mesh has no triangles')
             check_cancelled(cancel)

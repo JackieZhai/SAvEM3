@@ -1,4 +1,5 @@
 """Sparse instance labels for confirmed nuclei on the native overview grid."""
+import hashlib
 import itertools
 import json
 import os
@@ -12,7 +13,8 @@ from neuroglancer.local_volume import InvalidObjectIdForMesh
 import numpy as np
 
 from probe_em.nuclei import RESOLUTION
-from probe_em.nucleus_workers import nucleus_volume
+from probe_em.nucleus_mesh import MESH_INFO, provisional_mesh, write_mesh
+from probe_em.nucleus_review import PackedMask
 from probe_em.review_objects import write_json
 
 
@@ -39,6 +41,7 @@ class NucleusLabels:
         self.shape = tuple(map(int, shape))
         self.offset = np.asarray(offset, dtype=np.int64)
         self.ids = tuple(sorted(objects))
+        self.mesh_progress = None
         if not self.ids or self.ids[0] < 1 or self.ids[-1] > np.iinfo(self.dtype).max:
             raise ValueError('Saved nuclei require positive uint32 IDs')
         self.objects = {key: objects[key] for key in self.ids}
@@ -51,8 +54,11 @@ class NucleusLabels:
         for i, (start, end) in enumerate(zip(self.starts, self.ends)):
             for j in self._intersections(start, end, i):
                 self._split(j, i, centers)
-        for mask in self.masks.values():
-            mask.setflags(write=False)
+        for key, mask in self.masks.items():
+            if mask is not self.objects[key]['mask']:
+                self.masks[key] = PackedMask(mask)
+            elif isinstance(mask, np.ndarray):
+                mask.setflags(write=False)
 
     def _intersections(self, start, end, limit=None):
         return np.flatnonzero(np.all((self.starts[:limit] < end) & (self.ends[:limit] > start), axis=1))
@@ -112,29 +118,19 @@ class NucleusLabels:
 
 
 class NucleusLabelVolume(neuroglancer.LocalVolume):
-    """Serve one label source, with each cached crop mesh in the shared coordinate frame."""
+    """Provide immediate feedback until Neuroglancer can open the precomputed source."""
 
-    def __init__(self, labels, volumes, dimensions):
+    def __init__(self, labels, dimensions):
         super().__init__(labels, dimensions=dimensions, voxel_offset=labels.offset, volume_type='segmentation',
                          max_voxels_per_chunk_log2=16, max_downsampling=64)
         self.labels = labels
-        self.meshes = {}
-        for key, obj in labels.objects.items():
-            mask = labels.masks[key]
-            self.meshes[key] = (volumes[key] if mask is obj['mask']
-                                else nucleus_volume(dict(obj, mask=mask), dimensions))
 
     def get_object_mesh(self, object_id):
-        volume = self.meshes.get(int(object_id))
-        if volume is None:
+        key = int(object_id)
+        if key not in self.labels.objects:
             raise InvalidObjectIdForMesh()
-        # A mesh packet starts with a vertex count followed by local XYZ positions
-        # in meters. Translate a copy so the original cached mesh stays reusable.
-        packet = bytearray(volume.get_object_mesh(1))
-        count = int.from_bytes(packet[:4], 'little')
-        points = np.frombuffer(packet, '<f4', count=3*count, offset=4).reshape(-1, 3)
-        points += (volume.voxel_offset-self.voxel_offset)*self.dimensions.scales
-        return bytes(packet)
+        offset = self.labels.objects[key]['offset'] - self.voxel_offset
+        return provisional_mesh(self.labels.masks[key], offset)
 
 
 def _chunk_count(directory):
@@ -142,8 +138,38 @@ def _chunk_count(directory):
         return sum(entry.is_file(follow_symlinks=False) and not entry.name.startswith('.') for entry in entries)
 
 
+def _read_info(path):
+    try:
+        return json.loads(path.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def _mesh_plan(labels, directory, previous):
+    """Include older labels whose shared boundary changed during this batch."""
+    cache = previous.get('nucleus_meshes', {}) if _read_info(directory/'info') == MESH_INFO else {}
+    entries, pending = {}, []
+    for key, mask in labels.masks.items():
+        name = str(key)
+        obj = labels.objects[key]
+        checksum = (obj['mask_sha256'] if mask is obj['mask']
+                    else hashlib.sha256(np.asarray(mask)).hexdigest())
+        record = cache.get(name, {})
+        try:
+            if (record.get('mask_sha256') == checksum
+                    and (directory/name).stat().st_size == record.get('bytes')
+                    and (directory/(name+'.index')).stat().st_size == record.get('index_bytes')):
+                entries[name] = record
+                continue
+        except FileNotFoundError:
+            pass
+        pending.append(key)
+        entries[name] = dict(mask_sha256=checksum)
+    return entries, pending
+
+
 def write_label_volume(labels, directory):
-    """Materialize a sparse precomputed volume. Only added masks can change existing labels."""
+    """Publish sparse labels and their matching multiresolution mesh fragments together."""
     from cloudvolume import chunks
 
     directory = Path(directory)
@@ -155,10 +181,7 @@ def write_label_volume(labels, directory):
     scale = dict(resolution=RESOLUTION, voxel_offset=labels.offset.tolist(), size=list(labels.shape),
                  chunk_sizes=[_CHUNK.tolist()], encoding='compressed_segmentation',
                  compressed_segmentation_block_size=[8, 8, 8])
-    try:
-        previous = json.loads(path.read_text())
-    except (FileNotFoundError, json.JSONDecodeError):
-        previous = {}
+    previous = _read_info(path)
     old = previous.get('nucleus_labels', {})
     existing = (previous.get('scales') or [{}])[0]
     key = existing.get('key', '')
@@ -173,20 +196,34 @@ def write_label_volume(labels, directory):
     changed = set(labels.ids)
     if incremental and previous.get('nucleus_chunk_count') == _chunk_count(target):
         changed.difference_update(map(int, old))
-        if not changed:
-            return
-    # Encode the full batch before touching the last readable volume. The info
-    # file marks completion. Interrupted commits rebuild from the review masks.
+    mesh = directory/'mesh'
+    if mesh.is_symlink():
+        raise ValueError('Invalid saved nucleus mesh directory')
+    records, pending = _mesh_plan(labels, mesh, previous if incremental else {})
+    if not changed and not pending and previous.get('mesh') == mesh.name:
+        return
+    # Stage both parts of the batch before replacing any published files. The
+    # review manifest and original predictions are authoritative after a crash.
     with tempfile.TemporaryDirectory(dir=directory) as work:
+        staged = Path(work)/'mesh'
+        staged.mkdir()
+        labels.mesh_progress = (0, len(pending))
+        for i, key in enumerate(pending):
+            records[str(key)].update(write_mesh(staged, key, labels.objects[key], labels.masks[key]))
+            labels.mesh_progress = (i+1, len(pending))
+        write_json(staged/'info', MESH_INFO)
+        blocks = Path(work)/'blocks'
+        blocks.mkdir()
         for start, end in labels.chunks(changed):
             block = labels.read(start, end)
             if not block.any():
                 continue
             name = '_'.join(f'{a}-{b}' for a, b in zip(start, end))
-            (Path(work)/name).write_bytes(chunks.encode(block[..., None], 'compressed_segmentation', block_size=[8]*3))
-        if incremental:
-            path.unlink()
-        for temporary in list(Path(work).iterdir()):
-            temporary.replace(target/temporary.name)
+            (blocks/name).write_bytes(chunks.encode(block[..., None], 'compressed_segmentation', block_size=[8]*3))
+        mesh.mkdir(exist_ok=True)
+        for source, dest in ((blocks, target), (staged, mesh)):
+            for temporary in list(source.iterdir()):
+                temporary.replace(dest/temporary.name)
         write_json(path, dict(type='segmentation', data_type='uint32', num_channels=1, scales=[scale],
+                              mesh=mesh.name, nucleus_meshes=records,
                               format=_FORMAT, nucleus_labels=index, nucleus_chunk_count=_chunk_count(target)))

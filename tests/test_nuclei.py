@@ -271,12 +271,65 @@ def test_queue_flags_shared_centers_before_batch_confirmation_and_keeps_both_lab
     assert set(session.viewer.state.layers['nuclei_saved'].segments) == {1, 2, 3}
 
 
+def test_queue_toggles_preview_and_saved_masks_without_changing_review_or_centers(session):
+    for point in ([90, 114, 22], [91, 114, 22], [128, 114, 22]):
+        add_and_predict(session, point)
+    action(session, 'positive', mousePosition=[108, 114, 22])
+    manifest = session.output/'nuclei.json'
+    original = manifest.read_bytes()
+    before = session.viewer.state.layers['nucleus_centers'].annotations.to_json()
+
+    def visible():
+        return [job['id'] for job in session.review_status()['jobs'] if job['visible']]
+
+    session.queue_action('nucleus-hide-1')
+    assert visible() == [2, 3] and not session.viewer.state.layers['nucleus_001_preview'].visible
+    session.queue_action('nucleus-show-1')
+    assert visible() == [1, 2, 3]
+    with pytest.raises(ValueError, match='No mask'):
+        session.queue_action('nucleus-show-4')
+    session.queue_action('nucleus-hide-flagged')
+    assert visible() == [3]
+    session.queue_action('nucleus-show-flagged')
+    assert visible() == [1, 2, 3]
+    assert manifest.read_bytes() == original
+    assert session.viewer.state.layers['nucleus_centers'].annotations.to_json() == before
+    session.queue_action('nucleus-hide-2')
+    session.queue_action('nucleus-confirm-all')
+    assert set(saved_labels(session).info['nucleus_labels']) == {'1', '2', '3'}
+    assert visible() == [1, 3] and not session.volumes
+    assert session.review_status()['confirm_count'] == 0
+    committed = manifest.read_bytes()
+    session.queue_action('nucleus-show-2')
+    session.queue_action('nucleus-hide-3')
+    assert visible() == [1, 2]
+    assert set(session.viewer.state.layers['nuclei_saved'].segments) == {1, 2}
+    assert manifest.read_bytes() == committed
+    assert len(session.viewer.state.layers['nucleus_centers'].annotations) == 4
+    assert session.items[4].state == 'waiting'
+
+
+def test_confirm_preserves_a_preview_hidden_in_the_segments_tab(session):
+    add_and_predict(session, [90, 114, 22])
+    with session.viewer.txn() as state:
+        state.layers['nucleus_001_preview'].starred_segments[1] = False
+    assert not session.review_status()['jobs'][0]['visible']
+    session.queue_action('nucleus-confirm-all')
+    saved_labels(session)
+    assert session.viewer.state.layers['nuclei_saved'].starred_segments[1] is False
+    session.queue_action('nucleus-show-1')
+    assert session.review_status()['jobs'][0]['visible']
+
+
 def test_confirm_all_appends_partial_previews_preserving_colors_visibility_and_id_gaps(session):
     add_and_predict(session, [90, 114, 22])
     session.queue_action('nucleus-confirm-1')
-    saved_labels(session)
+    first = saved_labels(session)
     before = session.saved_volume
-    packet = session.volumes[1].get_object_mesh(1)
+    packet = (session.output/'nuclei_saved/mesh/1').read_bytes()
+    original_url = session.saved_source
+    assert first.mesh.get_manifest(1).num_lods >= 2
+    assert 1 not in session.volumes
     with session.viewer.txn() as state:
         layer = state.layers['nuclei_saved']
         layer.selected_alpha = .23
@@ -285,6 +338,10 @@ def test_confirm_all_appends_partial_previews_preserving_colors_visibility_and_i
     session.workers.options = NucleusOptions(box_size=48, max_radius=3, block_slices=2)
     add_and_predict(session, [130, 114, 22])
     assert session.items[513].state == 'partial'
+    session.queue_action('nucleus-hide-flagged')
+    assert not session.viewer.state.layers['nucleus_513_preview'].visible
+    session.queue_action('nucleus-show-flagged')
+    assert session.viewer.state.layers['nucleus_513_preview'].visible
     session.queue_action('nucleus-confirm-all')
     layer = session.viewer.state.layers['nuclei_saved']
     assert set(layer.segments) == {513} and layer.starred_segments[1] is False
@@ -296,8 +353,9 @@ def test_confirm_all_appends_partial_previews_preserving_colors_visibility_and_i
     assert np.asarray(disk[90:91, 114:115, 22:23]).item() == 1
     assert np.asarray(disk[130:131, 114:115, 22:23]).item() == 513
     assert session.saved_volume.data[82:83, 42:43, 12:13].item() == 513
-    assert session.volumes[1].get_object_mesh(1) == packet
-    assert session.saved_volume.get_object_mesh(1) != packet
+    assert not session.volumes and session.saved_source != original_url
+    assert (session.output/'nuclei_saved/mesh/1').read_bytes() == packet
+    assert len(disk.mesh.get(513, lod=0)[513].faces) > 0
     assert session.review_status()['confirm_count'] == 0
 
 
@@ -348,6 +406,7 @@ def test_interrupted_append_keeps_previous_labels_until_retry_across_chunk_bound
     session.queue_action('nucleus-confirm-2')
     first = saved_labels(session)
     before = np.asarray(first[first.bounds]).copy()
+    previous_mesh = (session.output/'nuclei_saved/mesh/2').read_bytes()
     encode = chunks.encode
     calls = 0
 
@@ -365,11 +424,14 @@ def test_interrupted_append_keeps_previous_labels_until_retry_across_chunk_bound
         assert 'Interrupted compression' in session.review_status()['label_error']
         assert json.loads((session.output/'nuclei_saved/info').read_text())['nucleus_labels'].keys() == {'2'}
         np.testing.assert_array_equal(np.asarray(first[first.bounds]), before)
+        assert (session.output/'nuclei_saved/mesh/2').read_bytes() == previous_mesh
     action(session, 'clear')
     disk = saved_labels(session)
     np.testing.assert_array_equal(np.asarray(disk[disk.bounds])[..., 0], session.saved_volume.data[:, :, :])
     assert disk[112:113, 114:115, 22:23].item() == 1  # The lower ID was confirmed last.
     assert disk[113:114, 114:115, 22:23].item() == 2
+    assert (session.output/'nuclei_saved/mesh/2').read_bytes() != previous_mesh
+    assert disk.mesh.get(2)[2].vertices[:, 0].min() == pytest.approx(113*32)
 
 
 def test_reopening_rebuilds_missing_labels_from_accepted_masks(session):
@@ -690,6 +752,37 @@ def test_stop_remove_and_retry_cannot_publish_stale_jobs(concurrent_session):
     assert all(item.state == 'saved' for item in value.items.values())
     with pytest.raises(ValueError, match='Confirmed'):
         value.queue_action('nucleus-remove-1')
+
+
+def test_failed_center_visibility_retains_points_and_resets_on_retry(concurrent_session):
+    value = concurrent_session
+    value.model.fail_on.add(21)
+    value.model.release_all()
+    click(value, [90, 114, 21])
+    click(value, [128, 114, 22])
+    finish(value)
+    assert [item.state for item in value.items.values()] == ['failed', 'ready']
+    manifest = value.output/'nuclei.json'
+    before = manifest.read_bytes()
+
+    def markers():
+        return [(p.id, p.props[0]) for p in value.viewer.state.layers['nucleus_centers'].annotations]
+
+    first, second = (item.center_id for item in value.items.values())
+    assert markers() == [(first, 0), (second, 0)]
+    value.queue_action('nucleus-hide-flagged')
+    assert markers() == [(first, 1), (second, 0)]
+    assert [job['visible'] for job in value.review_status()['jobs']] == [False, True]
+    value.queue_action('nucleus-show-1')
+    assert [job['visible'] for job in value.review_status()['jobs']] == [True, True]
+    value.queue_action('nucleus-hide-1')
+    assert manifest.read_bytes() == before
+    value.queue_action('nucleus-confirm-2')
+    assert markers() == [(first, 1), (second, 0)]
+    value.model.fail_on.clear()
+    value.queue_action('nucleus-retry-1')
+    finish(value)
+    assert value.items[1].ready and markers() == [(first, 0), (second, 0)]
 
 
 def test_failed_job_does_not_block_others_and_ready_previews_survive_restart(concurrent_session):

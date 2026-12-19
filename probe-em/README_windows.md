@@ -82,10 +82,14 @@ python probe-em/scripts/demo_windows.py \
 Click successive nucleus centers in the **32 x 32 x 30 nm** slice panels, or
 press **P** at each center. Predictions run in the background with two workers by
 default. Each finished mask and mesh appears in its own color. All points stay
-in one `nucleus_centers` layer. **Queue** lets you find, stop, retry, remove or
-confirm individual predictions. **Confirm all (C)** replaces the completed
-preview layers with one `nuclei_saved` layer. Each nucleus uses its queue ID
-as its segment label. Later batches join the same layer when you press **C**.
+in one `nucleus_centers` layer. Open **Queue** to find a center and use
+**Hide** or **Show** to compare its mask and mesh with nearby predictions.
+Use **Hide flagged** or **Show flagged** to toggle all partial previews,
+possible duplicates and failed center markers together.
+**Confirm all (C)** saves completed previews,
+including hidden ones, in one `nuclei_saved` layer. Each nucleus keeps its
+queue ID as its segment label. The viewer fetches mesh detail as you zoom.
+Press **C** again to add later batches.
 
 Jobs continue while you visit any of the five process windows. See the
 [nucleus guide](README_nuclei.md) for worker limits, manual batch submission

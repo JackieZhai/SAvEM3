@@ -54,7 +54,8 @@ name under each result before confirming it.
    Scroll the layer strip horizontally to see additional masks. New previews
    keep the slice panels in place.
 3. Open **Queue** and select a nucleus number to center the view on its point.
-   Inspect the mask through Z and check the mesh. A **partial** preview includes
+   Use **Hide** and **Show** to compare its mask and mesh with nearby nuclei.
+   The center stays in place. A **partial** preview includes
    its stopping reason and the Z coordinate of the affected end of the preview.
    Review that section before accepting it.
    If two masks contain both centers, the queue flags a possible duplicate.
@@ -73,8 +74,9 @@ Toggle **Click centers** off to navigate without adding points by mouse.
 The confirmed `nucleus_XXX_preview` layers become one segmentation layer
 named `nuclei_saved`. Each nucleus keeps its color and queue number as a
 separate segment ID. For example, previews 3 and 8 become labels 3 and 8.
-Use the layer's **Segments** tab to show or hide individual nuclei.
-The `nucleus_centers` layer keeps all the points.
+Use **Queue** or the layer's **Segments** tab to show or hide individual
+nuclei. A hidden preview stays hidden after confirmation. The
+`nucleus_centers` layer keeps all the points.
 
 Results that finish later appear as new previews. Press **C** again to add
 them to the same layer. Waiting, running, stopped and failed centers keep
@@ -88,12 +90,19 @@ favor the smaller ID. The original prediction files retain the full masks.
 
 | Action | Effect |
 | --- | --- |
+| **Hide** or **Show** on a row | Toggle the slice mask and 3D mesh of that preview or saved nucleus. Its queue state and center stay unchanged |
+| **Hide flagged** or **Show flagged** | Toggle all results marked **to check** together. This includes partial previews, possible duplicates and the center markers of failed jobs |
+| **Confirm** on a row | Save that preview as a separate label in `nuclei_saved` |
 | **Stop** on a row | Cancel that queued or running job and keep its center |
 | **Run** or **Retry** | Start that center again, replacing its unconfirmed preview |
 | **Remove** | Discard that unconfirmed center and its preview, even if a job is still running |
 | **U** | Remove the most recently placed unconfirmed center |
 | **X** | Stop all queued and running jobs and any active union export. Keep the centers and completed predictions |
 | **V** | Start all waiting, stopped and failed centers. Existing previews remain available |
+
+A failed job has no mask to display. **Hide** and **Show** toggle just its
+center marker. The point stays in `nucleus_centers`. Select its number to
+inspect the location and use **Retry** to run the prediction again.
 
 To reposition a point, edit its coordinates in the annotation tab and press
 **V**. The old job or preview for that center is discarded. Confirmed centers
@@ -158,20 +167,31 @@ Results are stored in `OUTPUT/nuclei/interactive/`:
 | `nucleus_centers.json` | One Neuroglancer annotation layer containing all centers |
 | `nucleus_*/prediction.npz` | Cropped binary `mask_zyx`, absolute `voxel_offset_xyz`, `frame_z`, center, and resolution |
 | `nucleus_*/metadata.json` | Job status, model settings, block hashes, stopping reasons, and mesh statistics |
-| `nucleus_*/mesh/` | Cached Neuroglancer mesh at 32 x 32 x 30 nm with a one-voxel background border around the cropped mask |
+| `nucleus_*/mesh/` | Cached preview mesh at 32 x 32 x 30 nm, read on demand |
 | `nucleus_*/accepted.json` | Confirmation record and nucleus ID |
 | `nuclei_saved/` | Sparse uint32 precomputed segmentation of all confirmed nuclei. Zero is background. The `nucleus_labels` table in `info` maps segment IDs to centers and colors |
+| `nuclei_saved/mesh/` | Multiresolution Draco meshes. Each label has an `<ID>.index` manifest and an `<ID>` file containing the compressed levels |
 | `union_*/precomputed/` | Sparse, gzip-compressed binary union at 32 x 32 x 30 nm |
 
 Coordinates use the 32 x 32 x 30 nm grid. Multiply XYZ voxel coordinates by
 `[32, 32, 30]` for absolute nanometers. NPZ files load with `allow_pickle=False`.
 Confirmation saves the review first. A background writer updates the labeled
-volume while the viewer remains interactive. Expand the toolbar status to check
-whether the export is still running. Reopening the review restores the layer
-from the confirmed masks and resumes an interrupted export.
+volume and meshes while you keep working. Expand the toolbar status to check
+progress. Reopening the review resumes an interrupted export and adds meshes
+to older labeled volumes. The writer reuses unchanged meshes and rebuilds
+surfaces affected by overlapping predictions.
+
+The viewer switches to the precomputed dataset when the write finishes.
+Neuroglancer requests the detail it needs from the
+[multiresolution mesh files](https://neuroglancer-docs.web.app/datasource/precomputed/mesh.html).
+Level 0 follows the saved labels at 32 x 32 x 30 nm. Up to three coarser
+levels approximate the surface at 2, 4 and 8 times the voxel spacing.
+The segmentation retains its original resolution. The server keeps masks
+packed in memory and reads compressed mesh fragments from disk on demand.
 
 Both volumes omit empty chunks. Use `fill_missing=True` with CloudVolume and
-read bounded regions. This example looks up the first confirmed center.
+read bounded regions. This example checks the first confirmed center and
+loads just the coarsest mesh for that label.
 
 ```python
 from pathlib import Path
@@ -184,6 +204,11 @@ labels = CloudVolume(path.resolve().as_uri(), fill_missing=True, progress=False)
 key, entry = next(iter(labels.info["nucleus_labels"].items()))
 x, y, z = np.floor(entry["point_xyz"]).astype(int)
 assert labels[x:x+1, y:y+1, z:z+1].item() == int(key)
+
+segment_id = int(key)
+manifest = labels.mesh.get_manifest(segment_id)
+mesh = labels.mesh.get(segment_id, lod=manifest.num_lods - 1)[segment_id]
+print(segment_id, manifest.num_lods, len(mesh.faces))
 ```
 
 Reopen the same output directory to restore confirmed nuclei, completed

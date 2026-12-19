@@ -7,7 +7,8 @@
 | `starter_session.py` | Validated installation of bundled reviews into fresh output directories and native/aligned view restoration |
 | `nuclei.py` | Bounded 32 nm raw reads and center-outward SAM2 nucleus propagation |
 | `nucleus_session.py` | Background queue, one positive center layer, and per-nucleus review controls |
-| `nucleus_labels.py` | Shared segmentation layer, label overlap handling, mesh coordinates, and sparse precomputed output |
+| `nucleus_labels.py` | Resolve overlaps, write sparse precomputed labels and update meshes for changed masks |
+| `nucleus_mesh.py` | Read preview surfaces on demand and encode multiresolution Draco meshes for confirmed nuclei |
 | `nucleus_workers.py` | Independent SAM2 processes, cancellation, idle shutdown, and cached 3D meshes |
 | `nucleus_review.py` | Stable nucleus IDs, saved previews, queue recovery, and sparse binary union export |
 | `point_refinement.py` | SAM2 candidate selection and mask refinement using positive/negative points |

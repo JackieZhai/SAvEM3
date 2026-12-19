@@ -157,9 +157,11 @@ python probe-em/scripts/demo_windows.py --dataset nuclei --data-root /data/Fish-
 Click each nucleus center or hover and press **P**. You can keep placing points
 while two workers process bounded blocks at 32 x 32 x 30 nm.
 Completed masks and 3D meshes appear automatically in distinct colors. All
-centers share one `nucleus_centers` layer. Use **Queue** to inspect individual
-results. **C** saves all ready and partial previews as separate labels in
-`nuclei_saved`. Each label keeps its queue ID. This mode uses the released
+centers share one `nucleus_centers` layer. In **Queue**, **Show** and **Hide**
+toggle the mask and mesh for a single nucleus. **C** saves all ready and
+partial previews, including hidden ones, as separate labels in `nuclei_saved`.
+Each label keeps its queue ID. Neuroglancer streams multiresolution meshes
+from the saved precomputed dataset. This mode uses the released
 alignment. Restore the 32 nm raw scale first. Other full volumes are optional.
 See [nucleus controls, limits, and saved files](../probe-em/README_nuclei.md).
 

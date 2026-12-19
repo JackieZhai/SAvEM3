@@ -1,4 +1,5 @@
 cloud-volume==12.8.0
+DracoPy>=1.5,<2
 kimimaro==5.8.4
 matplotlib
 networkx
