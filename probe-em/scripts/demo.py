@@ -310,6 +310,7 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
                     'auxiliary_layers': extra_paths,
                     'interactive': {'enabled': interactive is not None,
                                     'backend': interactive.get('backend') if interactive else None,
+                                    'preset': interactive.get('preset') if interactive else None,
                                     'scope': 'per-section image prediction and bounded SAM2 video propagation',
                                     'inference_space': 'image: original native; video: display space at task start',
                                     'propagation_range_inclusive': interactive_session.propagation_range if interactive else None},
@@ -317,6 +318,7 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
 
 
 def main():
+    from probe_em.model_catalog import PRESETS, sam2_options
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--local-dir', required=True)
     parser.add_argument('--results-dir', help='Completed trace directory; optional in interactive mode')
@@ -350,10 +352,12 @@ def main():
                         help='Optional local precomputed GT or prediction on the same grid; repeatable')
     parser.add_argument('--interactive', action='store_true',
                         help='Enable point prompts, image prediction and bounded SAM2 propagation')
-    parser.add_argument('--prompt-backend', choices=['sam', 'hq_sam', 'sam2', 'saem2'], default='sam2')
+    parser.add_argument('--prompt-backend', choices=['sam', 'hq_sam', 'sam2', 'saem2', 'microsam2', *PRESETS],
+                        help='Default: MicroSAM2 Tiny. A checkpoint alone selects local SAM2.')
+    parser.add_argument('--model-dir', type=Path, help='Model cache (default: ~/.cache/probe-em/models)')
     parser.add_argument('--prompt-checkpoint', help='Local checkpoint for the selected backend (HQ weights for SAEM2)')
     parser.add_argument('--prompt-decoder', help='Additional trained SAEM2 decoder checkpoint')
-    parser.add_argument('--prompt-config', default='sam2_hiera_t.yaml', help='Installed SAM 2 model config')
+    parser.add_argument('--prompt-config', help='Hydra config for a custom SAM2 checkpoint')
     parser.add_argument('--prompt-model-type', choices=['vit_b', 'vit_l', 'vit_h'], default='vit_b')
     parser.add_argument('--prompt-device', default='auto', help='auto, cpu, mps, cuda or cuda:N')
     parser.add_argument('--sam2-runtime', choices=['torch', 'onnx'], default='torch',
@@ -385,18 +389,26 @@ def main():
     sofima_options = json.loads(args.sofima_config.read_text()) if args.sofima_config else None
     if not args.results_dir and not args.interactive:
         parser.error('--results-dir is required unless --interactive is enabled')
-    if args.interactive and not args.prompt_checkpoint:
-        parser.error('--interactive requires --prompt-checkpoint')
-    if args.interactive and args.prompt_backend == 'saem2' and not args.prompt_decoder:
-        parser.error('--prompt-backend saem2 requires --prompt-decoder')
-    interactive = dict(backend=args.prompt_backend, checkpoint=args.prompt_checkpoint,
-                       decoder_checkpoint=args.prompt_decoder, model_config=args.prompt_config,
-                       model_type=args.prompt_model_type, device=args.prompt_device,
-                       sam2_runtime=args.sam2_runtime, onnx_dir=args.sam2_onnx_dir,
-                       onnx_provider=args.onnx_provider, onnx_threads=args.onnx_threads,
-                       feature_cache_mb=args.feature_cache_mb,
-                       propagation_radius=args.propagate_radius, propagation_max_slices=args.propagate_max_slices,
-                       output_dir=Path(args.output_dir) / 'interactive') if args.interactive else None
+    interactive = None
+    if args.interactive:
+        if args.prompt_backend in ('sam', 'hq_sam', 'saem2'):
+            if not args.prompt_checkpoint:
+                parser.error(f'--prompt-backend {args.prompt_backend} requires --prompt-checkpoint')
+            if args.prompt_backend == 'saem2' and not args.prompt_decoder:
+                parser.error('--prompt-backend saem2 requires --prompt-decoder')
+            interactive = dict(backend=args.prompt_backend, checkpoint=args.prompt_checkpoint,
+                               decoder_checkpoint=args.prompt_decoder, model_type=args.prompt_model_type)
+        else:
+            try:
+                interactive = sam2_options(args.prompt_backend, args.prompt_checkpoint,
+                                           args.prompt_config, args.model_dir)
+            except ValueError as error:
+                parser.error(str(error))
+        interactive.update(device=args.prompt_device, sam2_runtime=args.sam2_runtime,
+                           onnx_dir=args.sam2_onnx_dir, onnx_provider=args.onnx_provider,
+                           onnx_threads=args.onnx_threads, feature_cache_mb=args.feature_cache_mb,
+                           propagation_radius=args.propagate_radius, propagation_max_slices=args.propagate_max_slices,
+                           output_dir=Path(args.output_dir) / 'interactive')
     import neuroglancer
     ids, result_folder = read_trace_ids(args.results_dir, args.seed, args.suffix) if args.results_dir else ([], None)
     if not args.check:

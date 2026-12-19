@@ -9,7 +9,11 @@ Both **I** and **V** use the selected encoder; V still performs real SAM2 tracki
 
 This integration applies to `demo.py --interactive` and `demo_windows.py`.
 The existing tracing CLI and training paths retain their runtime defaults.
-SAEM2/HQ-SAM use their existing image backends; the new encoder options require SAM2.
+[MicroSAM2 and SAM2](README_windows.md#prediction-models) both support these
+encoder options. Each ONNX export belongs to one configuration and checkpoint.
+The model selector stays locked when using an export. For MicroSAM2 Tiny, use
+`hvit_t_cells.pt` with `--model-config configs/sam2.1/sam2.1_hiera_t.yaml` during
+export and `--model microsam2-tiny` when launching the window browser.
 
 ## Portable installation and provider selection
 

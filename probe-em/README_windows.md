@@ -1,16 +1,17 @@
 # Neuroglancer test windows
 
-The **SAEM²-SAEvM³** toolbar provides a window selector, **Previous**, **Next**,
-and **Open in tab**. Its right side shows the active window's prediction and
-local realignment status. Click the status text to expand it.
+Use **Previous**, **Next** or the window selector in the **SAEM²-SAEvM³** toolbar
+to switch views. In an interactive view, choose the [prediction model](#prediction-models)
+next to **Next**. **Open in tab** opens the current view separately. Click the
+status text on the right to see prediction and local realignment details.
 **New object (C)** saves the current object and its point layers before starting
 another in a new color. **Accept/save (Y)** combines the window's objects after
 two confirmations. The matching keys work inside the viewer.
 
 ## Start the Fish-X LC-NE Test demo
 
-Install [Probe-EM and SAM2](INSTALL.md), including matching SAM2 weights. There
-are three dataset options. Run the commands below from the repository root.
+Install [Probe-EM with SAM 2.1](INSTALL.md). Run the commands below from the
+repository root. All three options default to **MicroSAM2 Tiny**.
 
 ### 1. Bundled lc overview and five examples (default)
 
@@ -23,8 +24,6 @@ The launcher extracts and caches the data automatically.
 ```bash
 python probe-em/scripts/demo_windows.py \
   --dataset examples \
-  --checkpoint /models/sam2_hiera_tiny.pt \
-  --model-config sam2_hiera_t.yaml --device auto \
   --output-dir .cache/fish-x-review --open
 ```
 
@@ -48,8 +47,6 @@ seven extracted `zfishlc_*` volumes:
 ```bash
 python probe-em/scripts/demo_windows.py \
   --dataset full --data-root /data/Fish-X-LC-NE-Test \
-  --checkpoint /models/sam2_hiera_tiny.pt \
-  --model-config sam2_hiera_t.yaml --device auto \
   --output-dir .cache/fish-x-review --open
 ```
 
@@ -76,12 +73,11 @@ Use the extracted raw volume with `--dataset nuclei`:
 ```bash
 python probe-em/scripts/demo_windows.py \
   --dataset nuclei --data-root /data/Fish-X-LC-NE-Test \
-  --checkpoint /models/sam2_hiera_tiny.pt \
   --output-dir .cache/fish-x-review --open
 ```
 
 Click successive nucleus centers in the **32 x 32 x 30 nm** slice panels, or
-press **P** at each center. SAM2 runs in the background with two workers by
+press **P** at each center. Predictions run in the background with two workers by
 default. Each finished mask and mesh appears in its own color. All points stay
 in one `nucleus_centers` layer. **Queue** lets you find, stop, retry, remove or
 confirm individual predictions. **C** confirms the indicated preview.
@@ -89,6 +85,39 @@ confirm individual predictions. **C** confirms the indicated preview.
 Jobs continue while you visit any of the five process windows. See the
 [nucleus guide](README_nuclei.md) for worker limits, manual batch submission
 with **V**, and the two-confirmation union export.
+
+## Prediction models
+
+Use the model selector next to **Next** in a process window or the nuclei
+view. Each window keeps its own selection while the server is running.
+The overview for `examples` and `full` is for browsing and has no model selector.
+
+| Model | `--model` | Checkpoint file |
+| --- | --- | --- |
+| **MicroSAM2 Tiny** (default) | `microsam2-tiny` | `hvit_t_cells.pt` |
+| MicroSAM2 Small | `microsam2-small` | `hvit_s_cells.pt` |
+| MicroSAM2 Base+ | `microsam2-base-plus` | `hvit_b_cells.pt` |
+| MicroSAM2 Large | `microsam2-large` | `hvit_l_cells.pt` |
+| MicroSAM2 EM nuclei (Small) | `microsam2-em-nuclei` | `hvit_s_em_nuclei.pt` |
+| SAM2 Tiny | `sam2-tiny` | `sam2_hiera_tiny.pt` |
+
+The [MicroSAM2 models](https://computational-cell-analytics.github.io/micro-sam/micro_sam.html#finetuned-models) include four general microscopy models and a
+separate Small model trained for EM nuclei. MicroSAM2 uses per-channel
+2nd and 98th percentiles for contrast, computed over one image or a video
+block. Frames keep their aspect ratio. Predictions return to the native grid.
+
+Changing models keeps existing points, masks and meshes. Press **I** or **V**
+to run the new model on the current process prompts. In the nuclei view,
+choose **Queue → Retry** to recompute an unconfirmed center. Each completed
+job shows which model produced it. Finish or stop pending predictions and
+complete or cancel any save confirmation before switching models.
+
+Weights download on the first prediction and pass a SHA-256 check before
+loading. The cache defaults to `~/.cache/probe-em/models/`. Use `--model-dir PATH`
+to share a cache or supply the named files offline. You can also pair a preset
+with `--checkpoint FILE` for a local copy of its official weights. For a custom
+SAM2 checkpoint, use `--checkpoint FILE --model-config CONFIG` without a preset.
+An [ONNX export](README_acceleration.md) fixes the model for that session.
 
 ## Display and session options
 
@@ -118,7 +147,7 @@ Reusing the output directory preserves saved process objects when changing modes
 Nucleus reviews use `OUTPUT/nuclei/interactive/`. Bundled data are cached under
 `OUTPUT/dataset/`. To prepare them
 without starting a viewer or loading a model, use `--prepare-only` in place of
-`--checkpoint ... --open`.
+`--open`.
 
 Requested overview chunks are cached under
 `OUTPUT/overview_cache/`, or `--overview-cache /local/cache`. Use a new cache

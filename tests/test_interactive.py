@@ -252,6 +252,30 @@ def enable_refinement(session):
     return inputs
 
 
+def test_model_change_keeps_preview_and_points_but_starts_fresh_refinement(session):
+    enable_refinement(session)
+    point(session, [106, 207, 301])
+    session.model.release = threading.Event()
+    action(session, 'prompt-run')
+    assert session.model.started.wait(10)
+    replacement = FakeModel()
+    replacement.backend, replacement.label = 'microsam2', 'MicroSAM2 Tiny'
+    with pytest.raises(ValueError, match='Finish'):
+        session.set_model(replacement)
+    session.model.release.set()
+    session.future.result(timeout=15)
+    first = session.preview
+    assert first is not None and 301 in session.image_history
+    session.set_model(replacement)
+    assert session.preview is first and not session.image_history
+    assert len(session.viewer.state.layers['positive_points'].annotations) == 1
+    point(session, [114, 214, 301], 0)
+    action(session, 'prompt-run')
+    session.future.result(timeout=15)
+    assert len(replacement.calls) == 1 and session.preview is not first
+    assert not session.preview['point_refinement']['previous_mask_used']
+
+
 def test_refinement_history_stays_with_the_object_section_and_unchanged_points(session):
     inputs = enable_refinement(session)
     point(session,[106,207,301])

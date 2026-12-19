@@ -1,14 +1,14 @@
 # Nucleus segmentation on the overview
 
 Option 3 uses **Fish-X LC-NE Test** raw images at **32 x 32 x 30 nm**. Click
-successive nucleus centers while SAM2 segments earlier ones in the background.
+successive nucleus centers while earlier predictions run in the background.
 Each completed prediction appears automatically as a colored mask in the
 slices and a mesh in the 3D panel. All positive points share one
 `nucleus_centers` annotation layer.
 
 ## Start
 
-Install [Probe-EM and SAM2](INSTALL.md) and follow the
+Install [Probe-EM with SAM 2.1](INSTALL.md) and follow the
 [raw-only download instructions](../docs/LC_NE_TEST.md#3-nucleus-segmentation-on-the-32-nm-overview).
 `--data-root` contains `zfishlc_raw/info` and its `32_32_30` chunks. Coarser scales
 are used for overview navigation when available. This mode does not require the
@@ -19,7 +19,6 @@ From the repository root:
 ```bash
 python probe-em/scripts/demo_windows.py \
   --dataset nuclei --data-root /data/Fish-X-LC-NE-Test \
-  --checkpoint /models/sam2_hiera_tiny.pt --device auto \
   --output-dir .cache/fish-x-review --open
 ```
 
@@ -30,6 +29,18 @@ regardless of the display zoom. It uses the released dataset's alignment without
 an additional local realignment. Layout, axes, and slice display follow the demo
 defaults: `4panel-alt`, axes on, and `showSlices=false`.
 
+## Choose a model
+
+**MicroSAM2 Tiny** is the default. Select **MicroSAM2 EM nuclei (Small)** for
+the model trained on EM nuclei, or add `--model microsam2-em-nuclei` at launch.
+Each model downloads once on first use. See the [complete list](README_windows.md#prediction-models)
+for other sizes, SAM2 Tiny and offline setup.
+
+Wait for the queue to finish or press **X** before switching. Existing predictions
+keep their masks and meshes. To try the selected model on the same point,
+open **Queue** and choose **Retry** on an unconfirmed nucleus. Check the model
+name under each result before confirming it.
+
 ## Place and review multiple centers
 
 1. **Left-click** near the middle of a nucleus in any slice panel. You can also
@@ -37,7 +48,7 @@ defaults: `4panel-alt`, axes on, and `showSlices=false`.
    one independent prediction. The viewer ignores repeat placements in the same
    voxel. Negative points are disabled.
 2. Keep exploring with **D/F**, pan by dragging, or switch to a process window.
-   The queue continues running. SAM2 starts at each marked section and tracks
+   The queue continues running. Tracking starts at each marked section and proceeds
    toward increasing and decreasing Z. The viewer assigns IDs and colors in
    placement order, so a fast prediction can appear before an earlier one.
    Scroll the layer strip horizontally to see additional masks. New previews
@@ -80,7 +91,7 @@ placed during export belong to the next batch.
 
 ## Propagation and memory
 
-Two independent SAM2 workers run by default. Extra centers wait in the queue.
+Two independent workers run by default. Extra centers wait in the queue.
 Each worker loads its own model on demand and shuts down after two minutes
 without an inference request. The workers divide the image feature cache
 budget. Model weights and video memory are separate for each worker. On a

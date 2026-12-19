@@ -37,10 +37,8 @@
     document.addEventListener('pointercancel', finishDrag, true);
     window.addEventListener('blur', () => { dragPointer = null; press = null; });
     const singlePress = new Set(['KeyY', 'KeyC', 'Enter', 'NumpadEnter']);
-    if (config.nucleus_controls) {
-      singlePress.add('KeyP');
-      singlePress.add('KeyU');
-      // Focusing the iframe after a queue action can leave shortcuts on body.
+    if (config.review_controls) {
+      // Returning from a toolbar control can leave keyboard focus on the iframe body.
       const focusViewer = () => {
         if (document.activeElement === document.body) {
           document.querySelector('.neuroglancer-viewer')?.focus({preventScroll:true});
@@ -48,6 +46,10 @@
       };
       window.addEventListener('focus', focusViewer);
       if (document.hasFocus()) focusViewer();
+    }
+    if (config.nucleus_controls) {
+      singlePress.add('KeyP');
+      singlePress.add('KeyU');
       // New preview tabs must not move a slice under the user's next click.
       const style = document.createElement('style');
       style.textContent = `

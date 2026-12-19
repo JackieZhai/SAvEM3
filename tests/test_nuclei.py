@@ -336,6 +336,33 @@ def click(value, point, **state):
     value.viewer.actions.invoke('nucleus-click', dict(mousePosition=point, **state))
 
 
+def test_model_switch_retires_workers_and_preserves_completed_masks(concurrent_session):
+    session = concurrent_session
+    original = session.workers
+    click(session, [90, 114, 22])
+    assert session.model.started_on[22].wait(10)
+    replacement = Model()
+    replacement.label = 'New predictor'
+    with pytest.raises(ValueError, match='queue'):
+        session.set_model(replacement)
+    session.model.release_all()
+    finish(session)
+    previous = session.items[1]
+    assert previous.ready
+    session.request_merge()
+    with pytest.raises(ValueError, match='confirmation'):
+        session.set_model(replacement)
+    session.cancel_merge()
+    session.set_model(replacement)
+    assert original.closed and session.workers.model is replacement
+    assert session.workers.max_workers == original.max_workers
+    assert session.items[1] is previous
+    click(session, [95, 119, 21])
+    finish(session)
+    assert replacement.calls and session.items[2].ready
+    assert session.items[1] is previous
+
+
 def test_rapid_clicks_run_in_parallel_and_out_of_order_results_keep_their_ids(concurrent_session):
     from probe_em.nucleus_session import CENTERS
     value = concurrent_session

@@ -57,9 +57,10 @@ def read_windows(path):
 class WindowCollection:
     """Each window is built once and keeps its own controller and review state."""
 
-    def __init__(self, windows, builder, initial=0, *, dataset_name=None):
+    def __init__(self, windows, builder, initial=0, *, dataset_name=None, models=None):
         self.windows, self.builder, self.initial = windows, builder, initial
         self.dataset_name = dataset_name
+        self.models = models
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='probe-em-window')
         self.lock = threading.RLock()
         self.futures = {}
@@ -121,6 +122,9 @@ class WindowCollection:
                     review['busy'] = session.future is not None and not session.future.done()
                 if getattr(session, 'object_label', None) is not None:
                     review['object_label'] = session.object_label
+                if self.models is not None:
+                    review['models'] = self.models.labels
+                    review['model'] = session.model.preset or 'sam2'
         return {'index': index, 'messages': feed.snapshot() if feed is not None else [], 'review': review}
 
     def review_action(self, index, operation):
@@ -133,6 +137,8 @@ class WindowCollection:
                 raise ValueError('Load an interactive window before reviewing objects')
         if operation in actions:
             viewer.actions.invoke(actions[operation], {})
+        elif operation.startswith('model-') and self.models is not None:
+            session.set_model(self.models.get(operation.removeprefix('model-')))
         elif operation.startswith('nucleus-') and hasattr(session, 'queue_action'):
             session.queue_action(operation)
         else:

@@ -10,6 +10,7 @@ import uuid
 
 import numpy as np
 
+from probe_em.model_catalog import prediction_label
 from probe_em.nuclei import RESOLUTION
 from probe_em.propagation import check_cancelled
 from probe_em.review_objects import object_color, write_json
@@ -93,6 +94,9 @@ class NucleusReview:
                 result = self.load_prediction(item, folder)
                 if result['mask_sha256'] != record['mask_sha256']:
                     raise ValueError('Saved nucleus mask checksum differs')
+                metadata = folder/'metadata.json'
+                if metadata.is_file():
+                    result['model_label'] = prediction_label(json.loads(metadata.read_text()).get('model', {}))
                 item = replace(item, result=result)
             self.items[key] = item
         self.items = dict(sorted(self.items.items()))

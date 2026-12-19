@@ -75,6 +75,37 @@ def test_review_buttons_route_to_the_loaded_window_and_require_json():
         server.shutdown(); server.server_close(); collection.close()
 
 
+def test_model_menu_applies_only_to_the_selected_interactive_window():
+    pytest.importorskip('torch')
+    from probe_em.model_catalog import DEFAULT_MODEL, WindowModels
+    models = WindowModels(device='cpu')
+
+    def build(index, _):
+        viewer = SimpleNamespace(get_viewer_url=lambda: 'http://localhost/viewer')
+        if index:
+            session = SimpleNamespace(lock=threading.RLock(), future=None, merge_pending=None,
+                                      model=models.get(DEFAULT_MODEL), close=lambda: None)
+            session.set_model = lambda model: setattr(session, 'model', model)
+            viewer.probe_em_interactive = session
+        return viewer
+
+    collection = WindowCollection([{'name': str(i)} for i in range(3)], build, models=models)
+    try:
+        for index in range(3):
+            collection.request(index)
+            collection.futures[index].result(timeout=5)
+        assert 'models' not in collection.status(0)['review']
+        assert collection.status(1)['review']['model'] == DEFAULT_MODEL
+        updated = collection.review_action(1, 'model-microsam2-em-nuclei')['review']
+        assert updated['model'] == 'microsam2-em-nuclei'
+        assert collection.status(2)['review']['model'] == DEFAULT_MODEL
+        with pytest.raises(ValueError, match='Unknown prediction model'):
+            collection.review_action(1, 'model-unknown')
+        assert collection.status(1)['review'] == updated
+    finally:
+        collection.close()
+
+
 def test_failure_requires_explicit_retry_and_http_routes_are_scoped():
     calls = []
 

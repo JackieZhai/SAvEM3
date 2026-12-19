@@ -1,7 +1,7 @@
 # Probe-EM
 
 Probe-EM provides targeted neuron tracing and interactive review in Neuroglancer.
-It supports point-guided image segmentation, SAM2 propagation across sections,
+It supports point-guided image segmentation, propagation across sections,
 and saved review masks.
 
 ## Fish-X LC-NE Test demo
@@ -13,7 +13,7 @@ launch options in the [window browser guide](README_windows.md):
 | --- | --- |
 | **1. `--dataset examples`** (default) | Bundled lc overview, five window boxes, and five process examples; about 114 MiB, with no dataset download or login |
 | **2. `--dataset full --data-root PATH`** | Full raw/label/context overview and the same five examples; download and extract the Hugging Face volumes first |
-| **3. `--dataset nuclei --data-root PATH`** | SAM2 nucleus segmentation on the 32 x 32 x 30 nm raw overview, plus the same five examples; requires the extracted raw volume's 32 nm scale and metadata |
+| **3. `--dataset nuclei --data-root PATH`** | Nucleus segmentation on the 32 x 32 x 30 nm raw overview, plus the same five examples; requires the extracted raw volume's 32 nm scale and metadata |
 
 The official dataset is
 [Fish-X LC-NE Test on Hugging Face](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test).
@@ -22,7 +22,11 @@ Fresh process reviews load eight saved objects and 55 annotation points from
 the bundled starter session. Existing reviews are preserved; use
 `--no-starter-session` with a new output directory to start blank.
 
-For nuclei, click each center in a slice panel or press **P** over it. Two SAM2
+**MicroSAM2 Tiny** is the default for process tracing and nucleus segmentation.
+Use the [model selector](README_windows.md#prediction-models) to choose another
+size, the EM nucleus specialist, or SAM2 Tiny. Weights are cached on first use.
+
+For nuclei, click each center in a slice panel or press **P** over it. Two
 workers propagate in both section directions while you keep marking nuclei.
 Colored masks and 3D meshes appear as each prediction finishes. All points
 share one positive-only `nucleus_centers` layer. **Queue** shows progress and

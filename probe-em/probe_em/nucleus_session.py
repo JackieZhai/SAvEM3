@@ -93,6 +93,20 @@ class NucleusSession:
     def items(self):
         return self.review_objects.items
 
+    def set_model(self, model):
+        """Retire the previous predictors without changing centers, previews or saved masks."""
+        with self.lock:
+            if self.closed or self.runs or self.export is not None or self.merge_pending:
+                raise ValueError('Finish or stop the nucleus queue and any confirmation before switching models')
+            if self.model is model:
+                return
+            previous = self.workers
+            self.workers = NucleusWorkers(self.raw, model, self.review_objects, self.options,
+                                          self.viewer.state.dimensions, previous.max_workers)
+            self.model = model
+            self.status(f'{model.label} selected for new predictions. Existing results are unchanged.')
+        previous.close()
+
     def _bind(self):
         callbacks = {'prompt-positive': self.add_center, 'nucleus-click': self.click,
                      'prompt-negative': self.reject_negative, 'prompt-propagate': self.propagate,
@@ -145,6 +159,7 @@ class NucleusSession:
             for key, item in self.items.items():
                 run = self.runs.get(key)
                 jobs.append(dict(id=key, color=item.color, point=list(item.point), state=self._state(item),
+                                 model=(item.result or {}).get('model_label', ''),
                                  detail=run.progress if run else item.detail))
             return dict(busy=bool(self.runs) or self.export is not None, exporting=self.export is not None,
                         workers=self.workers.max_workers, click_centers=self.click_centers, auto_run=self.auto_run,
@@ -309,10 +324,11 @@ class NucleusSession:
         with self.lock:
             if self.closed or self.runs.get(key) is not run:
                 return
-            run.progress = 'Starting SAM2.'
+            workers = self.workers
+            run.progress = f"Starting {getattr(self.model, 'label', 'prediction')}."
             self.status(f'Predicting nucleus {key}.')
         try:
-            result, volume = self.workers.predict(item, run.cancel, progress)
+            result, volume = workers.predict(item, run.cancel, progress)
             phase, detail = _completion(result)
         except Exception as error:
             result = volume = None

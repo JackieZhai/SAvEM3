@@ -66,19 +66,20 @@ def sam2_config_name(config_file):
     name = str(config_file).replace('\\', '/')
     # SAM 2 (2024) initializes Hydra from the sibling sam2_configs package.
     # SAM 2.1 uses configs/... inside sam2. Keep both resource layouts intact.
-    legacy = importlib.util.find_spec('sam2_configs')
-    if legacy is not None and legacy.origin:
-        legacy_root = Path(legacy.origin).parent
-        candidate = legacy_root / Path(name).name
-        if candidate.is_file():
-            return candidate.name
+    if not (root / 'configs').is_dir():
+        legacy = importlib.util.find_spec('sam2_configs')
+        if legacy is not None and legacy.origin:
+            candidate = Path(legacy.origin).parent / Path(name).name
+            if candidate.is_file():
+                return candidate.name
     if Path(name).is_absolute():
         try:
             name = Path(name).resolve().relative_to(root).as_posix()
         except ValueError as exc:
             raise ValueError('SAM 2 config must be a Hydra resource inside the installed sam2 package') from exc
     candidates = [name, 'configs/' + name, name.removeprefix('configs/'),
-                  'configs/' + Path(name).name]
+                  'configs/' + Path(name).name, 'configs/sam2/' + Path(name).name,
+                  'configs/sam2.1/' + Path(name).name]
     for candidate in candidates:
         if (root / candidate).is_file():
             return candidate

@@ -1,5 +1,5 @@
 """Bounded, center-outward SAM2 tracing on the 32 x 32 x 30 nm overview."""
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 import hashlib
 from pathlib import Path
@@ -13,6 +13,19 @@ from probe_em.propagation import check_cancelled
 
 
 RESOLUTION = [32, 32, 30]
+
+
+@contextmanager
+def _video_block(model, volume, output, cancel):
+    if getattr(model, 'backend', None) == 'microsam2':
+        yield volume.transpose(2, 1, 0)
+        return
+    with tempfile.TemporaryDirectory(prefix='video-', dir=output) as temporary:
+        for index in range(volume.shape[2]):
+            check_cancelled(cancel)
+            frame = np.repeat(volume[:, :, index].T[..., None], 3, axis=2)
+            Image.fromarray(frame).save(Path(temporary)/f'{index:05d}.jpg', quality=100, subsampling=0)
+        yield temporary
 
 
 @dataclass(frozen=True)
@@ -130,14 +143,10 @@ def trace_nucleus(raw, model, center, output, options, cancel, progress):
             block = dict(z_range_inclusive=[first, last], anchor_z=current, direction=direction,
                          raw_sha256=hashlib.sha256(np.ascontiguousarray(volume)).hexdigest())
             blocks.append(block)
-            with tempfile.TemporaryDirectory(prefix='video-', dir=output) as temporary:
-                for index in range(volume.shape[2]):
-                    check_cancelled(cancel)
-                    frame = np.repeat(volume[:, :, index].T[..., None], 3, axis=2)
-                    Image.fromarray(frame).save(Path(temporary)/f'{index:05d}.jpg', quality=100, subsampling=0)
+            with _video_block(model, volume, output, cancel) as video:
                 start_index = current-first
                 seen = []
-                with closing(model.propagate(temporary, {}, mask_inputs={start_index: conditioning}, cancel=cancel)) as stream:
+                with closing(model.propagate(video, {}, mask_inputs={start_index: conditioning}, cancel=cancel)) as stream:
                     for index, mask in stream:
                         check_cancelled(cancel)
                         z = first+int(index)

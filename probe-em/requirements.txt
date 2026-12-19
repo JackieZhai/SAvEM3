@@ -9,6 +9,7 @@ opencv-python-headless>=4.9
 openpyxl
 pandas
 pillow
+requests
 scipy
 tifffile
 # Keep this tested pair synchronized with requirements-train.txt.

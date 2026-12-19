@@ -49,21 +49,23 @@ no-data margins. Each volume's `info` records its sampling grid.
 | --- | --- | --- |
 | `examples` (default) | lc overview with five boxes, then five process examples | Bundled in this repository, about 114 MiB |
 | `full` | Full overview with bounding boxes, then the same five examples | Download and extract the full Hugging Face release first, about 201 GB |
-| `nuclei` | 32 x 32 x 30 nm overview for positive-center SAM2 segmentation, plus the five process examples | Restore at least the raw volume's 32 nm scale and its metadata |
+| `nuclei` | 32 x 32 x 30 nm overview for positive-center nucleus segmentation, plus the five process examples | Restore at least the raw volume's 32 nm scale and its metadata |
 
 All options use the same images, reference labels, and supplied local realignment fields
 for the five boxes. Fresh review directories also load eight saved tracing objects
 and their 55 annotation points from the bundled starter session. Existing reviews
 are preserved. Add `--no-starter-session` with a new output directory to start blank.
-SAM2 weights and [viewer dependencies](../probe-em/INSTALL.md)
-must be installed separately. The examples need no Hugging Face account.
+Install the [viewer with SAM 2.1](../probe-em/INSTALL.md). The examples need
+no Hugging Face account. The default **MicroSAM2 Tiny** weights download on the
+first prediction. Use the [model selector](../probe-em/README_windows.md#prediction-models)
+in a process window or the nuclei view to change models.
 
 ### 1. Bundled lc overview and five examples
 
 From the repository root:
 
 ```bash
-python probe-em/scripts/demo_windows.py --dataset examples --checkpoint /models/sam2_hiera_tiny.pt --output-dir .cache/fish-x-review --open
+python probe-em/scripts/demo_windows.py --dataset examples --output-dir .cache/fish-x-review --open
 ```
 
 The launcher verifies and extracts the archives in
@@ -120,14 +122,14 @@ is needed: the launcher uses the same five boxes already bundled in this repo.
 Start from the repository root:
 
 ```bash
-python probe-em/scripts/demo_windows.py --dataset full --data-root /data/Fish-X-LC-NE-Test --checkpoint /models/sam2_hiera_tiny.pt --output-dir .cache/fish-x-review --open
+python probe-em/scripts/demo_windows.py --dataset full --data-root /data/Fish-X-LC-NE-Test --output-dir .cache/fish-x-review --open
 ```
 
 The initial view is **Fish-X LC-NE Test overview**, with all five named boxes.
 The window selector also offers each locally realigned example. The launcher
 checks the seven volumes and their geometry before starting the viewer. It
 does not initiate a full download. To check setup without loading a model,
-replace `--checkpoint ... --open` with `--prepare-only`.
+replace `--open` with `--prepare-only`.
 
 Saved process objects use `OUTPUT/neuron_<ID>/interactive/` in all options, so they stay
 with their neuron when switching modes. The example archives and full dataset
@@ -147,11 +149,11 @@ python /data/fish-x-package/restore.py restore --package /data/fish-x-package/zf
 Launch the nucleus overview and the five bundled process windows.
 
 ```bash
-python probe-em/scripts/demo_windows.py --dataset nuclei --data-root /data/Fish-X-LC-NE-Test --checkpoint /models/sam2_hiera_tiny.pt --output-dir .cache/fish-x-review --open
+python probe-em/scripts/demo_windows.py --dataset nuclei --data-root /data/Fish-X-LC-NE-Test --output-dir .cache/fish-x-review --open
 ```
 
 Click each nucleus center or hover and press **P**. You can keep placing points
-while SAM2 processes two nuclei at a time in bounded 32 x 32 x 30 nm blocks.
+while two workers process bounded blocks at 32 x 32 x 30 nm.
 Completed masks and 3D meshes appear automatically in distinct colors. All
 centers share one `nucleus_centers` layer. Use **Queue** to inspect individual
 results and **C** to confirm the numbered preview. This mode uses the released

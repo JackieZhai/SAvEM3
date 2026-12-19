@@ -80,7 +80,7 @@ zebrafish EM with corresponding labels and context volumes. Choose one of three
 | --- | --- | --- |
 | **1. `examples`** (default) | Full lc labels/meshes, five bounding boxes, and five process examples bundled in this repository, about 114 MiB | lc overview with five boxes, followed by five examples |
 | **2. `full`** | Full dataset downloaded and extracted from Hugging Face, about 201 GB | Raw and label overview with optional context layers, followed by the same five examples |
-| **3. `nuclei`** | Extracted overview raw at 32 x 32 x 30 nm | Positive-center SAM2 nucleus segmentation; the five process examples remain available |
+| **3. `nuclei`** | Extracted overview raw at 32 x 32 x 30 nm | Nucleus segmentation from center points and the same five process examples |
 
 The five process examples load eight saved tracing objects and 55 annotation points into
 fresh review directories. Existing reviews are preserved; use
@@ -93,9 +93,14 @@ is reserved for testing.
 
 ### Neuroglancer quickstart
 
-Install [Probe-EM and SAM2](probe-em/INSTALL.md) and obtain a matching SAM2
-checkpoint. Run these commands from the repository root, replacing the paths
-with your local paths. Keep the Python server running while using the viewer.
+Install [Probe-EM with SAM 2.1](probe-em/INSTALL.md) and run these commands
+from the repository root. Keep the Python server running while using the viewer.
+
+**MicroSAM2 Tiny** is the default in all three options. Choose a
+[prediction model](probe-em/README_windows.md#prediction-models) next to the
+window selector in any process window or the nuclei view. The first prediction
+downloads and verifies the selected weights. For the EM nucleus specialist,
+select **MicroSAM2 EM nuclei (Small)** or launch with `--model microsam2-em-nuclei`.
 
 **Option 1: bundled overview and five process windows.** No dataset download is
 needed. The overview shows `lc` and `test_windows`; raw images are included in
@@ -103,7 +108,7 @@ each process window.
 
 ```bash
 python probe-em/scripts/demo_windows.py \
-  --dataset examples --checkpoint /models/sam2_hiera_tiny.pt \
+  --dataset examples \
   --output-dir .cache/fish-x-review --open
 ```
 
@@ -115,7 +120,6 @@ in the overview.
 ```bash
 python probe-em/scripts/demo_windows.py \
   --dataset full --data-root /data/Fish-X-LC-NE-Test \
-  --checkpoint /models/sam2_hiera_tiny.pt \
   --output-dir .cache/fish-x-review --open
 ```
 
@@ -126,12 +130,11 @@ are used when available. Other full-volume datasets are optional.
 ```bash
 python probe-em/scripts/demo_windows.py \
   --dataset nuclei --data-root /data/Fish-X-LC-NE-Test \
-  --checkpoint /models/sam2_hiera_tiny.pt \
   --output-dir .cache/fish-x-review --open
 ```
 
 **Click the center of each nucleus** in a slice panel, or hover and press **P**.
-Keep placing centers while SAM2 propagates above and below each section. Two
+Keep placing centers while the model propagates in both directions. Two
 workers run in parallel by default. Each completed prediction appears
 automatically as a colored mask and 3D mesh. The points share a single
 `nucleus_centers` layer.

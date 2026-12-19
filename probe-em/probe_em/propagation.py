@@ -1,8 +1,7 @@
 """Bounded SAM2 video inputs and native-coordinate output geometry.
 
-Each EM section is one video frame. Upstream's legacy JPEG-directory API is used
-without modifying SAM2; the exact encoded files are retained for replay. Mask
-outputs are always converted back to the original native XYZ voxel grid.
+Each EM section is one video frame. Retain the exact input files for replay
+and return masks on the original native XYZ voxel grid.
 """
 from pathlib import Path
 
@@ -33,7 +32,7 @@ class PropagationGrid:
         self.shape = tuple(shape[:2]) if field is not None else raw.shape[:2]
         self.origin = np.asarray(origin[:2]) if field is not None else self.offset[:2]
 
-    def encode(self, folder, cancel):
+    def encode(self, folder, cancel, *, lossless=False):
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=False)
         manifest = []
@@ -41,8 +40,12 @@ class PropagationGrid:
             check_cancelled(cancel)
             data = self.raw[:, :, z-int(self.offset[2])]
             data = warp_field_slice(self.field, data, z, self.offset[:2], self.origin, self.shape)
-            path = folder/f'{index:05d}.jpg'
-            Image.fromarray(np.repeat(data.T[..., None], 3, axis=2)).save(path, quality=100, subsampling=0)
+            if lossless:
+                path = folder/f'{index:05d}.png'
+                Image.fromarray(data.T).save(path, compress_level=1)
+            else:
+                path = folder/f'{index:05d}.jpg'
+                Image.fromarray(np.repeat(data.T[..., None], 3, axis=2)).save(path, quality=100, subsampling=0)
             manifest.append({'frame': index, 'absolute_z': z, 'file': path.name, 'sha256': file_digest(path)})
         return manifest
 

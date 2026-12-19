@@ -8,6 +8,7 @@ import webbrowser
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from probe_em.fish_x_lc_ne import DATASET_NAME, prepare_dataset, review_folder
+from probe_em.model_catalog import PRESETS, WindowModels
 
 
 def main(argv=None):
@@ -20,8 +21,11 @@ def main(argv=None):
     parser.add_argument('--prepare-only', action='store_true', help='Prepare and validate data without starting the viewer')
     parser.add_argument('--no-starter-session', action='store_true',
                         help='Do not seed saved example prompts and traces into a fresh output directory')
-    parser.add_argument('--checkpoint', help='SAM2 checkpoint; required unless --prepare-only')
-    parser.add_argument('--model-config', default='sam2_hiera_t.yaml')
+    parser.add_argument('--model', choices=[*PRESETS, 'microsam2', 'sam2'],
+                        help='Initial prediction model (default: MicroSAM2 Tiny). A checkpoint alone selects local SAM2.')
+    parser.add_argument('--model-dir', type=Path, help='Model cache (default: ~/.cache/probe-em/models)')
+    parser.add_argument('--checkpoint', help='Use a local checkpoint instead of downloading weights')
+    parser.add_argument('--model-config', help='Hydra config for a custom SAM2 checkpoint')
     parser.add_argument('--device', default='auto')
     parser.add_argument('--sam2-runtime', choices=['torch', 'onnx'], default='torch')
     parser.add_argument('--sam2-onnx-dir', type=Path)
@@ -46,8 +50,6 @@ def main(argv=None):
     parser.add_argument('--port', type=int, default=0)
     parser.add_argument('--open', action='store_true')
     args = parser.parse_args(argv)
-    if not args.prepare_only and not args.checkpoint:
-        parser.error('--checkpoint is required unless --prepare-only is used')
     if args.windows and args.data_root:
         parser.error('--data-root belongs to --dataset full or nuclei, not --windows')
     output = args.output_dir.expanduser().resolve()
@@ -69,7 +71,6 @@ def main(argv=None):
     import numpy as np
     from demo import build_viewer
     from probe_em.demo_alignment import map_points
-    from probe_em.prompt_models import PointModel
     from probe_em.precomputed_files import PrecomputedFiles
     from probe_em.overview import build_overview
     from probe_em.viewer_status import attach_toolbar_status
@@ -91,12 +92,15 @@ def main(argv=None):
                 name: (volumes.register(f'overview_{index}_label_{number}', path),
                        f'overview_{index}_label_{number}')
                 for number, (name, path) in enumerate(item['label_layers'].items())}
-    options = dict(backend='sam2', checkpoint=args.checkpoint, model_config=args.model_config, device=args.device,
-                   sam2_runtime=args.sam2_runtime, onnx_dir=args.sam2_onnx_dir, onnx_provider=args.onnx_provider,
-                   onnx_threads=args.onnx_threads, feature_cache_mb=args.feature_cache_mb)
-    # Process windows share one model. Nucleus workers spawn their own predictors
-    # from its settings, independently of the foreground process-window session.
-    model = PointModel(**options)
+    try:
+        models = WindowModels(args.model, args.checkpoint, args.model_config, args.model_dir, device=args.device,
+                              sam2_runtime=args.sam2_runtime, onnx_dir=args.sam2_onnx_dir,
+                              onnx_provider=args.onnx_provider, onnx_threads=args.onnx_threads,
+                              feature_cache_mb=args.feature_cache_mb)
+        model = models.get(models.initial)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(f'Prediction model: {models.labels[models.initial]}', flush=True)
 
     def build(index, item):
         folder = review_folder(output, item, index, supplied_dataset=supplied_dataset)
@@ -121,7 +125,8 @@ def main(argv=None):
                 with viewer.txn() as state:
                     state.layers['lc'].visible = False
                     state.layers['test_windows'].visible = False
-                report['interactive'] = dict(enabled=True, mode='nuclei', resolution_xyz_nm=[32, 32, 30],
+                report['interactive'] = dict(enabled=True, mode='nuclei', backend=model.backend, preset=model.preset,
+                                             resolution_xyz_nm=[32, 32, 30],
                                              workers=args.nuclei_workers, auto_run=args.nuclei_auto_run)
             publish(viewer, report, folder, item, index)
             return viewer
@@ -130,7 +135,7 @@ def main(argv=None):
             align_field=item.get('align_field') if not args.no_align_z else None,
             align_cache=folder/'alignment', mesh_cache=folder/'meshes',
             image_layers=item['image_layers'], label_layers=item['label_layers'],
-            interactive=dict(options, output_dir=folder/'interactive', propagation_radius=args.propagate_radius,
+            interactive=dict(models.options, output_dir=folder/'interactive', propagation_radius=args.propagate_radius,
                              propagation_max_slices=args.propagate_max_slices,
                              starter_session=None if args.no_starter_session else item.get('starter_session')))
         session = viewer.probe_em_interactive
@@ -186,7 +191,7 @@ def main(argv=None):
         (folder/'viewer_url.txt').write_text(url+f'#window={index}\n', encoding='utf-8')
         (folder/'neuroglancer_url.txt').write_text(viewer.get_viewer_url()+'\n', encoding='utf-8')
 
-    collection = WindowCollection(windows, build, initial,
+    collection = WindowCollection(windows, build, initial, models=models,
                                   dataset_name=DATASET_NAME if supplied_dataset else None)
     server, url = serve_windows(collection, args.bind, args.port, volumes=volumes)
     (output/'viewer_url.txt').write_text(url+'\n')

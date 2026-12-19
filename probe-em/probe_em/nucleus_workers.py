@@ -9,6 +9,7 @@ import uuid
 import numpy as np
 
 from probe_em.meshes import MeshVolume
+from probe_em.model_catalog import prediction_label
 from probe_em.nuclei import NucleusRaw, trace_nucleus
 from probe_em.nucleus_review import timestamp
 from probe_em.propagation import PropagationCancelled, check_cancelled
@@ -145,6 +146,10 @@ class NucleusWorkers:
         # Custom stateless engines may run directly on the executor threads.
         if not hasattr(self.model, 'worker_options'):
             return _trace(self.raw, self.model, item.point, folder, self.options, cancel, progress)
+        # A first-use download must not hold the pool lock or race between children.
+        if hasattr(self.model, 'prepare_weights'):
+            self.model.prepare_weights()
+            check_cancelled(cancel)
         thread = threading.get_ident()
         with self.lock:
             if self.closed:
@@ -193,6 +198,7 @@ class NucleusWorkers:
             progress('Preparing the 3D mesh.')
             result = self.review.load_prediction(item, folder)
             result['metadata'] = trace
+            result['model_label'] = prediction_label(model)
             volume = nucleus_volume(result, self.dimensions)
             report = volume.precompute_meshes([1])['objects']['1']
             if not report['triangles']:

@@ -19,6 +19,7 @@ import numpy as np
 from probe_em.demo_alignment import map_points
 from probe_em.alignment_field import field_slice_payload, warp_field_slice
 from probe_em.meshes import MeshVolume
+from probe_em.model_catalog import SAM2_BACKENDS
 from probe_em.prompt_models import PointModel
 from probe_em.viewer_status import set_status
 from probe_em.propagation import PropagationCancelled, PropagationGrid, check_cancelled
@@ -28,7 +29,7 @@ from probe_em.review_objects import ReviewObjects, layer_name
 POINT_LAYERS = {1: 'positive_points', 0: 'negative_points'}
 LAYER_NAMES = (*POINT_LAYERS.values(), 'sam_preview', 'sam_accepted', 'sam_final')
 HELP = ('P/N: points; I: current slice; D/F: previous/next slice; B/E: range start/end; '
-        'V: SAM2 propagate; X: stop; U: undo; C: save object and start next; '
+        'V: propagate; X: stop; U: undo; C: save object and start next; '
         'Y: accept/save all objects (two confirmations). ')
 
 
@@ -128,6 +129,18 @@ class InteractiveSession:
                    f'Propagation range: z={self.propagation_range[0]}..{self.propagation_range[1]} (inclusive). ')
         set_status(self.viewer, 'probe-em-interactive',
                    context + message + (' ' + HELP if controls else ''))
+
+    def set_model(self, model):
+        with self.lock:
+            if self.closed or self.merge_pending or (self.future is not None and not self.future.done()):
+                raise ValueError('Finish the current prediction or confirmation before switching models')
+            if self.model is model:
+                return
+            self.model = model
+            # Keep the displayed result available to save. Never pass another
+            # checkpoint's logits or conditioning masks to the next prediction.
+            self.image_history.clear()
+            self.status(f'{model.label} selected. Existing results are unchanged. Press I or V to rerun.')
 
     def _current_z(self, action=None):
         state = self.viewer.state
@@ -271,7 +284,8 @@ class InteractiveSession:
         with self.viewer.txn() as state:
             if 'sam_preview' in state.layers:
                 del state.layers['sam_preview']
-        self.status(f'Running {self.model.backend} on z={snapshot["z"]}; model loads on first run...')
+        label = getattr(self.model, 'label', self.model.backend)
+        self.status(f'Running {label} on z={snapshot["z"]}. Weights load on first use.')
         self.future = self.executor.submit(self._predict, snapshot)
 
     def _infer_image(self, snapshot):
@@ -281,7 +295,7 @@ class InteractiveSession:
         with self.lock:
             previous = self._refinement_parent(snapshot)
         refinement = None
-        if self.model.backend == 'sam2':
+        if self.model.backend in SAM2_BACKENDS:
             refinement = self.model.predict_refined(image, points, snapshot['labels'],
                 mask_input=previous['low_res_logits'] if previous is not None else None)
             mask, score = refinement['mask'], refinement['score']
@@ -373,8 +387,8 @@ class InteractiveSession:
         return previous
 
     def propagate(self, action=None):
-        if self.model.backend != 'sam2':
-            raise ValueError('V propagation requires --prompt-backend sam2; I remains available for image models')
+        if self.model.backend not in SAM2_BACKENDS:
+            raise ValueError('V propagation requires SAM2 or MicroSAM2. I remains available for image models.')
         if self.future is not None and not self.future.done():
             self.status('Prediction is running. X stops it; wait for the current step before rerunning.')
             return
@@ -390,7 +404,7 @@ class InteractiveSession:
         self._invalidate()
         snapshot['generation'] = self.generation
         self.cancel_event = threading.Event()
-        self.status(f'Preparing SAM2 propagation on z={start}..{end}; X stops after the current step.')
+        self.status(f'Preparing propagation on z={start}..{end}. X stops after the current step.')
         self.future = self.executor.submit(self._propagate, snapshot, grid, self.cancel_event)
 
     def _conditioning_images(self, snapshot, grid, cancel):
@@ -410,7 +424,7 @@ class InteractiveSession:
                         dict(previous['snapshot'], generation=section['generation'])):
                     results[int(z)-grid.z_start] = dict(previous, reused=True)
                     continue
-                self.status(f'Preparing corrected SAM2 mask for z={z}. X stops.')
+                self.status(f'Preparing corrected mask for z={z}. X stops.')
             prediction = self._infer_image(section)
             check_cancelled(cancel)
             with self.lock:
@@ -421,13 +435,14 @@ class InteractiveSession:
 
     def _propagate(self, snapshot, grid, cancel):
         folder = self.output / ('propagation_' + uuid.uuid4().hex)
+        lossless = self.model.backend == 'microsam2'
         metadata = dict(schema_version=2, scope='bounded_section_propagation', status='running',
                         created_at=datetime.now(timezone.utc).isoformat(), source=self.source,
                         resolution_xyz_nm=self.resolution.tolist(), z_range_inclusive=[grid.z_start, grid.z_end],
                         voxel_offset_xyz=[*map(int, self.offset[:2]), grid.z_start], mask_axes='ZYX',
                         inference_space='registered_xy' if grid.field is not None else 'original_native_xy',
                         inference_origin_xy=grid.origin.tolist(), inference_shape_xy=list(grid.shape),
-                        frame_encoding='JPEG quality=100, subsampling=0; encoded frames retained',
+                        frame_encoding='lossless PNG' if lossless else 'JPEG quality=100, subsampling=0; encoded frames retained',
                         points_xyz_original=snapshot['points'].tolist(), point_labels=snapshot['labels'].tolist(),
                         object_id=snapshot['object_id'], object_color=snapshot['color'], sam2_tracking_id=1,
                         identity_scope='one object until acceptance or clearing',
@@ -439,14 +454,14 @@ class InteractiveSession:
         def progress(index, done, total):
             with self.lock:
                 if not self.closed and not cancel.is_set():
-                    self.status(f'SAM2 propagation {done}/{total}: z={grid.z_start+index}. X stops. '
+                    self.status(f'Propagation {done}/{total}: z={grid.z_start+index}. X stops. '
                                 'Display alignment may be toggled; inference space stays fixed for this run.')
 
         try:
             check_cancelled(cancel)
             folder.mkdir(parents=True, exist_ok=False)
             write_metadata()
-            metadata['frames'] = grid.encode(folder/'frames', cancel)
+            metadata['frames'] = grid.encode(folder/'frames', cancel, lossless=lossless)
             if self.field is not None:
                 self.field.save(folder/'alignment.npz')
                 metadata['alignment_field'] = 'alignment.npz'

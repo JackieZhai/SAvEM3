@@ -27,14 +27,22 @@ Do not keep an old cu118/cu124 wheel index or install mismatched Torchvision whe
 Other accelerator builds must follow the [official version matrix](https://pytorch.org/get-started/previous-versions/).
 Torchaudio is not required by this repository or SAM 2 and is intentionally omitted.
 
-## SAM 2
+## SAM 2.1 and MicroSAM2
 
-Install SAM 2 from your local clone or from the official repository, then make
-sure its config files and checkpoints match the paths in `configs/config.json`.
+Install [SAM 2.1](https://github.com/facebookresearch/sam2) in the Torch
+environment. The following revision includes the Hiera configurations for
+both SAM2 and MicroSAM2.
 
 ```bash
-python -m pip install --no-build-isolation -e /path/to/sam2
+python -m pip install --no-build-isolation "git+https://github.com/facebookresearch/sam2.git@2b90b9f5ceec907a1c18123530e92e794ad901a4"
+python -c "from importlib.resources import files; assert (files('sam2') / 'configs/sam2.1/sam2.1_hiera_t.yaml').is_file()"
 ```
+
+The interactive viewer loads [MicroSAM2](https://computational-cell-analytics.github.io/micro-sam/micro_sam.html#finetuned-models) weights through SAM 2.1.
+It needs no separate annotation application or automatic segmentation decoder.
+The first prediction downloads **MicroSAM2 Tiny** (about 149 MiB) unless you
+choose another [prediction model](README_windows.md#prediction-models).
+The seed-based tracing CLI still reads local model paths from `configs/config.json`.
 
 ## Probe-EM Dependencies
 
@@ -68,7 +76,7 @@ python3.12 -m venv probe-em-env
 source probe-em-env/bin/activate
 python -m pip install --upgrade pip setuptools wheel
 python -m pip install -r probe-em/requirements.txt
-python -m pip install --no-build-isolation -e /path/to/sam2
+python -m pip install --no-build-isolation "git+https://github.com/facebookresearch/sam2.git@2b90b9f5ceec907a1c18123530e92e794ad901a4"
 python -m pip check
 export PYTORCH_ENABLE_MPS_FALLBACK=1
 ```

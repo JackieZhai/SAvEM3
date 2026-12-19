@@ -13,7 +13,7 @@ for the supplied test data.
 | Predict the current section | **I** |
 | Previous / next Z section | **D / F** |
 | Set first / last propagation section | **B / E** |
-| Propagate through the selected range with SAM2 | **V** |
+| Propagate through the selected range with MicroSAM2 or SAM2 | **V** |
 | Cancel a running task | **X** |
 | Undo the last point added with P/N | **U** |
 | Save the current object and its points, then start another | **C** |
@@ -61,7 +61,7 @@ and hides the previous final overlay.
 
 ## Image prediction
 
-Add points and press I. Placing a point alone does not run inference. With SAM2,
+Add points and press I. Placing a point alone does not run inference. With MicroSAM2 or SAM2,
 the controller checks point agreement and evaluates refinement candidates when
 a prediction includes a negative point or misses a positive point. The toolbar
 reports unresolved point conflicts. Inspect the boundary as well as those counts.
@@ -80,9 +80,13 @@ window contains 63 sections.
 
 Press V to predict the selected volume. For each prompted section, V reuses its
 matching I result or computes an image prediction automatically. These corrected
-masks initialize SAM2 video memory. Prompted sections retain their native image
-masks; unprompted sections use SAM2's propagated predictions. I is optional
-before V.
+masks initialize video memory. Prompted sections retain their native image
+masks. The tracker predicts the remaining sections. I is optional before V.
+
+The window browser defaults to **MicroSAM2 Tiny**. Changing the
+[prediction model](README_windows.md#prediction-models) keeps the current
+preview and points. The next **I** or **V** run computes its own conditioning
+masks. MicroSAM2 uses lossless PNG frames for process windows.
 
 Inspect several unprompted sections with D/F. Add P/N points on a problematic
 section and run V again. Each run starts fresh temporal memory. X cancels a job;
@@ -102,8 +106,7 @@ Prepare the bundled Fish-X LC-NE Test boxes once, then open an individual box:
 python probe-em/scripts/demo_windows.py --dataset examples --prepare-only --output-dir .cache/fish-x-review
 python probe-em/scripts/demo.py \
   --local-dir .cache/fish-x-review/dataset/process_windows/neuron_30001/cache \
-  --seed 30001 --interactive --prompt-backend sam2 \
-  --prompt-checkpoint /models/sam2_hiera_tiny.pt --prompt-config sam2_hiera_t.yaml \
+  --seed 30001 --interactive --prompt-backend microsam2 \
   --prompt-device auto \
   --align-field .cache/fish-x-review/dataset/process_windows/neuron_30001/alignment/field.npz \
   --output-dir /data/interactive-review
@@ -116,7 +119,8 @@ and [runtime options](README_acceleration.md) for optional settings.
 
 | Backend | Weights | Actions |
 | --- | --- | --- |
-| `sam2` | Checkpoint and matching model config | I and V |
+| `microsam2` (default) | MicroSAM2 Tiny, or any named MicroSAM2 preset as `--prompt-backend` | I and V |
+| `sam2` | SAM2 Tiny or a local `--prompt-checkpoint` with matching `--prompt-config` | I and V |
 | `sam` | Original SAM checkpoint | I |
 | `hq_sam` | Full HQ-SAM checkpoint | I |
 | `saem2` | HQ-SAM checkpoint plus `--prompt-decoder` | I |

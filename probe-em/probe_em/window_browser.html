@@ -6,7 +6,7 @@
 <style>
   :root { color-scheme:dark; font:12px Arial,sans-serif; background:#11151a; color:#edf2f7; }
   body { margin:0; height:100vh; display:flex; flex-direction:column; }
-  header { display:flex; align-items:center; gap:5px; padding:2px 6px; min-height:26px; border-bottom:1px solid #414b57; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:2px 6px; min-height:26px; border-bottom:1px solid #414b57; }
   strong { margin-right:5px; white-space:nowrap; font-size:12px; }
   button,select,a { box-sizing:border-box; font:inherit; color:inherit; border:1px solid #556474; border-radius:2px; padding:2px 5px; background:#202b35; }
   button { cursor:pointer; white-space:nowrap; } button:hover,a:hover { background:#324552; }
@@ -14,7 +14,8 @@
   button[aria-pressed=true] { border-color:#53b99b; background:#174438; color:#aff0d9; }
   button:focus-visible,select:focus-visible,a:focus-visible { outline:2px solid #7ad6cd; outline-offset:1px; }
   select { width:150px; } a { text-decoration:none; white-space:nowrap; }
-  #status { flex:1; min-width:0; align-self:stretch; text-align:left; border:0; background:transparent; padding:0 0 0 9px; color:#ced9e3; font:11px/13px Arial,sans-serif; }
+  #model { width:auto; flex-shrink:0; }
+  #status { flex:1 1 155px; min-width:0; min-height:26px; align-self:stretch; text-align:left; border:0; background:transparent; padding:0 0 0 9px; color:#ced9e3; font:11px/13px Arial,sans-serif; }
   #status:hover { background:#202b35; }
   #status span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #status-line-2 { color:#aebfcf; }
@@ -34,19 +35,20 @@
   .job-detail { grid-column:1/-1; color:#afbecc; overflow-wrap:anywhere; font-size:11px; }
   .job-actions { display:flex; gap:4px; }
   .job-focus { font-variant-numeric:tabular-nums; font-weight:bold; }
-  @media (max-width:1070px) { #queue-panel { position:fixed; left:auto; right:6px; top:60px; } }
+  @media (max-width:1280px) { #queue-panel { position:fixed; left:auto; right:6px; top:60px; } }
   main { flex:1; position:relative; min-height:0; }
   iframe { border:0; height:100%; width:100%; visibility:hidden; background:#111; }
   #notice { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; padding:24px; text-align:center; }
   #notice[hidden], [hidden] { display:none !important; }
   #message { max-width:680px; white-space:pre-wrap; overflow-wrap:anywhere; color:#d8e1eb; }
-  @media (max-width:970px) { header { flex-wrap:wrap; } #status { flex-basis:100%; min-height:26px; padding-left:0; } #status-detail { top:59px; } }
+  @media (max-width:1250px) { #status { padding-left:0; } #status-detail { top:59px; } }
 </style>
 <header>
   <strong>SAEM²-SAEvM³</strong>
   <button id="previous" type="button" aria-label="Previous test window" title="Previous window">Previous</button>
   <select id="window" aria-label="Test window"></select>
   <button id="next" type="button" aria-label="Next test window" title="Next window">Next</button>
+  <select id="model" aria-label="Prediction model" hidden></select>
   <a id="standalone" target="_blank" rel="noopener" title="Open this window in another tab" hidden>Open in tab</a>
   <button id="click-centers" type="button" aria-pressed="true" hidden>Click centers</button>
   <div id="queue-wrap" hidden>
@@ -81,7 +83,8 @@
   const queueButton=document.querySelector('#queue-button'), queuePanel=document.querySelector('#queue-panel');
   const queueJobs=document.querySelector('#queue-jobs'), queueRows=new Map();
   const queueError=document.querySelector('#queue-error');
-  let windows=[], current=0, generation=0;
+  const model=document.querySelector('#model');
+  let windows=[], current=0, generation=0, modelRevision=0, switchingModel=false;
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   function closeQueue(){queuePanel.hidden=queueError.hidden=true;queueButton.setAttribute('aria-expanded','false');}
   function jobButton(parent,label,operation) {
@@ -118,7 +121,8 @@
         row={node,focus,state,actions,detail};queueRows.set(job.id,row);
       }
       row.focus.style.color=job.color;row.focus.title='Locate center at '+job.point.map(Math.floor).join(', ');
-      row.detail.textContent=job.detail||'';row.detail.hidden=!job.detail;
+      row.detail.textContent=[job.model,job.detail].filter(Boolean).join(' · ');
+      row.detail.hidden=!row.detail.textContent;
       row.state.textContent=job.state+' · z='+Math.floor(job.point[2]);
       if(row.node.dataset.state===job.state)continue;
       row.node.dataset.state=job.state;
@@ -130,6 +134,19 @@
       if(job.state!=='saved')jobButton(row.actions,'Remove','remove');
     }
   }
+  function showModel(review) {
+    model.hidden=!review.models;
+    if(model.hidden)return;
+    const choices=JSON.stringify(review.models);
+    if(model.dataset.choices!==choices) {
+      model.replaceChildren(...Object.entries(review.models).map(([key,label])=>new Option(label,key)));
+      model.dataset.choices=choices;
+    }
+    if(model.value!==review.model)model.value=review.model;
+    model.disabled=Boolean(review.busy||review.confirmation_stage||model.options.length<2);
+    model.title=model.disabled?'Model locked during prediction, confirmation or ONNX use':
+      'Model for new predictions in this window. Weights download on first use.';
+  }
   function showStatus(messages,review={}) {
     const nuclei=Array.isArray(review.jobs);
     const lines=messages.map(item=>item.text);
@@ -138,6 +155,7 @@
     document.querySelector('#status-line-2').textContent=nuclei?interactive.slice(interactive.indexOf('. ')+2):lines.slice(1).join(' · ');
     const full=lines.join('\n\n'); statusText.textContent=full; status.title=full+'\nClick to expand the full status.';
     showQueue(review);
+    showModel(review);
     newObject.disabled=!review.enabled||(nuclei?!review.confirm_id:Boolean(review.busy));
     acceptObjects.disabled=!review.enabled||(nuclei?!review.can_merge:Boolean(review.busy));
     newObject.dataset.operation=nuclei?'nucleus-confirm-'+review.confirm_id:'new-object';
@@ -166,9 +184,11 @@
   async function watchStatus(index,version) {
     while(version===generation) {
       try {
+        const revision=modelRevision;
         const data=await api('windows/'+index+'/status');
         if(version!==generation)return;
-        showStatus(data.messages,data.review);
+        // A poll sent before the model change must not restore the old choice.
+        if(!switchingModel && revision===modelRevision)showStatus(data.messages,data.review);
       } catch(error) {
         if(version!==generation)return;
         showStatus([{text:'Status connection unavailable: '+error.message},{text:'Reconnecting…'}]);
@@ -178,6 +198,7 @@
   }
   async function choose(index,repeat=false) {
     const version=++generation;
+    switchingModel=false;
     current=(index+windows.length)%windows.length;
     const chosen=current;
     select.value=String(current);
@@ -226,6 +247,12 @@
     }
   }
   clickCenters.onclick=event=>reviewAction('nucleus-clicks',event);
+  model.onchange=async event=>{
+    const version=generation;
+    model.disabled=switchingModel=true;
+    try { await reviewAction('model-'+model.value,event); }
+    finally { if(version===generation){switchingModel=false;++modelRevision;} }
+  };
   queueJobs.onclick=event=>{
     const button=event.target.closest('button[data-operation]');
     if(!button)return;

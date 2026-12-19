@@ -5,13 +5,8 @@ import threading
 
 import numpy as np
 
-
-def file_digest(path):
-    digest = hashlib.sha256()
-    with Path(path).open('rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(block)
-    return digest.hexdigest()
+from probe_em.model_catalog import (DEFAULT_MODEL, DEFAULT_MODEL_DIR, PRESETS, SAM2_BACKENDS,
+                                    file_digest, verified_checkpoint)
 
 
 class BaseSAMPredictor:
@@ -56,19 +51,34 @@ class PointModel:
     at task start, with fresh temporal memory and optional cached image features.
     """
 
-    def __init__(self, backend, checkpoint, *, model_type='vit_b', model_config=None,
+    def __init__(self, backend, checkpoint=None, *, model_type='vit_b', model_config=None,
                  decoder_checkpoint=None, device='auto', sam2_runtime='torch', onnx_dir=None,
-                 onnx_provider='cpu', onnx_threads=0, feature_cache_mb=0):
-        if backend not in ('sam', 'hq_sam', 'sam2', 'saem2'):
-            raise ValueError('Expected sam, hq_sam, sam2 or saem2 backend')
-        if model_type not in ('vit_b', 'vit_l', 'vit_h'):
+                 onnx_provider='cpu', onnx_threads=0, feature_cache_mb=0, preset=None, model_dir=None):
+        if backend not in ('sam', 'hq_sam', 'saem2', *SAM2_BACKENDS):
+            raise ValueError('Expected sam, hq_sam, sam2, microsam2 or saem2 backend')
+        if backend not in SAM2_BACKENDS and model_type not in ('vit_b', 'vit_l', 'vit_h'):
             raise ValueError('Expected a ViT-B/L/H model type')
-        if backend == 'sam2' and not model_config:
+        if backend == 'microsam2' and preset is None:
+            preset = DEFAULT_MODEL
+        self.preset = preset
+        self.label = 'SAM2 (local)' if backend == 'sam2' else backend
+        self.download = preset is not None and checkpoint is None
+        if preset is not None:
+            spec = PRESETS.get(preset)
+            if spec is None or spec.backend != backend:
+                raise ValueError('Model preset does not match the selected backend')
+            if model_config and Path(model_config).name != Path(spec.config).name:
+                raise ValueError(f'{spec.label} requires {spec.config}')
+            self.label = spec.label
+            model_config, model_type = spec.config, Path(spec.filename).stem
+            if self.download:
+                checkpoint = Path(model_dir or DEFAULT_MODEL_DIR) / spec.filename
+        if backend in SAM2_BACKENDS and not model_config:
             raise ValueError('SAM 2 requires a model config matching its checkpoint')
         if backend == 'saem2' and not decoder_checkpoint:
             raise ValueError('SAEM2 requires both HQ and trained decoder checkpoints')
-        if backend != 'sam2' and (sam2_runtime != 'torch' or onnx_dir is not None):
-            raise ValueError('ONNX acceleration requires the SAM2 backend')
+        if backend not in SAM2_BACKENDS and (sam2_runtime != 'torch' or onnx_dir is not None):
+            raise ValueError('ONNX acceleration requires SAM2 or MicroSAM2')
         if sam2_runtime not in ('torch', 'onnx') or (sam2_runtime == 'onnx' and onnx_dir is None):
             raise ValueError('Use torch, or onnx with an exported --sam2-onnx-dir')
         paths = {'checkpoint': checkpoint}
@@ -76,9 +86,9 @@ class PointModel:
             paths['decoder_checkpoint'] = decoder_checkpoint
         self.paths = {}
         for key, path in paths.items():
-            if path is None or not Path(path).is_file():
+            if path is None or (not self.download and not Path(path).expanduser().is_file()):
                 raise FileNotFoundError(f'Local {key} missing: {path}')
-            self.paths[key] = str(Path(path).resolve())
+            self.paths[key] = str(Path(path).expanduser().resolve())
         from probe_em.device import resolve_device
         self.device = resolve_device(device)
         self.backend, self.model_type, self.model_config = backend, model_type, model_config
@@ -86,28 +96,51 @@ class PointModel:
         self.sam2_cache = None
         self.image_key = None
         self.lock = threading.RLock()
+        self.weights_lock = threading.Lock()
         self.runtime_options = dict(sam2_runtime=sam2_runtime, onnx_dir=onnx_dir,
                                     onnx_provider=onnx_provider, onnx_threads=onnx_threads,
                                     feature_cache_mb=feature_cache_mb)
         self.metadata = {'backend': backend, 'device': self.device, 'model_type': model_type,
                          'model_config': model_config, 'weights': {},
                          'multimask_output': False, 'inference_space': 'original_native_xy'}
+        if preset is not None:
+            self.metadata['preset'] = preset
+
+    def prepare_weights(self):
+        """Resolve the selected weights once, including before spawning nucleus workers."""
+        with self.weights_lock:
+            if self.metadata['weights']:
+                return
+            if self.preset:
+                from probe_em.device import sam2_config_name
+                try:
+                    sam2_config_name(self.model_config)
+                except (ImportError, FileNotFoundError) as error:
+                    raise ValueError(f'{self.label} needs a SAM 2.1 installation with {self.model_config}. '
+                                     'See probe-em/INSTALL.md.') from error
+                path = self.paths['checkpoint']
+                digest = verified_checkpoint(PRESETS[self.preset], path, download=self.download)
+                self.metadata['weights'] = {'checkpoint': {'path': path, 'sha256': digest}}
+            else:
+                self.metadata['weights'] = {name: {'path': path, 'sha256': file_digest(path)}
+                                            for name, path in self.paths.items()}
 
     def worker_options(self, workers):
         """Return serializable local settings, with a share of the feature budget."""
-        if self.backend != 'sam2':
-            raise ValueError('Nucleus propagation requires SAM2')
+        if self.backend not in SAM2_BACKENDS:
+            raise ValueError('Nucleus propagation requires SAM2 or MicroSAM2')
+        self.prepare_weights()
         options = dict(self.runtime_options)
         options['feature_cache_mb'] /= workers
-        return dict(backend='sam2', checkpoint=self.paths['checkpoint'], model_config=self.model_config,
-                    model_type=self.model_type, device=self.device, **options)
+        return dict(backend=self.backend, preset=self.preset, checkpoint=self.paths['checkpoint'],
+                    model_config=self.model_config, model_type=self.model_type, device=self.device, **options)
 
     def _load(self):
-        for name, path in self.paths.items():
-            self.metadata['weights'][name] = {'path': path, 'sha256': file_digest(path)}
-        if self.backend == 'sam2':
+        if self.backend in SAM2_BACKENDS:
             self.predictor = self._sam2().image()
-        elif self.backend == 'saem2':
+            return
+        self.prepare_weights()
+        if self.backend == 'saem2':
             from saem2.predictor import SAEM2Predictor
             self.predictor = SAEM2Predictor(self.paths['checkpoint'], self.paths['decoder_checkpoint'],
                                             self.model_type, self.device)
@@ -140,20 +173,20 @@ class PointModel:
             return masks[0], float(scores[0])
 
     def _sam2(self):
-        if self.backend != 'sam2':
-            raise ValueError('Cross-section propagation requires --prompt-backend sam2')
+        if self.backend not in SAM2_BACKENDS:
+            raise ValueError('Cross-section propagation requires SAM2 or MicroSAM2')
         if self.sam2_cache is None:
             from probe_em.runtime import PredictorCache
-            for name, path in self.paths.items():
-                self.metadata['weights'][name] = {'path': path, 'sha256': file_digest(path)}
+            self.prepare_weights()
             self.sam2_cache = PredictorCache(self.paths['checkpoint'], self.model_config, self.device,
+                                             microsam2=self.backend == 'microsam2',
                                              **self.runtime_options)
         return self.sam2_cache
 
     def predict_refined(self, image, points, labels, mask_input=None):
         """Run SAM2 image correction with controller-owned refinement logits."""
-        if self.backend != 'sam2':
-            raise ValueError('Iterative mask refinement currently requires SAM2')
+        if self.backend not in SAM2_BACKENDS:
+            raise ValueError('Iterative mask refinement requires SAM2 or MicroSAM2')
         import torch
         from probe_em.device import inference_autocast
         from probe_em.point_refinement import predict_refined
@@ -194,8 +227,13 @@ class PointModel:
                 # after nonblocking device copies. Keep masks/memory on MPS to
                 # avoid reading an unfinished MPS-to-CPU transfer.
                 offload_state = torch.device(self.device).type != 'mps'
-                state = predictor.init_state(video_path=str(video_path), offload_video_to_cpu=True,
-                                             offload_state_to_cpu=offload_state, async_loading_frames=False)
+                if self.backend == 'microsam2':
+                    from probe_em.microsam2 import video_state
+                    state, (height, width) = video_state(predictor, video_path, offload_state, cancel)
+                else:
+                    state = predictor.init_state(video_path=str(video_path), offload_video_to_cpu=True,
+                                                 offload_state_to_cpu=offload_state, async_loading_frames=False)
+                    height, width = state['video_height'], state['video_width']
                 add_points = getattr(predictor, 'add_new_points_or_box', None)
                 if add_points is None:
                     add_points = predictor.add_new_points
@@ -205,9 +243,10 @@ class PointModel:
                         raise ValueError('Conditioning section is outside the video range')
                     if index in mask_inputs:
                         mask = np.asarray(mask_inputs[index])
-                        if (mask.shape != (state['video_height'],state['video_width'])
-                                or not np.isin(mask,[0,1]).all()):
+                        if mask.shape != (height, width) or not np.isin(mask, [0, 1]).all():
                             raise ValueError('Conditioning mask must be binary and match the video frame')
+                        if mask.shape != (state['video_height'], state['video_width']):
+                            mask = np.pad(mask, ((0, state['video_height']-height), (0, state['video_width']-width)))
                         predictor.add_new_mask(state, frame_idx=index, obj_id=1, mask=mask.astype(bool))
                         continue
                     points, labels = prompts[index]
@@ -231,7 +270,7 @@ class PointModel:
                         if not torch.isfinite(logits).all():
                             raise ValueError('SAM2 returned nonfinite video logits')
                         mask = (np.asarray(mask_inputs[index], dtype=bool).copy() if index in mask_inputs
-                                else (logits[0, 0] > 0).cpu().numpy())
+                                else (logits[0, 0, :height, :width] > 0).cpu().numpy())
                         visited.add(index)
                         if progress is not None:
                             progress(index, len(visited), state['num_frames'])

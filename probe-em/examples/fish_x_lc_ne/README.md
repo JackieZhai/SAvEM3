@@ -14,15 +14,16 @@ dataset coordinates. The complete bundle is about 114 MiB.
 From the repository root, after [installation](../../INSTALL.md):
 
 ```bash
-python probe-em/scripts/demo_windows.py --dataset examples --checkpoint /models/sam2_hiera_tiny.pt --output-dir .cache/fish-x-review --open
+python probe-em/scripts/demo_windows.py --dataset examples --output-dir .cache/fish-x-review --open
 ```
 
 The launcher verifies the archive hashes and extracts them under
 `OUTPUT/dataset/`. Subsequent launches reuse matching files and repair missing
 or damaged cached files. No dataset download or Hugging Face login is needed
 for this option. It opens an overview with the `lc` and `test_windows` layers,
-followed by the five locally realigned examples. SAM2 weights must be installed
-separately.
+followed by the five locally realigned examples. The first prediction fetches the
+selected [model weights](../../README_windows.md#prediction-models), defaulting
+to MicroSAM2 Tiny.
 
 `starter_session.zip` supplies eight saved tracing objects and 55 positive/negative
 annotation points across the five windows (about 191 KiB). A fresh review directory

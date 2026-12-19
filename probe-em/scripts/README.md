@@ -26,8 +26,6 @@ Use `python probe-em/scripts/SCRIPT.py --help` for complete arguments.
 ```bash
 python probe-em/scripts/demo_windows.py \
   --dataset examples \
-  --checkpoint /models/sam2_hiera_tiny.pt \
-  --model-config sam2_hiera_t.yaml --device auto \
   --output-dir .cache/fish-x-review --open
 ```
 
@@ -40,7 +38,9 @@ checks data without a model or server. `--windows PATH` accepts a custom manifes
 Fresh review directories load the bundled saved objects and points. Use
 `--no-starter-session` with a new output directory to start blank.
 `--dataset nuclei --data-root PATH` opens the 32 x 32 x 30 nm overview.
-Each center click starts background SAM2 segmentation and mesh generation.
+Each center click starts background segmentation and mesh generation.
+The default is **MicroSAM2 Tiny**. Use `--model` or the
+[model selector](../README_windows.md#prediction-models) to change it.
 `--nuclei-workers` limits concurrent predictions (default 2, range 1–8).
 `--no-nuclei-auto-run` lets you place multiple centers before pressing **V**.
 See the [nucleus guide](../README_nuclei.md).
