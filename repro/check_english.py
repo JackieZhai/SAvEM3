@@ -8,6 +8,7 @@ import argparse
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import unicodedata
 
 
@@ -44,8 +45,18 @@ def has_chinese_text(text):
 
 
 def source_paths(root):
-    output = subprocess.check_output(
-        ['git', '-C', str(root), 'ls-files', '-z', '--cached', '--others', '--exclude-standard'])
+    root = Path(root).resolve()
+    listing = ['ls-files', '-z', '--cached', '--others', '--exclude-standard']
+    if (root / '.git').exists():
+        output = subprocess.check_output(['git', '-C', str(root), *listing])
+    else:
+        # A source ZIP has no index. Use Git's ignore rules without writing
+        # metadata into the extraction or picking up a parent repository.
+        with tempfile.TemporaryDirectory(prefix='savem3-audit-') as index:
+            git = ['git', '--git-dir', index]
+            subprocess.run([*git, 'init', '--quiet', '--bare', '--template='], check=True)
+            output = subprocess.check_output(
+                [*git, '--work-tree', str(root), *listing], cwd=root)
     return sorted({name.decode('utf-8') for name in output.split(b'\0') if name})
 
 

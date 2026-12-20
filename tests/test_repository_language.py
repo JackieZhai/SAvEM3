@@ -34,3 +34,18 @@ def test_publishable_repository_text_is_english():
     checked, failures = audit(Path(__file__).resolve().parents[1])
     assert checked > 0
     assert not failures, '\n'.join(failures)
+
+
+def test_source_archive_audit_respects_ignore_rules(tmp_path):
+    root = tmp_path / 'extracted source'
+    root.mkdir()
+    (root / '.gitignore').write_text('scratch/\n*.log\n!public.log\n', encoding='utf-8')
+    (root / 'scratch').mkdir()
+    (root / 'scratch' / 'notes.md').write_text(chr(0x4E2D), encoding='utf-8')
+    (root / 'local.log').write_text(chr(0x4E2D), encoding='utf-8')
+    (root / 'public.log').write_text(chr(0x4E2D), encoding='utf-8')
+    (root / 'README.md').write_text('English text', encoding='utf-8')
+    checked, failures = audit(root)
+    assert checked == 3
+    assert failures == ['public.log:1: Han text or CJK punctuation']
+    assert not (root / '.git').exists()

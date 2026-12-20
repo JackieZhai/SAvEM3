@@ -1,14 +1,16 @@
 # Tests
 
-Run from the repository root in an environment with the dependencies for the
-components being tested. Install pytest and run the maintained suite.
+Run from the source root with the dependencies for the components being tested.
+Install Git for the source text check. It uses Git's ignore rules in both a
+checkout and an extracted source ZIP. Prediction alone does not require Git.
 
 ~~~bash
 python -m pip install pytest
 python -m pytest tests/ -q -rs
 python repro/check_english.py
-git diff --check
 ~~~
+
+In a Git checkout, also run `git diff --check` before committing edits.
 
 The suite checks training losses and resume, probability conventions, graph
 cut, volume coordinates, uint64 labels, tracing, interactive mask correction,
