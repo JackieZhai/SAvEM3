@@ -214,6 +214,8 @@ def main():
     inference.add_argument('--checkpoint', required=True)
     inference.add_argument('--output', required=True)
     inference.add_argument('--overlap', type=int, nargs=3, default=[4, 32, 32])
+    inference.add_argument('--channels-last-3d', action='store_true',
+                           help='Use the same 3D convolution memory layout as EMNeuron evaluation')
     for command in (training, inference):
         command.add_argument('--device', default='auto')
         command.add_argument('--patch', type=int, nargs=3, default=[18, 160, 160])
@@ -223,6 +225,8 @@ def main():
     else:
         device = resolve_device(args.device)
         model = build_student().to(device)
+        if args.channels_last_3d:
+            model.to(memory_format=torch.channels_last_3d)
         state = torch.load(args.checkpoint, map_location='cpu', weights_only=False)
         weights = state.get('model', state.get('model_weights', state))
         model.load_state_dict({key.removeprefix('module.'): value for key, value in weights.items()}, strict=True)

@@ -4,6 +4,7 @@ The historical 'LMC' output name is retained, but no lifted edges are added.
 See README.md for probability polarity and coordinate conventions.
 """
 import argparse
+import inspect
 import json
 from pathlib import Path
 import sys
@@ -25,9 +26,17 @@ def watershed_oversegment(affs, threshold=0.25, sigma_seeds=2.0):
     return unique_slice_labels(np.stack(sections).astype(np.uint64))
 
 
+def _rag_feature(function, rag, fragments, values):
+    """ELF 0.5 stores the image in the RAG. Newer ELF takes it explicitly."""
+    if "segmentation" in inspect.signature(function).parameters:
+        return function(rag, fragments, values)
+    return function(rag, values)
+
+
 def project_foreground(rag, node_labels, fragments):
     from elf.segmentation.features import project_node_labels_to_pixels
-    result = project_node_labels_to_pixels(rag, np.asarray(node_labels, dtype=np.uint64) + 1)
+    labels = np.asarray(node_labels, dtype=np.uint64) + 1
+    result = _rag_feature(project_node_labels_to_pixels, rag, fragments, labels)
     result[fragments == 0] = 0
     return compact_labels(result)
 
@@ -53,7 +62,7 @@ def premerge_2d_multicut(fragments, bmap, beta=0.5):
         if rag.numberOfEdges == 0:
             out[z] = frag
             continue
-        statistics = features.compute_boundary_mean_and_length(rag, bmap[z].astype(np.float32))
+        statistics = _rag_feature(features.compute_boundary_mean_and_length, rag, frag, bmap[z].astype(np.float32))
         costs = multicut.transform_probabilities_to_costs(statistics[:, 0],
                                                          edge_sizes=statistics[:, -1], beta=beta)
         costs = protect_background(costs, rag.uvIds())

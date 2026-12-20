@@ -16,19 +16,36 @@ from repro.volume import load_volume
 from repro.sam import load_hq_sam, resolve_device
 
 
-def load_decoder(checkpoint, model_type, device):
+def load_decoder(checkpoint, model_type, device, *, with_refiner=False):
+    """Load the original decoder strictly and optionally the native object-mask refiner.
+
+    Dense teacher export needs only the membrane branch. The image predictor
+    requests both so that a trained refinement head is never silently skipped.
+    """
     import torch
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'saem2'))
     from saem2.modeling import MaskDecoderHQ
     decoder = MaskDecoderHQ(model_type, initialize_from_sam=False)
     weights = torch.load(checkpoint, map_location='cpu', weights_only=True)
+    refiner_state = weights.get('refiner')
+    if with_refiner and weights.get('recipe', {}).get('refine_lr') and refiner_state is None:
+        raise ValueError('This checkpoint is missing its trained native refinement head')
     weights = weights.get('state_dict', weights)
     weights = {key.removeprefix('module.'): value for key, value in weights.items()}
     if any(key.startswith('mask_decoder.') for key in weights):
         weights = {key.removeprefix('mask_decoder.'): value for key, value in weights.items()
                    if key.startswith('mask_decoder.')}
     decoder.load_state_dict(weights, strict=True)
-    return decoder.to(device).eval()
+    decoder = decoder.to(device).eval()
+    if not with_refiner:
+        return decoder
+    refiner = None
+    if refiner_state is not None:
+        from saem2.refiner import NativeRefiner
+        refiner = NativeRefiner()
+        refiner.load_state_dict(refiner_state, strict=True)
+        refiner = refiner.to(device).eval()
+    return decoder, refiner
 
 
 def export(raw, sam, decoder, output, resolution_xyz, offset_xyz=(0, 0, 0), batch_size=1,

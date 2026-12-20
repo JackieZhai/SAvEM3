@@ -1,5 +1,8 @@
 # SAEM²
 
+For the P2, ZF2 + C1, ZF2 and J4 presets, see the
+[EMNeuron section prediction guide](../docs/EMNEURON_INFERENCE.md).
+
 SAEM² auxiliary pretraining for EM neuron segmentation. This directory contains the
 training, data-preparation, and evaluation scripts described in the SAvEM³ paper.
 

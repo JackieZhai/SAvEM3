@@ -139,20 +139,36 @@ class MaskDecoderHQ(MaskDecoder):
         hq_features = self.embedding_encoder(image_embeddings) + self.compress_vit_feat(vit_features)
 
         batch_len = len(image_embeddings)
-        masks = []
-        iou_preds = []
-        for i_batch in range(batch_len):
-            mask, iou_pred = self.predict_masks(
-                image_embeddings=image_embeddings[i_batch].unsqueeze(0),
-                image_pe=(image_pe[i_batch].unsqueeze(0) if image_pe[i_batch].ndim == 3 else image_pe[i_batch]),
-                sparse_prompt_embeddings=sparse_prompt_embeddings[i_batch],
-                dense_prompt_embeddings=dense_prompt_embeddings[i_batch],
-                hq_feature = hq_features[i_batch].unsqueeze(0)
-            )
-            masks.append(mask)
-            iou_preds.append(iou_pred)
-        masks = torch.cat(masks,0)
-        iou_preds = torch.cat(iou_preds,0)
+        # Uniform tensor batches can share a transformer call across all images.
+        # Preserve the list path for variable numbers or types of prompts.
+        if (isinstance(sparse_prompt_embeddings, torch.Tensor)
+                and isinstance(dense_prompt_embeddings, torch.Tensor)
+                and isinstance(image_pe, torch.Tensor)
+                and sparse_prompt_embeddings.ndim == 4
+                and dense_prompt_embeddings.ndim == 5 and image_pe.ndim == 4):
+            if (sparse_prompt_embeddings.shape[:2] != dense_prompt_embeddings.shape[:2]
+                    or sparse_prompt_embeddings.shape[0] != batch_len
+                    or image_pe.shape[0] not in (1, batch_len)):
+                raise ValueError("Inconsistent image or prompt batch sizes")
+            masks, iou_preds = self.predict_masks(
+                image_embeddings, image_pe.expand(batch_len, -1, -1, -1),
+                sparse_prompt_embeddings.flatten(0, 1),
+                dense_prompt_embeddings.flatten(0, 1), hq_features)
+        else:
+            masks = []
+            iou_preds = []
+            for i_batch in range(batch_len):
+                mask, iou_pred = self.predict_masks(
+                    image_embeddings=image_embeddings[i_batch].unsqueeze(0),
+                    image_pe=(image_pe[i_batch].unsqueeze(0) if image_pe[i_batch].ndim == 3 else image_pe[i_batch]),
+                    sparse_prompt_embeddings=sparse_prompt_embeddings[i_batch],
+                    dense_prompt_embeddings=dense_prompt_embeddings[i_batch],
+                    hq_feature=hq_features[i_batch].unsqueeze(0)
+                )
+                masks.append(mask)
+                iou_preds.append(iou_pred)
+            masks = torch.cat(masks, 0)
+            iou_preds = torch.cat(iou_preds, 0)
 
         # Select the correct mask or masks for output
         if multimask_output:
@@ -192,9 +208,14 @@ class MaskDecoderHQ(MaskDecoder):
         tokens = torch.cat((output_tokens, sparse_prompt_embeddings), dim=1)
 
         # Expand per-image data in batch direction to be per-mask
-        src = torch.repeat_interleave(image_embeddings, tokens.shape[0], dim=0)
-        src = src + dense_prompt_embeddings
-        pos_src = torch.repeat_interleave(image_pe, tokens.shape[0], dim=0)
+        prompts, remainder = divmod(tokens.shape[0], image_embeddings.shape[0])
+        if remainder or not prompts:
+            raise ValueError("Expected the same positive number of prompts per image")
+        if prompts > 1:
+            image_embeddings = image_embeddings.repeat_interleave(prompts, dim=0)
+            image_pe = image_pe.repeat_interleave(prompts, dim=0)
+        src = image_embeddings + dense_prompt_embeddings
+        pos_src = image_pe
         b, c, h, w = src.shape
 
         # Run the transformer
@@ -206,7 +227,10 @@ class MaskDecoderHQ(MaskDecoder):
         src = src.transpose(1, 2).view(b, c, h, w)
 
         upscaled_embedding_sam = self.output_upscaling(src)
-        upscaled_embedding_ours = self.embedding_maskfeature(upscaled_embedding_sam) + hq_feature
+        refined = self.embedding_maskfeature(upscaled_embedding_sam)
+        upscaled_embedding_ours = (
+            refined.unflatten(0, (-1, prompts)) + hq_feature[:, None]
+        ).flatten(0, 1)
 
         hyper_in_list: List[torch.Tensor] = []
         for i in range(self.num_mask_tokens):

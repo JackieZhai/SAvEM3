@@ -1,7 +1,8 @@
 """Image-only SAEM2 inference with a strictly loaded auxiliary decoder.
 
 This is not a SAM2 video predictor. The SAEM2 evaluation convention adds the
-single SAM and HQ mask logits; the membrane branch is returned separately.
+single SAM and HQ mask logits. Trained native refiners are applied when
+present. The membrane branch is returned separately.
 """
 import numpy as np
 import torch
@@ -13,7 +14,9 @@ from repro.savem3.export_teacher import load_decoder
 class SAEM2Predictor:
     def __init__(self, hq_checkpoint, decoder_checkpoint, model_type='vit_b', device='cpu'):
         # Reject missing/incompatible trained heads before loading the encoder.
-        self.decoder = load_decoder(decoder_checkpoint, model_type, device)
+        self.decoder, self.refiner = load_decoder(
+            decoder_checkpoint, model_type, device, with_refiner=True)
+        self.gray = None
         self.backbone = load_predictor(hq_checkpoint, model_type, device)
 
     def set_image(self, image):
@@ -21,6 +24,9 @@ class SAEM2Predictor:
         if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3:
             raise ValueError('Expected RGB uint8 HWC image')
         self.backbone.set_image(image)
+        if self.refiner is not None:
+            # EMNeuron supplies identical grayscale channels. Retain the source grid.
+            self.gray = torch.as_tensor(image.mean(axis=-1, dtype=np.float32), device=self.backbone.device)
 
     @torch.inference_mode()
     def predict(self, point_coords=None, point_labels=None, box=None):
@@ -67,8 +73,14 @@ class SAEM2Predictor:
             return predictor.model.postprocess_masks(
                 logits, predictor.input_size, predictor.original_size)[0, 0]
 
-        combined = native(sam + hq)
+        hq_native, membrane_native = native(hq), native(membrane)
+        if self.refiner is None:
+            combined = native(sam + hq)
+        else:
+            combined = self.refiner(
+                self.gray[None], native(sam)[None, None],
+                hq_native[None, None], membrane_native[None, None])[0, 0]
         return {'mask': (combined > 0).cpu().numpy(),
                 'logits': combined.cpu().numpy(),
-                'hq_mask': (native(hq) > 0).cpu().numpy(),
-                'membrane': native(membrane).sigmoid().cpu().numpy()}
+                'hq_mask': (hq_native > 0).cpu().numpy(),
+                'membrane': membrane_native.sigmoid().cpu().numpy()}
