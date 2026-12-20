@@ -6,7 +6,10 @@ describes the four SAEM² section decoders and the separate 3D student.
 | Module | Responsibility |
 | --- | --- |
 | `emneuron_models.py` | Verify local weights, share one encoder and record the decoder used for each mask |
-| `interactive.py` | Per-object points, asynchronous image/video inference, previews, and acceptance |
+| `interactive.py` | Manual signed points, boxes, asynchronous predictions and confirmation |
+| `neuron_queue.py` | Independent neuron jobs, stable IDs and colors, recovery and selective confirmation |
+| `neuron_tracing.py` | Native overview crops, box transforms, video proposals and section decoding |
+| `nucleus_example.py` | Portable review import and a read-only nucleus overlay in neuron overviews |
 | `review_objects.py` | Saved object colors and point layers, native-mask unions, and review manifests |
 | `starter_session.py` | Validated installation of bundled reviews into fresh output directories and native/aligned view restoration |
 | `nuclei.py` | Bounded 32 nm raw reads and center-outward SAM2 nucleus propagation |
@@ -63,9 +66,11 @@ saved in native coordinates. See [local realignment](../docs/alignment.md).
 
 ## State and runtime
 
-One shared model serializes image/video calls across windows. Each controller
-owns its points, correction history, and results; each propagation starts fresh
-temporal memory. The bounded feature cache stores image features only.
+Each neuron window queues independent jobs and records the model selected
+at submission. An inference lock protects shared model state across windows.
+Each propagation starts with fresh temporal memory. The optional SAEM² disk
+cache stores features keyed by encoder and image content. Nucleus prediction
+uses separate worker processes.
 
 Tracing records running, complete, limited, and failed states. Resume requires
 matching data and configuration. See [verification](../docs/trace-quality.md)

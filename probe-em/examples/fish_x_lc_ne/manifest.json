@@ -49,46 +49,75 @@
     },
     {
       "file": "starter_session.zip",
-      "sha256": "322bfde59dd4ec1ddd10c213b700aa6f8557495a298b3b6e0d9c078005cb3371",
-      "bytes": 195738,
+      "bytes": 209923,
+      "sha256": "ad806957cea53a6e082a3ef5cc7184b07751e7738f91e99b3e6ba08c87b26424",
       "files": 34
+    },
+    {
+      "file": "nuclei_session.zip",
+      "bytes": 33732182,
+      "sha256": "020c7044ca48df6b128ae6cb2c6dc2ed7fbde553d9737dede3955faa58a8c661",
+      "files": 1801
     }
   ],
   "windows_sha256": "2e9a348009aad443aa626a06011be5c502a84126468e57b6e26ee40223f27259",
   "test_windows_sha256": "e14d37a20e0e4f0dfbc2cf5263a76ca98c267b68f98c44ab3b74743f26dd3042",
   "starter_session": {
-    "captured_at": "2026-11-12T23:56:01.188489+00:00",
     "windows": [
       {
         "neuron": 30001,
         "objects": 1,
         "positive": 7,
-        "negative": 7
+        "negative": 7,
+        "boxes": 2
       },
       {
         "neuron": 30002,
         "objects": 1,
         "positive": 9,
-        "negative": 16
+        "negative": 16,
+        "boxes": 2
       },
       {
         "neuron": 30003,
         "objects": 2,
         "positive": 2,
-        "negative": 0
+        "negative": 0,
+        "boxes": 2
       },
       {
         "neuron": 30004,
         "objects": 2,
         "positive": 2,
-        "negative": 0
+        "negative": 0,
+        "boxes": 2
       },
       {
         "neuron": 30005,
         "objects": 2,
         "positive": 7,
-        "negative": 5
+        "negative": 5,
+        "boxes": 3
       }
-    ]
+    ],
+    "model": "saem2-profile",
+    "decoder": "P2",
+    "box_tracker": "sam2-tiny",
+    "method": "saem2_video_boxes"
+  },
+  "nuclei_session": {
+    "centers": 600,
+    "saved_ids": 599,
+    "resolution_xyz_nm": [
+      32,
+      32,
+      30
+    ],
+    "model": "microsam2-em-nuclei",
+    "merged_ids": {
+      "475": [
+        388
+      ]
+    }
   }
 }

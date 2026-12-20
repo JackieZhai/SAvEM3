@@ -15,6 +15,8 @@
   button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible { outline:2px solid #7ad6cd; outline-offset:1px; }
   select { width:150px; } a { text-decoration:none; white-space:nowrap; }
   #model { width:auto; flex-shrink:0; }
+  #neuron-tools { display:flex; gap:4px; }
+  #model { max-width:192px; }
   #status { flex:1 1 155px; min-width:0; min-height:26px; align-self:stretch; text-align:left; border:0; background:transparent; padding:0 0 0 9px; color:#ced9e3; font:11px/13px Arial,sans-serif; }
   #status:hover { background:#202b35; }
   #status span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -62,10 +64,16 @@
   <select id="model" aria-label="Prediction model" hidden></select>
   <a id="standalone" target="_blank" rel="noopener" title="Open this window in another tab" hidden>Open in tab</a>
   <button id="click-centers" type="button" aria-pressed="true" hidden>Click centers</button>
+  <div id="neuron-tools" hidden>
+    <button id="example-nuclei" type="button" aria-pressed="false" hidden>Show nuclei</button>
+    <button id="click-points" type="button" aria-pressed="true" title="Click in XY to place a positive point. P and N add manual points.">Points: on</button>
+    <button id="box-mode" type="button" aria-pressed="false" title="Drag in XY and release to place a box. Turn off to pan.">Box: off</button>
+    <button id="auto-trace" type="button" aria-pressed="true" title="On queues each gesture separately. Turn off to combine a box and points, then use I or V.">Auto trace: on</button>
+  </div>
   <div id="queue-wrap" hidden>
     <button id="queue-button" type="button" aria-controls="queue-panel" aria-expanded="false">Queue</button>
     <aside id="queue-panel" aria-label="Nucleus queue" hidden>
-      <div id="queue-head"><span id="queue-title">Nuclei</span><button id="queue-visibility" type="button" hidden></button><button id="queue-close" type="button">Close</button></div>
+      <div id="queue-head"><span id="queue-title">Nuclei</span><button id="reset-range" type="button" hidden>Reset B/E</button><button id="queue-visibility" type="button" hidden></button><button id="queue-close" type="button">Close</button></div>
       <div id="queue-error" role="alert" hidden></div>
       <div id="queue-hint"></div>
       <div id="queue-jobs"></div>
@@ -118,6 +126,23 @@
   const savedChoices=document.querySelector('#saved-ids');
   let saved=new Map(), reviewedPair='', mergeError='', merging=false, picking=false, placement=true;
   const model=document.querySelector('#model');
+  const neuronTools=document.querySelector('#neuron-tools');
+  const exampleNuclei=document.querySelector('#example-nuclei');
+  const modes={point:true,box:false,auto:true,aligned:false};
+  let submissions=Promise.resolve();
+  function sendModes(){
+    if(!neuronTools.hidden&&frame.src&&frame.style.visibility==='visible')
+      frame.contentWindow.postMessage({type:'neuron-modes',...modes},new URL(frame.src).origin);
+  }
+  for(const [key,id,label] of [['point','click-points','Points'],['box','box-mode','Box'],['auto','auto-trace','Auto trace']]){
+    const button=document.getElementById(id);
+    button.onclick=()=>{
+      modes[key]=!modes[key];
+      button.setAttribute('aria-pressed',String(modes[key]));
+      button.textContent=label+(modes[key]?': on':': off');
+      sendModes();frame.contentWindow.focus();
+    };
+  }
   let windows=[], current=0, generation=0, modelRevision=0, switchingModel=false;
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   function closeQueue(){queuePanel.hidden=queueError.hidden=true;queueButton.setAttribute('aria-expanded','false');}
@@ -202,6 +227,21 @@
   window.addEventListener('message',event=>{
     if(!frame.src||event.source!==frame.contentWindow||event.origin!==new URL(frame.src).origin)return;
     const data=event.data;
+    if(data?.type==='neuron-ready'){sendModes();return;}
+    if(data?.type==='neuron-prompt'&&!neuronTools.hidden&&frame.style.visibility==='visible'){
+      const {kind,coordinates,auto,aligned,label}=data;
+      const index=current,version=generation;
+      // Preserve gesture order while the server runs predictions independently.
+      submissions=submissions.then(async()=>{
+        try {
+          const result=await api('windows/'+index+'/review/trace-prompt','POST',{kind,coordinates,auto,aligned,label});
+          if(version===generation&&!switchingModel)showStatus(result.messages,result.review);
+        } catch(error) {
+          if(version===generation)showQueueError(error.message);
+        }
+      });
+      return;
+    }
     if(data?.type==='nucleus-picking-ready'&&!mergePanel.hidden){
       if(!data.enabled){setPicking(true);return;}
       picking=true;frame.style.pointerEvents='';renderMerge();
@@ -262,10 +302,75 @@
     button.type='button';button.textContent=label;button.dataset.operation=operation;
     parent.append(button);return button;
   }
+  function showQueueError(message){
+    queueError.textContent=message;
+    queuePanel.hidden=queueError.hidden=false;
+    queueButton.setAttribute('aria-expanded','true');
+    queuePanel.scrollTop=0;
+  }
+  function showTraces(review) {
+    const example=review.nuclei_example;
+    exampleNuclei.hidden=!example;
+    if(example){
+      const preparing=example.loading&&!example.available;
+      const caption=example.visible?'Hide nuclei':'Show nuclei';
+      exampleNuclei.textContent=example.error?'Retry nuclei':preparing?'Loading nuclei…':
+        caption+(example.loading?' · '+(example.progress||'building meshes'):'');
+      exampleNuclei.disabled=preparing;
+      exampleNuclei.title=example.error||'Show the saved nucleus centers and labels from the bundled review.';
+      exampleNuclei.setAttribute('aria-pressed',String(example.visible));
+    }
+    modes.aligned=review.aligned;
+    sendModes();
+    const jobs=review.traces,ready=jobs.filter(j=>j.state==='ready').length;
+    queuePanel.setAttribute('aria-label','Neuron queue');
+    queueVisibility.hidden=true;
+    queueButton.textContent='Queue ('+jobs.length+')'+(ready?' · '+ready+' ready':'');
+    queueButton.title='Inspect neuron prompts and previews';
+    document.querySelector('#queue-title').textContent='Neuron traces · '+review.saved_count+' saved';
+    document.querySelector('#queue-hint').textContent=
+      'Click or drag in the XY panel. Auto trace queues one object per gesture. Turn it off to combine a box with points (P/N), then use I for one section or V to trace. '+
+      (review.fixed_range?'B/E set the active range. ':'Auto trace includes up to '+review.trace_radius+' sections on either side. ')+
+      'C saves ready previews, including hidden ones. Select a number to locate a trace.';
+    const ids=new Set(jobs.map(job=>job.id));
+    for(const [id,row] of queueRows)if(!ids.has(id)){row.node.remove();queueRows.delete(id);}
+    for(const job of jobs) {
+      const row=jobRow(job);
+      row.node.dataset.state=job.state;
+      row.focus.style.color=job.color;row.focus.title='Locate '+job.kind+' at z='+job.z;
+      row.state.textContent=job.state+' · '+job.done+'/'+job.total;
+      row.detail.textContent=[job.kind+' at z='+job.z,job.model,'z='+job.range.join('..'),job.message].filter(Boolean).join(' · ');
+      if(row.key===job.state+job.visible)continue;
+      row.key=job.state+job.visible;
+      row.actions.replaceChildren();
+      jobButton(row.actions,job.visible?'Hide':'Show','toggle');
+      if(job.state==='ready')jobButton(row.actions,'Confirm','confirm');
+      if(['stopped','failed'].includes(job.state))jobButton(row.actions,'Retry','retry');
+      if(['queued','running'].includes(job.state))jobButton(row.actions,'Stop','stop');
+      jobButton(row.actions,'Remove','remove');
+    }
+  }
+  function jobRow(job) {
+    if(queueRows.has(job.id))return queueRows.get(job.id);
+    const node=document.createElement('div');node.className='job';node.dataset.id=job.id;
+    const focus=jobButton(node,'#'+String(job.id).padStart(3,'0'),'focus');focus.className='job-focus';
+    const state=document.createElement('span');state.className='job-state';
+    const actions=document.createElement('div');actions.className='job-actions';
+    const detail=document.createElement('div');detail.className='job-detail';
+    node.append(state,actions,detail);queueJobs.append(node);
+    const row={node,focus,state,actions,detail};queueRows.set(job.id,row);
+    return row;
+  }
   function showQueue(review) {
     const nuclei=Array.isArray(review.jobs);
-    clickCenters.hidden=queueWrap.hidden=!nuclei;
+    const neurons=Array.isArray(review.traces);
+    neuronTools.hidden=!neurons;
+    document.querySelector('#reset-range').hidden=!neurons||!review.fixed_range;
+    clickCenters.hidden=!nuclei;
+    queueWrap.hidden=!nuclei&&!neurons;
+    if(neurons){showTraces(review);return;}
     if(!nuclei){closeQueue();queueRows.clear();queueJobs.replaceChildren();return;}
+    queuePanel.setAttribute('aria-label','Nucleus queue');
     placement=review.click_centers;showPlacement();
     const jobs=review.jobs, active=jobs.filter(job=>['running','queued'].includes(job.state)).length;
     const attention=jobs.filter(job=>['partial','failed'].includes(job.state)||job.shared_centers?.length);
@@ -284,16 +389,7 @@
     const ids=new Set(jobs.map(job=>job.id));
     for(const [id,row] of queueRows)if(!ids.has(id)){row.node.remove();queueRows.delete(id);}
     for(const job of jobs) {
-      let row=queueRows.get(job.id);
-      if(!row) {
-        const node=document.createElement('div');node.className='job';node.dataset.id=job.id;
-        const focus=jobButton(node,'#'+String(job.id).padStart(3,'0'),'focus');focus.className='job-focus';
-        const state=document.createElement('span');state.className='job-state';
-        const actions=document.createElement('div');actions.className='job-actions';
-        const detail=document.createElement('div');detail.className='job-detail';
-        node.append(state,actions,detail);queueJobs.append(node);
-        row={node,focus,state,actions,detail};queueRows.set(job.id,row);
-      }
+      const row=jobRow(job);
       row.focus.style.color=job.color;row.focus.title='Locate center at '+job.point.map(Math.floor).join(', ');
       const overlap=job.shared_centers?.length?'Check for duplicate centers with '+job.shared_centers.map(id=>'#'+id).join(', ')+'.':'';
       row.node.classList.toggle('shared-centers',Boolean(overlap));
@@ -330,7 +426,8 @@
     }
     if(model.value!==review.model)model.value=review.model;
     model.disabled=Boolean(review.busy||review.confirmation_stage||model.options.length<2);
-    const hint=review.image_only?'Local SAEM². Press I for this section. Choose SAM2 or MicroSAM2 for V.':
+    const hint=review.box_tracking?'I predicts this section. V tracks between sections with SAEM² boxes.':
+      review.image_only?'Local SAEM². Press I for this section. Choose SAM2 or MicroSAM2 for V.':
       model.options.length<2?'One encoder export is available.':
       model.disabled?'Finish the current prediction or confirmation to change models.':
       'Model for new predictions in this window. Weights download on first use.';
@@ -356,14 +453,14 @@
     showMerge(review);
     showModel(review);
     newObject.disabled=!review.enabled||(nuclei?(!review.confirm_count&&!review.label_error):Boolean(review.busy));
-    acceptObjects.hidden=nuclei||!review.enabled;
-    acceptObjects.disabled=nuclei||!review.enabled||Boolean(review.busy);
+    acceptObjects.hidden=nuclei||!review.enabled||Boolean(review.overview);
+    acceptObjects.disabled=nuclei||!review.enabled||Boolean(review.busy||review.traces?.length);
     newObject.dataset.operation=nuclei?'nucleus-confirm-all':'new-object';
     const retryLabels=review.label_error&&!review.confirm_count;
-    newObject.textContent=nuclei?(retryLabels?'Retry save (C)':'Confirm all (C)'):'New object (C)';
+    newObject.textContent=nuclei?(retryLabels?'Retry save (C)':'Confirm all (C)'):review.traces?.length?'Confirm ready (C)':'New object (C)';
     newObject.title=nuclei?(retryLabels?review.label_error:
       'Save ready and partial previews ('+review.confirm_count+') as separate labels in nuclei_saved. Other jobs keep running.'):
-      'Save this object and its points, then start another (C)';
+      'Save ready traces and the current preview with their prompts. Running jobs continue (C).';
     confirmReview.hidden=cancelReview.hidden=!review.confirmation_stage;
     confirmReview.textContent='Confirm '+(review.confirmation_stage||1)+'/2';
   }
@@ -383,9 +480,9 @@
     if(!status.contains(event.target)&&!details.contains(event.target))closeDetails();
     if(!queueWrap.contains(event.target))closeQueue();
   });
-  async function api(path,method='GET') {
+  async function api(path,method='GET',payload={}) {
     const response=await fetch(base+'/api/'+path,{method,cache:'no-store',
-      ...(method==='POST'?{headers:{'Content-Type':'application/json'},body:'{}'}:{})});
+      ...(method==='POST'?{headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{})});
     const data=await response.json();
     if(!response.ok) throw new Error(data.error||'Request failed');
     return data;
@@ -425,7 +522,7 @@
       }
       if(version!==generation) return;
       if(data.state!=='ready') throw new Error(data.error||'Window is unavailable');
-      frame.onload=()=>{if(version===generation){notice.hidden=true;frame.style.visibility='visible';frame.contentWindow.focus();}};
+      frame.onload=()=>{if(version===generation){notice.hidden=true;frame.style.visibility='visible';sendModes();frame.contentWindow.focus();}};
       standalone.href=location.href;standalone.hidden=false;
       frame.src=data.url;
       void watchStatus(chosen,version);
@@ -449,15 +546,14 @@
       else frame.contentWindow.focus();
     } catch(error) {
       if(version!==generation)return;
-      if(operation.startsWith('nucleus-')) {
-        queueError.textContent=error.message;
-        queuePanel.hidden=queueError.hidden=false;
-        queueButton.setAttribute('aria-expanded','true');
-        queuePanel.scrollTop=0;
+      if(operation.startsWith('nucleus-')||operation.startsWith('trace-')) {
+        showQueueError(error.message);
       } else showStatus([{text:error.message}]);
     }
   }
   clickCenters.onclick=event=>reviewAction('nucleus-clicks',event);
+  exampleNuclei.onclick=event=>reviewAction('example-nuclei',event);
+  document.querySelector('#reset-range').onclick=event=>reviewAction('trace-reset-range',event);
   queueVisibility.onclick=event=>reviewAction(queueVisibility.dataset.operation,event);
   model.onchange=async event=>{
     const version=generation;
@@ -471,7 +567,8 @@
     const operation=button.dataset.operation, id=button.closest('.job').dataset.id;
     if(operation==='merge'){chooseMergeId(Number(id));frame.contentWindow.focus();return;}
     if(operation==='focus')closeQueue();
-    void reviewAction('nucleus-'+operation+'-'+id,event);
+    if(!neuronTools.hidden)void reviewAction('trace-'+(operation==='focus'?'locate':operation)+'-'+id,event);
+    else void reviewAction('nucleus-'+operation+'-'+id,event);
   };
   newObject.onclick=event=>reviewAction(newObject.dataset.operation,event);
   acceptObjects.onclick=event=>reviewAction('accept',event);

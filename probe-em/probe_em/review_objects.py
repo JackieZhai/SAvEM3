@@ -60,6 +60,10 @@ class ReviewObjects:
                 if object_id in self.objects or not (folder/'accepted.json').is_file():
                     raise ValueError('Duplicate or unaccepted saved review object')
                 with np.load(folder/'prediction.npz', allow_pickle=False) as saved:
+                    if 'xy_offset' in record and 'voxel_offset_xyz' in saved:
+                        expected = [*record['xy_offset'], record['z_start']]
+                        if not np.array_equal(saved['voxel_offset_xyz'], expected):
+                            raise ValueError('Saved review crop moved on the native ROI grid')
                     if record['scope'] == 'volume':
                         mask = saved['mask_zyx'].copy()
                         if not np.array_equal(saved['frame_z'], np.arange(record['z_start'], record['z_end']+1)):
@@ -71,10 +75,13 @@ class ReviewObjects:
                 result = dict(mask=mask, folder=folder, object_id=object_id, color=record['color'],
                               snapshot=dict(scope=record['scope'], z=record['z_start']), z_start=record['z_start'],
                               annotations=json.loads((folder/'accepted.json').read_text()).get('annotations_native', []))
+                if 'xy_offset' in record:
+                    result['xy_offset'] = record['xy_offset']
                 self._validate(result)
                 digest = hashlib.sha256(mask.tobytes()).hexdigest()
                 if digest != record['mask_sha256']:
                     raise ValueError('Saved review object mask checksum differs')
+                result['mask_sha256'] = digest
                 self.objects[object_id] = result
             self.next_id = manifest['next_object_id']
             if type(self.next_id) is not int or self.next_id <= max(self.objects, default=0):
@@ -101,8 +108,13 @@ class ReviewObjects:
     def _validate(self, result):
         start, masks = mask_stack(result)
         x, y, depth = self.context['shape_xyz']
-        first = self.context['voxel_offset_xyz'][2]
-        if (masks.dtype != bool or masks.ndim != 3 or masks.shape[1:] != (y, x)
+        ox, oy, first = self.context['voxel_offset_xyz']
+        valid_xy = masks.shape[1:] == (y, x)
+        if 'xy_offset' in result and masks.ndim == 3:
+            xy = result['xy_offset']
+            valid_xy = (len(xy) == 2 and all(type(value) is int for value in xy)
+                        and ox <= xy[0] <= ox+x-masks.shape[2] and oy <= xy[1] <= oy+y-masks.shape[1])
+        if (masks.dtype != bool or masks.ndim != 3 or not valid_xy
                 or not masks.any() or start < first or start+len(masks) > first+depth):
             raise ValueError('Review object must be a nonempty binary mask on the native ROI grid')
 
@@ -113,7 +125,9 @@ class ReviewObjects:
             records.append(dict(object_id=object_id, color=result['color'],
                 prediction_dir=str(Path(result['folder']).resolve().relative_to(self.output)),
                 scope=result['snapshot']['scope'], z_start=start, z_end=start+len(masks)-1,
-                mask_sha256=hashlib.sha256(result['mask'].tobytes()).hexdigest()))
+                mask_sha256=result.get('mask_sha256') or hashlib.sha256(result['mask'].tobytes()).hexdigest()))
+            if 'xy_offset' in result:
+                records[-1]['xy_offset'] = result['xy_offset']
         self.output.mkdir(parents=True, exist_ok=True)
         final = self.final if final is None else final
         final_record = (dict(prediction_dir=str(final['folder'].resolve().relative_to(self.output)),
@@ -125,19 +139,31 @@ class ReviewObjects:
         self.objects, self.next_id = objects, next_id
         self.final = final
 
-    def accept(self, result, annotations=()):
+    def reserve(self):
+        """Allocate a stable color and ID before background prediction starts."""
+        key = self.next_id
+        self._persist(self.objects, key+1)
+        return key
+
+    def accept(self, result, annotations=(), *, object_id=None):
         self._validate(result)
-        result.update(object_id=self.next_id, color=self.color, annotations=list(annotations))
+        key = self.next_id if object_id is None else object_id
+        if type(key) is not int or not 1 <= key <= self.next_id or key in self.objects:
+            raise ValueError('Invalid or already saved review object ID')
+        result.update(object_id=key, color=object_color(key), annotations=list(annotations),
+                      mask_sha256=hashlib.sha256(result['mask'].tobytes()).hexdigest())
         write_json(result['folder']/'accepted.json', dict(
-            accepted_at=datetime.now(timezone.utc).isoformat(), object_id=self.next_id,
-            color=self.color, prediction='prediction.npz', metadata='metadata.json',
+            accepted_at=datetime.now(timezone.utc).isoformat(), object_id=key,
+            color=result['color'], prediction='prediction.npz', metadata='metadata.json',
             annotations_native=result['annotations']))
-        self._persist({**self.objects, self.next_id: result}, self.next_id+1)
+        self._persist(dict(sorted({**self.objects, key: result}.items())), max(self.next_id, key+1))
         return result
 
     def merge(self):
         if not self.objects:
             raise ValueError('Finish at least one object before accepting the final result')
+        if any('xy_offset' in item for item in self.objects.values()):
+            raise ValueError('Overview traces are saved as separate spatial crops')
         entries = [mask_stack(result) for result in self.objects.values()]
         first = min(z for z, masks in entries)
         end = max(z+len(masks) for z, masks in entries)

@@ -110,6 +110,7 @@ def test_video_range_backend_and_positive_anchor_validation_precede_model_loadin
     action(session, 'prompt-propagate')
     assert session.future is None and 'requires' in session.viewer.config_state.state.status_messages['probe-em-interactive']
     calls = video_stub(session, monkeypatch)
+    session.explicit_range = True
     session.propagation_range = [302, 302]
     action(session, 'prompt-propagate')
     assert session.future is None

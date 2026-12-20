@@ -9,7 +9,8 @@ the supplied local realignment field. These five archives total about 78 MiB.
 `lc.zip` contains the complete lc labels at all six resolutions and their
 supplied neuron meshes, compressed to about 36 MiB. `test_windows.json` is a
 Neuroglancer annotation layer containing the five bounding boxes in native
-dataset coordinates. The complete bundle is about 114 MiB.
+dataset coordinates. The two review archives add about 32 MiB.
+The complete bundle is about 147 MiB.
 
 From the repository root, after [installation](../../INSTALL.md):
 
@@ -20,24 +21,46 @@ python probe-em/scripts/demo_windows.py --dataset examples --output-dir .cache/f
 The launcher verifies the archive hashes and extracts them under
 `OUTPUT/dataset/`. Subsequent launches reuse matching files and repair missing
 or damaged cached files. No dataset download or Hugging Face login is needed
-for this option. It opens an overview with the `lc` and `test_windows` layers,
-followed by the five locally realigned examples. The first prediction fetches the
-selected [model weights](../../README_windows.md#prediction-models), defaulting
-to MicroSAM2 Tiny.
+for this option. The overview includes `lc`, `test_windows` and the five
+native raw patches. Try a point or a box inside a patch, or select a
+locally realigned process window. **Auto trace** queues one object per
+gesture. Turn it off to combine a box and signed points, then press **V**.
+The [model selector](../../README_windows.md#prediction-models) uses
+SAEM² P2 when the local bundle is supplied and MicroSAM2 Tiny otherwise.
 
-`starter_session.zip` supplies eight saved tracing objects and 55 positive/negative
-annotation points across the five windows (about 191 KiB). A fresh review directory
-loads these automatically, with their object colors, visibility, camera views,
-and propagation ranges. Each object retains its native-resolution binary mask and
-point layers. These are editable demo results, separate from the reference labels.
+## Neuron traces
 
-| Neuron | Saved objects | Positive points | Negative points |
-| --- | --- | --- | --- |
-| 30001 | 1 | 7 | 7 |
-| 30002 | 1 | 9 | 16 |
-| 30003 | 2 | 2 | 0 |
-| 30004 | 2 | 2 | 0 |
-| 30005 | 2 | 7 | 5 |
+`starter_session.zip` contains eight SAEM² P2 objects, 55 signed points and
+11 bounding boxes. On prompted sections the boxes enclose the previously
+reviewed profiles with three pixels of padding, clipped to the window.
+The decoder uses those boxes and the original points. SAM2 Tiny propagates
+the anchor masks in the locally realigned volume to propose boxes for other
+sections. P2 segments the profiles on the native XY grid. A second pass
+can use the tracked shape as a dense prompt. Each result includes its
+mask, prompts and per-section tracking details. The `mask_prompt` and
+`clipped_expansion` flags record where a dense prompt was used and where
+growth beyond the proposal was restricted. The binary
+reference labels are stored separately.
+
+| Neuron | Saved objects | Positive points | Negative points | Boxes |
+| --- | --- | --- | --- | --- |
+| 30001 | 1 | 7 | 7 | 2 |
+| 30002 | 1 | 9 | 16 | 2 |
+| 30003 | 2 | 2 | 0 | 2 |
+| 30004 | 2 | 2 | 0 | 2 |
+| 30005 | 2 | 7 | 5 | 3 |
+
+## Nuclei
+
+`nuclei_session.zip` contains 600 MicroSAM2 EM nuclei (Small) mask crops
+and their centers at 32 × 32 × 30 nm. The saved review has 599 labels
+because ID 475 includes component 388. Both centers remain in
+`nucleus_centers`. **Show nuclei** loads the example into the overview.
+The viewer builds four segmentation scales and multiresolution meshes
+locally. Choose the [nuclei option](../../README_nuclei.md) for an
+editable review with raw data.
+
+## Review files and source data
 
 Existing reviews always take priority and are never replaced by the starter session.
 Use `--no-starter-session` with a new `--output-dir` to start without saved objects.

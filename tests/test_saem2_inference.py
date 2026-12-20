@@ -41,6 +41,32 @@ def test_resized_prompts_remain_float32():
         predictor.predict(point_coords=[[3, 4]], point_labels=[1], box=[0, 0, 10, 10])
 
 
+def test_native_mask_prior_matches_top_left_encoder_padding():
+    import torch
+
+    class StopAtEncoder(Exception):
+        pass
+
+    def encode(points, boxes, masks):
+        assert points is None and boxes is not None
+        assert masks.dtype == torch.float32 and masks.shape == (1, 1, 4, 4)
+        assert torch.all(masks[..., :2, :] == 3)
+        assert torch.all(masks[..., 2:, :] < 0)
+        raise StopAtEncoder
+
+    encode.mask_input_size = (4, 4)
+    predictor = object.__new__(SAEM2Predictor)
+    predictor.backbone = SimpleNamespace(
+        is_image_set=True, original_size=(4, 8), device='cpu',
+        transform=SimpleNamespace(apply_boxes=lambda array, _: array),
+        model=SimpleNamespace(prompt_encoder=encode))
+    for bad in (np.ones((8, 4)), np.full((4, 8), np.nan)):
+        with pytest.raises(ValueError, match='Mask logits'):
+            predictor.predict(box=[0, 0, 8, 4], mask_logits=bad)
+    with pytest.raises(StopAtEncoder):
+        predictor.predict(box=[0, 0, 8, 4], mask_logits=np.full((4, 8), 3.))
+
+
 def test_membrane_seed_fills_internal_structure_without_crossing_membrane():
     from saem2.membrane import seeded_component
     membrane = np.zeros((20, 30), np.float32)

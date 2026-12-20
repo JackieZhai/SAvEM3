@@ -51,20 +51,23 @@ no-data margins. Each volume's `info` records its sampling grid.
 
 | Option | Included views | Data setup |
 | --- | --- | --- |
-| `examples` (default) | lc overview with five boxes, then five process examples | Bundled in this repository, about 114 MiB |
+| `examples` (default) | lc overview with five boxes, then five process examples | Bundled in this repository, about 147 MiB |
 | `full` | Full overview with bounding boxes, then the same five examples | Download and extract the full Hugging Face release first, about 201 GB |
 | `nuclei` | 32 x 32 x 30 nm overview for positive-center nucleus segmentation, plus the five process examples | Restore at least the raw volume's 32 nm scale and its metadata |
 
-All options use the same images, reference labels, and supplied local realignment fields
-for the five boxes. Fresh review directories also load eight saved tracing objects
-and their 55 annotation points from the bundled starter session. Existing reviews
-are preserved. Add `--no-starter-session` with a new output directory to start blank.
+The five process windows use the same images, reference labels and local
+realignment fields in all three modes. Fresh reviews include eight SAEM² P2
+objects with 55 signed points and 11 boxes. **Show nuclei** in either neuron
+overview loads a read-only example with 600 positive centers and 599 saved
+labels. The `nuclei` option opens an editable copy. Existing reviews take
+priority. Use `--no-starter-session` with a new output directory to start empty.
+
 Install the [viewer with SAM 2.1](../probe-em/INSTALL.md). The examples need
-no Hugging Face account. The default **MicroSAM2 Tiny** weights download on the
-first prediction. Use the [model selector](../probe-em/README_windows.md#prediction-models)
-in a process window or the nuclei view to switch to **MicroSAM2 EM nuclei (Small)**
-or **SAM2 Tiny**. The [runtime guide](../probe-em/docs/acceleration.md) covers
-automatic device selection, ONNX Runtime and CPU INT8.
+no Hugging Face account. Supply the [local SAEM² weights](../probe-em/README_windows.md#local-saem2-section-models)
+to use P2 for new traces. Otherwise MicroSAM2 Tiny downloads on first use.
+The [model selector](../probe-em/README_windows.md#prediction-models) also
+offers MicroSAM2 EM nuclei (Small) and SAM2 Tiny. See the [runtime
+guide](../probe-em/docs/acceleration.md) for device selection and CPU acceleration.
 
 ### 1. Bundled lc overview and five examples
 
@@ -78,7 +81,8 @@ The launcher verifies and extracts the archives in
 [`probe-em/examples/fish_x_lc_ne/`](../probe-em/examples/fish_x_lc_ne/README.md)
 to `OUTPUT/dataset/`. It starts at **Fish-X LC-NE Test overview** with the full
 `lc` segmentation, neuron meshes, and `test_windows` bounding-box annotations.
-The selector also contains the five locally realigned process examples.
+The overview's raw image layer covers the five boxes. Select a process
+window to inspect a locally realigned crop.
 Omitting `--dataset` selects this option as well.
 
 The five raw/label/field archives total about 78 MiB. `lc.zip` adds the complete
@@ -182,6 +186,12 @@ ROI boxes in the examples and full options. The full option adds whole-volume ra
 context layers. The overview uses the dataset geometry without additional local
 realignment. Each process window uses its supplied local residual field by
 default. **R** toggles that local realignment.
+
+Enable **Points** to click a positive point in XY or **Box** to drag a
+rectangle and release it. Each gesture starts a background trace with
+**Auto trace** on. Turn it off to combine a box with positive and negative
+points. Use **I** to inspect one section or **V** to propagate. Review the
+masks and meshes in **Queue** and use **C** to keep ready objects.
 
 See [test regions](DEMO_REGIONS.md), [interactive controls](../probe-em/README_interactive.md),
 and [window setup](../probe-em/README_windows.md).

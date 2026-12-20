@@ -27,7 +27,7 @@ def read_windows(path):
         if kind == 'overview':
             if not entry.get('seg_path'):
                 raise ValueError('An overview needs a seg_path precomputed directory')
-            for key in ('raw_path', 'seg_path', 'test_windows_path'):
+            for key in ('raw_path', 'seg_path', 'test_windows_path', 'nuclei_starter'):
                 if entry.get(key):
                     entry[key] = local(entry[key])
         elif kind == 'roi':
@@ -128,11 +128,11 @@ class WindowCollection:
                                         else self.models.labels)
                     review['model'] = session.model.preset or 'sam2'
                     review['runtime'] = session.model.runtime_label
-                    if session.model.backend == 'saem2':
+                    if session.model.backend == 'saem2' and not review.get('box_tracking'):
                         review['image_only'] = True
         return {'index': index, 'messages': feed.snapshot() if feed is not None else [], 'review': review}
 
-    def review_action(self, index, operation):
+    def review_action(self, index, operation, payload=None):
         actions = {'new-object': 'prompt-clear', 'accept': 'prompt-accept',
                    'confirm': 'prompt-merge-confirm', 'cancel': 'prompt-merge-cancel'}
         with self.lock:
@@ -151,6 +151,10 @@ class WindowCollection:
             session.set_model(self.models.get(key))
         elif operation.startswith('nucleus-') and hasattr(session, 'queue_action'):
             session.queue_action(operation)
+        elif operation.startswith('trace-') and hasattr(session, 'traces'):
+            session.traces.action(operation, payload)
+        elif operation == 'example-nuclei' and getattr(session, 'nuclei_example', None):
+            session.nuclei_example.toggle()
         else:
             raise ValueError('Unknown review action')
         return self.status(index)
@@ -220,7 +224,11 @@ def serve_windows(collection, bind='127.0.0.1', port=0, volumes=None):
                     parts = path.split('/')
                     if parts[-2] != 'review':
                         raise ValueError('Unknown review action')
-                    self.respond(200, collection.review_action(int(parts[-3]), parts[-1]))
+                    size = int(self.headers.get('Content-Length', 0))
+                    if not 0 <= size <= 4096:
+                        raise ValueError('Invalid review request size')
+                    payload = json.loads(self.rfile.read(size)) if size else None
+                    self.respond(200, collection.review_action(int(parts[-3]), parts[-1], payload))
                 except (ValueError, IndexError) as error:
                     self.respond(400, {'error': str(error)})
             elif path.startswith(prefix+'/api/windows/') and path.endswith('/retry'):

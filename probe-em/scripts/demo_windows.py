@@ -25,9 +25,13 @@ def main(argv=None):
     parser.add_argument('--no-starter-session', action='store_true',
                         help='Do not seed saved example prompts and traces into a fresh output directory')
     parser.add_argument('--model', choices=[*PRESETS, *IMAGE_PRESETS, 'microsam2', 'sam2'],
-                        help='Initial prediction model (default: MicroSAM2 Tiny). A checkpoint alone selects local SAM2.')
+                        help='Initial neuron model (P2 when available, otherwise MicroSAM2 Tiny). A checkpoint alone selects local SAM2.')
     parser.add_argument('--emneuron-dir', type=Path,
-                        help='Enable SAEM² section prediction with the extracted SAvEM3-models directory')
+                        help='Enable SAEM² section prediction and box tracking with the extracted SAvEM3-models directory')
+    parser.add_argument('--saem2-feature-cache', type=Path,
+                        help='Optional disk cache for ViT-H features (about 24 MiB per distinct section crop)')
+    parser.add_argument('--saem2-tracker', choices=['auto', 'sam2-tiny', 'microsam2-tiny', 'adjacent'], default='auto',
+                        help='Section boxes for SAEM² (default: SAM2 Tiny when available). Use adjacent without video weights.')
     parser.add_argument('--model-dir', type=Path, help='Model cache (default: ~/.cache/probe-em/models)')
     parser.add_argument('--checkpoint', help='Use a local checkpoint instead of downloading weights')
     parser.add_argument('--model-config', help='Hydra config for a custom SAM2 checkpoint')
@@ -79,7 +83,7 @@ def main(argv=None):
     from demo import build_viewer
     from probe_em.demo_alignment import map_points
     from probe_em.precomputed_files import PrecomputedFiles
-    from probe_em.overview import build_overview
+    from probe_em.overview import attach_overview_tracing, build_overview
     from probe_em.viewer_status import attach_toolbar_status
     neuroglancer.set_server_bind_address(bind_address=args.bind, bind_port=0)
     output.mkdir(parents=True, exist_ok=True)
@@ -101,10 +105,13 @@ def main(argv=None):
                 for number, (name, path) in enumerate(item['label_layers'].items())}
     try:
         models = WindowModels(args.model, args.checkpoint, args.model_config, args.model_dir,
-                              emneuron_dir=args.emneuron_dir, device=args.device,
+                              emneuron_dir=args.emneuron_dir, saem2_feature_cache=args.saem2_feature_cache,
+                              device=args.device, saem2_tracker=args.saem2_tracker,
                               sam2_runtime=args.sam2_runtime, onnx_dir=args.sam2_onnx_dir,
                               onnx_provider=args.onnx_provider, onnx_threads=args.onnx_threads,
                               feature_cache_mb=args.feature_cache_mb)
+        if not (args.model or args.checkpoint or args.model_config) and 'saem2-profile' in models.labels:
+            models.initial = 'saem2-profile'
         model = models.get(models.initial)
     except (OSError, ValueError) as error:
         parser.error(str(error))
@@ -127,6 +134,9 @@ def main(argv=None):
                 from probe_em.nucleus_session import NucleusSession
                 raw = NucleusRaw(sources['raw'], overview_info[index]['raw'])
                 nucleus_model = models.get(models.video_initial)
+                if item.get('nuclei_starter') and not args.no_starter_session:
+                    from probe_em.nucleus_example import seed_nuclei_review
+                    seed_nuclei_review(item['nuclei_starter'], folder/'interactive', raw, item['raw_path'])
                 NucleusSession(viewer, raw, nucleus_model, folder/'interactive', item['raw_path'],
                     options=NucleusOptions(box_size=args.nuclei_box_size, max_radius=args.nuclei_max_radius,
                         block_slices=args.nuclei_block_slices, empty_sections=args.nuclei_empty_sections),
@@ -139,6 +149,24 @@ def main(argv=None):
                                              preset=nucleus_model.preset,
                                              resolution_xyz_nm=[32, 32, 30],
                                              workers=args.nuclei_workers, auto_run=args.nuclei_auto_run)
+            elif supplied_dataset or item.get('review_mode') == 'neurons':
+                patches = []
+                if not item.get('raw_path'):
+                    for number, entry in enumerate(windows):
+                        if entry['kind'] == 'roi':
+                            mount = f'patch_{index}_{number}'
+                            path = Path(entry['local_dir'])/'raw'
+                            volumes.register(mount, path)
+                            patches.append((path, f'precomputed://{url}data/{mount}'))
+                # Patch-only and full overviews share coordinates, but use different raw sources.
+                review_dir = folder/('patches/interactive' if patches else 'interactive')
+                session = attach_overview_tracing(viewer, report, model, review_dir,
+                    raw_path=item.get('raw_path'), raw_url=sources.get('raw'), patches=patches,
+                    propagation_radius=args.propagate_radius, propagation_max_slices=args.propagate_max_slices)
+                if item.get('nuclei_starter') and not args.no_starter_session:
+                    from probe_em.nucleus_example import NucleiExample
+                    session.nuclei_example = NucleiExample(session, item['nuclei_starter'],
+                        folder/'nuclei_example', lambda path: volumes.publish(url, path))
             publish(viewer, report, folder, item, index)
             return viewer
         viewer, report = build_viewer(item['local_dir'], item.get('traced_ids', []), item['seed'],
@@ -186,10 +214,7 @@ def main(argv=None):
                     state.layers[name].object_alpha = .35 if name == 'ground_truth' else .8
             from probe_em.starter_session import restore_starter_view
             if not restore_starter_view(session, viewer.probe_em_starter_state):
-                if model.backend == 'saem2':
-                    session.status('SAEM² predicts one section with I. Switch to SAM2 or MicroSAM2 for V.')
-                else:
-                    session.status('D/F moves between sections. Add P/N points. I predicts and V propagates.')
+                session.status('Click a point or drag a box in XY. Turn Auto trace off for combined prompts with I or V.')
             report['interactive']['propagation_range_inclusive'] = session.propagation_range
             publish(viewer, report, folder, item, index)
         except BaseException:

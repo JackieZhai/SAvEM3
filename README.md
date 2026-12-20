@@ -16,10 +16,12 @@ and review tracing results in Neuroglancer. This repository implements
 | Match native MiRA-ZF outlines | SAEM² ZF2 | [Zebrafish annotations](models/README.md#zebrafish) |
 | Refine a zebrafish mask with positive and negative points | SAEM² ZF2 + C1 | [Corrections](docs/EMNEURON_INFERENCE.md#corrections) |
 | Predict membranes throughout a volume | SAvEM³ | [3D prediction](docs/EMNEURON_INFERENCE.md#volume) |
-| Propagate masks or review nuclei | MicroSAM2 Tiny by default | [Window browser](probe-em/README_windows.md) |
+| Trace across sections or review nuclei | SAEM² with video box prompts, SAM2 or MicroSAM2 | [Window browser](probe-em/README_windows.md) |
 
-The [five checkpoints](models/README.md) are packaged in
-`SAvEM3-models.zip`. Look for the archive under [Releases](https://github.com/JackieZhai/SAvEM3/releases).
+The [weight loader](models/README.md#installation) accepts the five
+checkpoints in an extracted `SAvEM3-models` folder or a combined
+`EMNeuron-Recommended` kit. You can [view the saved examples](#explore-fish-x-in-neuroglancer)
+without model files.
 The four SAEM² decoders share a separate HQ-SAM ViT-H encoder.
 The 3D student runs on its own.
 
@@ -48,18 +50,26 @@ to turn membrane probabilities into neuron instances.
 ## Explore Fish-X in Neuroglancer
 
 Follow [Probe-EM installation](probe-em/INSTALL.md) in a separate environment.
-Five process windows, reference labels and a starter session are included.
+The repository includes five process windows with eight **SAEM² P2** traces,
+55 point prompts and 11 boxes. **Show nuclei** displays 600 centers and 599
+saved labels in the overview. Two centers share one label after a merge.
 
 ~~~bash
 python probe-em/scripts/demo_windows.py --dataset examples \
   --output-dir .cache/fish-x-review --open
 ~~~
 
-Keep the server running. In a process window, press **P** to add a positive
-point, **N** to exclude an area and **I** to predict. Press **C** to save.
-The first MicroSAM2 prediction downloads its weights. To use the local
-SAEM² decoders, follow [model selection](probe-em/README_windows.md#local-saem2-section-models).
-The [full volume and nucleus overview](docs/LC_NE_TEST.md) need additional data.
+In an XY panel, click to trace from a point or enable **Box** and drag a
+rectangle. Each gesture queues a separate object. Turn **Auto trace** off
+to combine a box with positive (**P**) and negative (**N**) points. Press
+**I** for a section or **V** for a volume. **C** saves completed previews.
+
+To run the same model as the saved traces, [install the local SAEM²
+weights](probe-em/README_windows.md#local-saem2-section-models) and add
+`--emneuron-dir ../SAvEM3-models`. P2 predicts the profiles and SAM2 Tiny
+proposes boxes across sections. Without the local weights, new predictions
+use MicroSAM2 Tiny by default. The [full overview and editable nuclei
+view](docs/LC_NE_TEST.md) use additional raw data.
 
 ## Repository layout
 

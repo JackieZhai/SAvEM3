@@ -37,5 +37,8 @@ class PredictorCache:
             self._video = build_sam2_video_predictor(
                 sam2_config_name(self.model_config), self.checkpoint, device=self.device,
                 apply_postprocessing=not self.microsam2)
+            # SAM2's optional connected-component extension runs only on CUDA.
+            if not self.device.startswith('cuda'):
+                self._video.fill_hole_area = 0
             self.acceleration.install(self._video)
         return self._video

@@ -217,3 +217,4 @@ repro/sampling_manifest_local.json
 !probe-em/examples/fish_x_lc_ne/neuron_30005.zip
 !probe-em/examples/fish_x_lc_ne/lc.zip
 !probe-em/examples/fish_x_lc_ne/starter_session.zip
+!probe-em/examples/fish_x_lc_ne/nuclei_session.zip

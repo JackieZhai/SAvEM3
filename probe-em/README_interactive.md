@@ -1,107 +1,103 @@
 # Interactive segmentation
 
-Place positive and negative points in Neuroglancer, predict an image or a short
-volume, and save the reviewed mask. Use the [Fish-X LC-NE Test window browser](README_windows.md)
-for the supplied test data.
+Use the [Fish-X LC-NE Test window browser](README_windows.md) to trace
+neurons in the overview or any of the five process windows. The
+[nucleus workflow](README_nuclei.md) has its own queue and controls.
 
-## Controls
+## Trace with a point or a box
+
+Zoom in on the XY panel. In the bundled overview, work inside one of the
+five yellow boxes. The full overview has raw data throughout the volume.
+
+1. With **Points** on, click inside a profile. With **Box** on, press at
+   one corner, drag across the profile and release at the opposite corner.
+   The two switches are independent. If both are on, clicks place points
+   and drags draw boxes. **Esc** cancels a box. Turn **Box** off to pan.
+2. With **Auto trace** on, each gesture queues a separate object. Keep
+   placing prompts while earlier objects run. Each mask and its mesh
+   appear as a preview. Open **Queue** to locate, show, hide, stop, retry,
+   remove or confirm individual traces.
+3. Press **C** to save ready previews, including hidden ones. Running jobs
+   continue. The next object has its own ID, color and prompt history.
+
+**Points** and **Auto trace** start on. **Box** starts off. Turn **Points**
+off to inspect the image without adding an object on each click.
+
+## Refine one object
+
+Turn **Auto trace** off to combine several clicks and a box. Draw a box,
+press **P** over the target and **N** over an unwanted neighbor. Press
+**I** to inspect this section. Correct the boundary with more points and
+rerun **I**, or press **V** to trace the volume. **P/N** always add manual
+points, even with automatic tracing enabled. Each prompted section needs
+a positive point or a box. Use at most one box per object on a section.
 
 | Action | Key |
 | --- | --- |
-| Add a positive point inside the target | **P** |
-| Add a negative point on an unwanted region | **N** |
-| Predict the current section | **I** |
-| Previous / next Z section | **D / F** |
-| Set first / last propagation section | **B / E** |
-| Propagate through the selected range with MicroSAM2 or SAM2 | **V** |
-| Cancel a running task | **X** |
-| Undo the last point added with P/N | **U** |
-| Save the current object and its points, then start another | **C** |
-| Accept/save all objects as one combined mask | **Y**, then two confirmations |
-| Confirm the next acceptance step / cancel acceptance | **Enter / Esc** |
-| Toggle local realignment | **R** |
-| Restore reference result selections | **Shift+R** |
+| Add a positive or negative point at the cursor | **P / N** |
+| Predict the current section or trace the prompted sections | **I / V** |
+| Previous or next Z section, including while panning | **D / F** |
+| Set the first or last section of an inclusive range | **B / E** |
+| Request cancellation of active predictions | **X** |
+| Undo the last manual prompt, or remove the latest queued object when no manual edits remain | **U** |
+| Keep ready objects and a valid manual preview as separate objects | **C** |
+| Toggle local realignment in a process window | **R** |
+| Restore reference result selections in a process window | **Shift+R** |
+| Combine saved objects in a process window | **Y**, then **Enter** twice |
 
-Click the XY panel for keyboard focus. Hover over the image when placing P/N
-points. Press letter keys without Shift unless explicitly shown. D/F also works
-while dragging, including Shift-drag, and stops at the cached volume bounds.
-Text editing does not move sections.
-
-The active object's color identifies `positive_points`; `negative_points` are red.
-Their annotation tabs support manual edits and deletion. Each prompted section
-needs at least one positive point. Active points across sections describe the same
-object. Switching sections retains points.
-
-## Multiple objects and final acceptance
-
-Predict an object with I or V, then press **C** or click **New object (C)**.
-The finished mask remains in its own layer, such as `sam_object_001`. Its positive
-and negative points are retained as `sam_object_001_positive_points` and
-`sam_object_001_negative_points`. Only nonempty point layers are saved and
-restored; an object without negative points has no saved negative-point layer.
-A fresh pair of active point layers starts the
-next object in a different color. Its predictions use only its own active points
-and mask history. C requires a valid preview; unfinished or changed prompts are
-retained until you run I or V again.
-
-Repeat for additional objects. When ready, press **Y** or click **Accept/save (Y)**.
-This includes all saved objects in the current window and the current valid
-preview, if present. Press **Enter** for confirmation 1/2, then press **Enter**
-again for confirmation 2/2; the toolbar also provides confirmation buttons.
-**Esc** or **Cancel** aborts without discarding objects, points or the preview.
-Editing active points cancels the pending acceptance; confirmations expire after
-60 seconds. Holding a key does not supply both confirmations.
-
-The final native-grid union is saved and shown as `sam_final`. Individual mask
-layers are hidden to show the union, but remain available, and every object's
-point layers are kept. The original per-object files remain available as well.
-Overlapping voxels appear once in the union; gaps are not filled. Each test window
-has an independent object collection. Starting another object uses a new color
-and hides the previous final overlay.
-
-## Image prediction
-
-The [optional SAEM² section models](README_windows.md#local-saem2-section-models)
-use the points on the current section. For a correction session, choose
-`saem2-signed`. ZF2 handles one positive point. C1 handles all points from
-the second click onward. Switch to a video model before pressing **V**.
-
-Add points and press I. Placing a point alone does not run inference. With MicroSAM2 or SAM2,
-the controller checks point agreement and evaluates refinement candidates when
-a prediction includes a negative point or misses a positive point. The toolbar
-reports unresolved point conflicts. Inspect the boundary as well as those counts.
-
-Add or move points and press I again to refine the result. The controller reuses
-image features and compatible mask history for that object and section. Editing
-or removing an earlier point invalidates incompatible history.
+Hover over the target in the XY panel when pressing **P/N**. Letter keys
+use no modifier unless shown. The active object's color identifies its
+positive points and boxes. Negative points are red. Moving between sections
+keeps manual prompts together. Press **C** after **I** or **V** to retain
+the result and start another manual object.
 
 ## Volume propagation
 
-Move to the first section and press B, then the last section and press E. Bounds
-are inclusive and must contain all annotated sections. The window browser permits
-up to 64 sections by default; its initial range is the current section plus four
-on either side, or the saved range when loading a starter session. Each process
-window contains 63 sections.
+The default range extends up to four sections on either side of the
+prompted sections. **B/E** sets fixed bounds for subsequent traces.
+Include all prompted sections and stay within the available raw data.
+The window browser permits 64 sections per trace by default. Each process
+window contains 63. Use **Queue → Reset B/E** to follow the prompts again.
 
-Press V to predict the selected volume. For each prompted section, V reuses its
-matching I result or computes an image prediction automatically. These corrected
-masks initialize video memory. Prompted sections retain their native image
-masks. The tracker predicts the remaining sections. I is optional before V.
+The overview reads an 8 × 8 × 30 nm crop up to 512 × 512 pixels around
+the prompts. Keep the prompts for one trace within this field of view.
+A process window uses its local realignment when enabled. The frame is
+fixed when the job starts. **R** changes the display while the job runs.
+Saved coordinates always refer to the native grid.
 
-The window browser defaults to **MicroSAM2 Tiny**. Changing the
-[prediction model](README_windows.md#prediction-models) keeps the current
-preview and points. The next **I** or **V** run computes its own conditioning
-masks. MicroSAM2 uses lossless PNG frames for process windows.
+- With the [SAEM² models](README_windows.md#local-saem2-section-models),
+  the decoder predicts the prompted sections. By default video memory
+  proposes boxes for other sections. The decoder uses the tracked shape as
+  an additional prompt when needed. Inspect any abrupt narrowing or early
+  stop near a branch.
+  The adjacent-section tracker is available with `--saem2-tracker adjacent`.
+- MicroSAM2 and SAM2 use the prompted masks to initialize video memory.
+  For manual point corrections, inspect **I** and any reported point
+  conflicts. **V** can also compute the conditioning masks directly.
 
-Inspect several unprompted sections with D/F. Add P/N points on a problematic
-section and run V again. Each run starts fresh temporal memory. X cancels a job;
-C saves that object's complete volume preview and starts the next object.
-Y performs final acceptance as described above. Each prediction follows one object within the
-selected range and may still merge, split, or lose thin processes.
+Inspect several unprompted sections with **D/F**, especially where a thin
+process branches or touches another profile. A trace can lose the target
+or include a neighbor. For corrections, add manual prompts at the problem
+section and rerun **V**. Check any early stop reported in **Queue**.
+Changing the [prediction model](README_windows.md#prediction-models)
+keeps the prompts and existing results. Each queued job uses the model
+selected at submission.
 
-Local realignment selects the video coordinate frame when V starts. Toggling R
-while a job runs changes the display, not that job's inputs. Saved masks always
-use the source cache's native grid.
+## Multiple objects and final acceptance
+
+Each saved object has its own mask, for example `sam_object_001`. Its
+nonempty annotation layers have suffixes `_positive_points`,
+`_negative_points` and `_boxes`. **C** preserves the prompts. A trace
+without negative points has no saved negative-point layer.
+
+In a process window, confirm or remove remaining queue entries before
+pressing **Y** or clicking **Accept/save (Y)**. Check the object count.
+Press **Enter** twice or use both confirmation buttons to include the saved
+objects and any valid manual preview. **Esc** cancels. Confirmation expires
+after 60 seconds. The combined mask appears in `sam_final`. Individual
+masks are hidden, and the original files and annotations remain available.
+The union counts overlapping voxels once and leaves gaps intact. Overview
+traces stay separate so distant crops can be stored independently.
 
 ## Standalone session
 
@@ -136,37 +132,36 @@ on the first inference action. See [INSTALL.md](INSTALL.md) for dependencies.
 
 ## Saved results
 
-The supplied five-window demo loads [bundled example reviews](examples/fish_x_lc_ne/README.md)
-into fresh output directories. Their masks and point layers are already saved;
-add points to trace the next object in a new color. Use `--no-starter-session`
-with a new output directory to begin without the example objects. Existing
-review directories are never replaced by the starter session.
+The [eight bundled traces](examples/fish_x_lc_ne/README.md) load into
+fresh process reviews. Use `--no-starter-session` with a new output
+directory to start empty. Existing reviews take priority.
 
-Predictions are stored beneath `OUTPUT/interactive/` in standalone sessions,
-`OUTPUT/neuron_<ID>/interactive/` for the supplied Fish-X LC-NE Test options,
-or `OUTPUT/window_NNN/interactive/` for custom window manifests.
-
-| Path | Contents |
+| Session | Review path under `OUTPUT/` |
 | --- | --- |
-| `prediction_*/prediction.npz` | Native `mask_yx`, input image, points, labels, display transform, and refinement data |
-| `propagation_*/prediction.npz` | Native `mask_zyx`, absolute `frame_z`, processed flags, points, and labels |
-| `propagation_*/frames/` | Encoded input frames used by the video predictor |
-| `metadata.json` in each job | Model settings, hashes, geometry, point checks, and status |
-| `accepted.json` in each saved object job | Object ID, color and retained native point annotations |
-| `review_objects.json` | Saved object collection, native geometry and next object ID |
-| `object_*/prediction.npz` | Bundled starter masks and point arrays in native coordinates |
-| `session.json` | Starter view, layer visibility, and propagation range |
-| `merge_*/prediction.npz` | Final combined native `mask_zyx` and absolute `frame_z` |
-| `merge_*/metadata.json` and `accepted.json` | Final acceptance and source-object records |
+| Process window | `neuron_<ID>/interactive/` |
+| Overview with five raw patches | `overview/patches/interactive/` |
+| Full overview | `overview/interactive/` |
+| Custom process window | `window_NNN/interactive/` |
+| Standalone | `interactive/` |
 
-Read NPZ files with `allow_pickle=False`. Points use absolute XYZ voxel units;
-model masks use YX or ZYX order. Image inference uses native raw pixels, with
-annotation coordinates mapped back from the displayed field. Z selects the
-containing voxel cell. Duplicate contradictory points and out-of-bounds points
-are rejected.
+| File | Contents |
+| --- | --- |
+| `prediction_*/prediction.npz` | Native `mask_yx` or `mask_zyx`, prompts and crop coordinates for bounded traces |
+| `propagation_*/prediction.npz` | Manual video propagation with `mask_zyx`, `frame_z`, processed flags and points |
+| `metadata.json` in each job | Model, geometry and prediction details |
+| `accepted.json` in each saved job | Object ID, color and native annotations |
+| `review_objects.json` | Saved objects, grid and next ID |
+| `pending_neurons.json` | Unconfirmed automatic traces and their prompts |
+| `object_*/prediction.npz` and `session.json` | Bundled masks, prompts and initial view |
+| `merge_*/prediction.npz` | Combined native `mask_zyx` and absolute `frame_z` |
 
-Cancelled, failed, or stale predictions are not published as valid previews.
-Saved objects and their point layers reload when reopening the same source and
-output directory. Unfinished active prompts are retained during window switching;
-they are not automatically restored after restarting the Python server.
-The original raw and label volumes remain separate from review outputs.
+Load NPZ files with `allow_pickle=False`. Points use absolute XYZ voxel
+coordinates. Each `boxes_xyz` row is `[x0, y0, x1, y1, z]` with a one-section
+XY rectangle. The upper XY boundaries are exclusive. Overview masks use
+the stored `voxel_offset_xyz` to locate the crop. Array order is YX for
+images and ZYX for volumes.
+
+Switching windows retains manual edits. Save them with **C** before
+stopping Python. Reopening the same source and output restores saved
+objects and queued previews. Use **Retry** for interrupted jobs. Source
+raw and label volumes are unchanged.

@@ -29,10 +29,24 @@ regardless of the display zoom. It uses the released dataset's alignment without
 an additional local realignment. Layout, axes, and slice display follow the demo
 defaults: `4panel-alt`, axes on, and `showSlices=false`.
 
+## Saved example
+
+A fresh review opens the [bundled nucleus example](examples/fish_x_lc_ne/README.md)
+with **600 positive centers and 599 saved labels**. These masks were traced
+with **MicroSAM2 EM nuclei (Small)**. Label 475 includes component 388.
+Both original centers and masks are retained. The labels and multiresolution
+meshes are generated locally from the compressed crops. You can place new
+centers while the initial export runs.
+
+To start empty, add `--no-starter-session` with a new `--output-dir`.
+Opening an existing review restores your own edits. In the `examples` and
+`full` neuron overviews, **Show nuclei** displays a read-only copy of the
+example. Use `--dataset nuclei` to edit your local nucleus review.
+
 ## Choose a model
 
 Nucleus segmentation uses a video model. The [local SAEM² decoders](README_windows.md#local-saem2-section-models)
-remain available in process windows only.
+are available for neuron tracing in the overview and process windows.
 
 **MicroSAM2 Tiny** is the default. Select **MicroSAM2 EM nuclei (Small)** for
 the model trained on EM nuclei, or add `--model microsam2-em-nuclei` at launch.

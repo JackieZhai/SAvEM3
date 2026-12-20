@@ -11,11 +11,16 @@ python probe-em/scripts/demo_windows.py --dataset examples \
   --output-dir .cache/fish-x-review --open
 ~~~
 
-Open one of the five process windows in the selector. Add a positive point
-with **P**, exclude an area with **N** and run **I**. Use **C** to save an
-object. A fresh review includes eight objects and 55 points. To start blank,
-pass `--no-starter-session` with a new output directory. Reusing the directory
-restores saved objects.
+Trace in the XY panel of the overview or a process window. **Points**
+enables click prompts. Enable **Box**, drag over a profile and release.
+Each gesture queues a separate trace. Turn **Auto trace** off to combine
+a box with **P/N** points, then press **I** for this section or **V** for
+the volume. **C** saves ready objects and their prompts.
+
+Fresh directories include eight P2 objects, 55 points and 11 boxes.
+**Show nuclei** displays the optional example with 600 centers and
+599 labels. To start blank, use `--no-starter-session` with a new output
+directory. Existing reviews take priority.
 
 | Option | What to provide |
 | --- | --- |
@@ -23,10 +28,12 @@ restores saved objects.
 | `--dataset full` | Set `--data-root` to the [seven extracted volumes](../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face) |
 | `--dataset nuclei` | Set `--data-root` to the raw overview with its 32 × 32 × 30 nm scale and metadata |
 
-MicroSAM2 Tiny is the default. The [model selector](README_windows.md#prediction-models)
-also offers MicroSAM2 EM nuclei (Small) and SAM2 Tiny. For section masks,
-[add the four SAEM² decoders](README_windows.md#local-saem2-section-models).
-Keep a video model selected for **V** propagation and nucleus review.
+The [model selector](README_windows.md#prediction-models) offers MicroSAM2
+Tiny, MicroSAM2 EM nuclei (Small) and SAM2 Tiny. [Add the four SAEM²
+decoders](README_windows.md#local-saem2-section-models) to use P2 by default
+for neuron tracing. SAM2 Tiny proposes the cross-section boxes for P2.
+Without local SAEM² weights, new objects use MicroSAM2 Tiny by default.
+Nucleus segmentation uses video models.
 
 ## Guides
 

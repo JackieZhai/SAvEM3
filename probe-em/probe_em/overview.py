@@ -134,3 +134,42 @@ def build_overview(item, windows, raw_info, seg_info, raw_url, seg_url,
               'label_layers': list(label_sources),
               'meshes': 'Precomputed meshes supplied with the dataset'}
     return viewer, report
+
+
+def attach_overview_tracing(viewer, report, model, output, *, raw_path=None, raw_url=None, patches=(),
+                            propagation_radius=4, propagation_max_slices=64):
+    """Keep overview prediction in native coordinates and read only a bounded crop.
+
+    Bundled examples contribute separate spatially positioned image sources.
+    A full overview instead reads directly from its first precomputed scale.
+    """
+    from probe_em.interactive import InteractiveSession
+    from probe_em.neuron_tracing import OverviewRaw
+
+    resolution = report['resolution_xyz_nm']
+    if not np.allclose(resolution, (8, 8, 30)):
+        raise ValueError('Fish-X tracing requires an 8 × 8 × 30 nm overview')
+    windows = []
+    for path, _ in patches:
+        scale, origin, size = geometry(json.loads((Path(path)/'info').read_text()))
+        if not np.allclose(scale, resolution):
+            raise ValueError('Overview patches must match the native raw scale')
+        windows.append((origin.astype(int), size.astype(int), path))
+    if raw_path is None:
+        if not windows:
+            raise ValueError('Supply overview raw data or test window patches')
+        with viewer.txn() as state:
+            state.layers['raw'] = neuroglancer.ImageLayer(source=[url for _, url in patches])
+            state.layers['lc'].selected_alpha = .25
+    raw = OverviewRaw(report['voxel_offset_xyz'], report['shape_xyz'], source=raw_url or raw_path, windows=windows)
+    session = InteractiveSession(viewer, raw, raw.offset, resolution, None, raw.shape, raw.offset,
+                                 {'aligned': False}, output, {'model': model},
+                                 source=raw_path or report['seg_source'],
+                                 propagation_radius=propagation_radius,
+                                 propagation_max_slices=propagation_max_slices)
+    viewer.probe_em_interactive = session
+    report['interactive'] = dict(enabled=True, mode='neurons', preset=model.preset,
+                                 crop_size_xy=raw.side, raw_patches=len(windows))
+    set_status(viewer, 'overview-navigation', 'D/F moves between sections. Trace at native resolution in ' +
+               ('any raw region.' if raw_path else 'one of the five yellow test windows.'))
+    return session

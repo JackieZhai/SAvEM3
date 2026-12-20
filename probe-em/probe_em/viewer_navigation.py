@@ -29,6 +29,8 @@ class _NavigationContentSource:
                 config['review_controls'] = True
                 if getattr(session, 'object_label', None) == 'nucleus':
                     config['nucleus_controls'] = True
+                elif hasattr(session, 'traces'):
+                    config['neuron_controls'] = True
             return json.dumps(config).encode(), 'application/json'
         data, content_type = self.base.get(name, query)
         if name in ('', 'index.html') and 'text/html' in content_type:

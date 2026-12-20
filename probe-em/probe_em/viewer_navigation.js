@@ -92,6 +92,113 @@
         }, true);
         send('nucleus-picking-ready', {enabled: false});
       }
+    }
+    if (config.neuron_controls && parent !== window && document.referrer) {
+      const origin = new URL(document.referrer).origin;
+      const send = (type, data = {}) => parent.postMessage({type, ...data}, origin);
+      let modes = {}, gesture, pointer;
+      const outline = document.createElement('div');
+      outline.style.cssText = 'position:fixed;pointer-events:none;z-index:10000;box-sizing:border-box;' +
+        'border:1.5px solid #65f8ce;background:#41ffbd19;box-shadow:0 0 0 1px #0008;';
+      const reset = () => { gesture = null; outline.remove(); };
+      window.addEventListener('message', event => {
+        if (event.source !== parent || event.origin !== origin || event.data?.type !== 'neuron-modes') return;
+        const next = event.data;
+        if (['point','box','auto','aligned'].some(key => next[key] !== modes[key])) reset();
+        modes = next;
+        document.documentElement.classList.toggle('drawing-neuron-box', modes.box);
+      });
+      // Use the XY panel's actual inverse view matrix. Picked annotations or
+      // selected meshes can snap mouseState.position to a different section.
+      function projection(panel) {
+        const el = panel.element, rect = el.getBoundingClientRect();
+        const p = panel.sliceView.projectionParameters.value;
+        if (!p || Math.abs(p.viewportNormalInGlobalCoordinates[2]) < .99999 ||
+            !el.clientWidth || !el.clientHeight || !p.width || !p.height) return;
+        // A previous prediction may replace the panel DOM during this drag.
+        // Keep every corner in the frame that the user started drawing on.
+        const cx = rect.left+el.clientLeft+el.clientWidth/2, cy = rect.top+el.clientTop+el.clientHeight/2;
+        const sx = p.width/el.clientWidth, sy = p.height/el.clientHeight;
+        const m = Array.from(p.invViewMatrix), z = Math.floor(p.globalPosition[2]);
+        if (!m.every(Number.isFinite) || !Number.isFinite(z)) return;
+        return (clientX,clientY) => {
+          const dx = (clientX-cx)*sx, dy = (clientY-cy)*sy;
+          return [m[12]+dx*m[0]+dy*m[4], m[13]+dx*m[1]+dy*m[5], z];
+        };
+      }
+      const plain = e => !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+      const xyPanel = el => Array.from(window.viewer?.display.panels ?? [])
+        .find(p => p.element === el?.closest?.('.neuroglancer-rendered-data-panel') && p.sliceView);
+      const remember = e => { pointer = {x:e.clientX, y:e.clientY}; };
+      document.addEventListener('pointermove', remember, true);
+      document.addEventListener('pointerleave', () => { pointer = null; });
+      document.addEventListener('pointerdown', e => {
+        remember(e);
+        reset();
+        if (!(modes.point || modes.box) || !plain(e) || e.button !== 0 || !e.isPrimary) return;
+        const el = e.target.closest?.('.neuroglancer-rendered-data-panel');
+        if (!el || e.target.closest('button,input,textarea,select,a,[contenteditable=true]')) return;
+        const panel = xyPanel(el);
+        const project = panel && projection(panel);
+        if (!project) return;
+        gesture = {project, start:project(e.clientX,e.clientY), x:e.clientX, y:e.clientY, id:e.pointerId};
+        if (modes.box) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          el.setPointerCapture(e.pointerId);
+          el.focus({preventScroll:true});
+        }
+      }, true);
+      document.addEventListener('pointermove', e => {
+        if (!modes.box || !gesture || gesture.id !== e.pointerId || !press?.dragged) return;
+        const {x,y} = gesture;
+        outline.style.left = Math.min(e.clientX,x)+'px';
+        outline.style.top = Math.min(e.clientY,y)+'px';
+        outline.style.width = Math.abs(e.clientX-x)+'px';
+        outline.style.height = Math.abs(e.clientY-y)+'px';
+        if (!outline.isConnected) document.body.append(outline);
+      }, true);
+      document.addEventListener('pointerup', e => {
+        remember(e);
+        if (!gesture || gesture.id !== e.pointerId) return;
+        const {project,start,x,y} = gesture;
+        reset();
+        if (!plain(e) || e.button !== 0) return;
+        if (Math.floor(window.viewer.navigationState.position.value[2]) !== start[2]) return;
+        const end = project(e.clientX, e.clientY);
+        const common = {aligned:modes.aligned, auto:modes.auto};
+        if (press?.dragged || Math.hypot(e.clientX-x,e.clientY-y) > 3) {
+          if (!modes.box || Math.min(Math.abs(e.clientX-x),Math.abs(e.clientY-y)) < 2) return;
+          const corners = [start, end, project(x, e.clientY), project(e.clientX, y)];
+          const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
+          send('neuron-prompt', {...common, kind:'box',
+            coordinates:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys),start[2]]});
+        } else if (modes.point) {
+          send('neuron-prompt', {...common, kind:'point', coordinates:start});
+        }
+      }, true);
+      document.addEventListener('pointercancel', reset, true);
+      window.addEventListener('blur', () => { reset(); pointer = null; });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' || e.code === 'KeyR' || e.code === 'KeyD' || e.code === 'KeyF') reset();
+        if (!pointer || !plain(e) || e.isComposing || e.target.isContentEditable ||
+            e.target.closest?.('input,textarea,select') || !['KeyP','KeyN'].includes(e.code)) return;
+        // A new layer can temporarily move focus to the body and invalidate
+        // picking. Read the actual cursor and serialize P/N with click gestures.
+        const panel = xyPanel(document.elementFromPoint(pointer.x, pointer.y));
+        const project = panel && projection(panel);
+        const coordinates = project && project(pointer.x, pointer.y);
+        if (!coordinates || typeof modes.aligned !== 'boolean') return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.repeat || gesture) return;
+        panel.element.focus({preventScroll:true});
+        send('neuron-prompt', {aligned:modes.aligned, auto:false, kind:'point',
+                               label:e.code === 'KeyP' ? 1 : 0, coordinates});
+      }, true);
+      send('neuron-ready');
+    }
+    if (config.neuron_controls || config.nucleus_controls) {
       // New preview tabs must not move a slice under the user's next click.
       const style = document.createElement('style');
       style.textContent = `
@@ -100,7 +207,8 @@
           scrollbar-width:thin; overscroll-behavior-x:contain;
         }
         .neuroglancer-layer-panel > * { flex-shrink:0; }
-        .picking-nucleus-ids .neuroglancer-rendered-data-panel { cursor:crosshair; }
+        .picking-nucleus-ids .neuroglancer-rendered-data-panel,
+        .drawing-neuron-box .neuroglancer-rendered-data-panel { cursor:crosshair; }
       `;
       document.head.append(style);
     }

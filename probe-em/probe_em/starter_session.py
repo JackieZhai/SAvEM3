@@ -32,6 +32,15 @@ def seed_review(source, destination, raw, offset, resolution, raw_source):
     for annotations in [state['active_annotations'], *(r['annotations'] for r in review.objects.values())]:
         ids = set()
         for annotation in annotations:
+            if 'box' in annotation and annotations is not state['active_annotations']:
+                box = np.asarray(annotation['box'], float)
+                if (annotation['id'] in ids or 'point' in annotation or 'label' in annotation
+                        or box.shape != (5,) or not np.isfinite(box).all() or box[4] != int(box[4])
+                        or np.any(box[:2] < offset[:2]) or np.any(box[:2] >= box[2:4])
+                        or np.any(box[2:4] > np.add(offset[:2], raw.shape[:2])) or not low <= box[4] <= high):
+                    raise ValueError('Invalid native starter box')
+                ids.add(annotation['id'])
+                continue
             point = np.asarray(annotation['point'], float)
             if (annotation['id'] in ids or annotation['label'] not in (0, 1)
                     or point.shape != (3,) or not np.isfinite(point).all()
@@ -103,6 +112,6 @@ def restore_starter_view(session, saved):
                             # Neuroglancer serializes uint64 IDs as decimal strings.
                             value = [int(segment) for segment in value]
                         setattr(state.layers[name], attribute, value)
-    session.status(f'Loaded {len(session.review_objects.objects)} saved example objects and their points. '
-                   'Add points for the next object.')
+    session.status(f'Loaded {len(session.review_objects.objects)} saved example objects and their prompts. '
+                   'Click or draw a box to trace another object.')
     return True

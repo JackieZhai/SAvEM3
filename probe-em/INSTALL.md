@@ -51,7 +51,7 @@ See [inference settings](docs/acceleration.md) for optional ONNX Runtime and CPU
 
 ## Optional SAEM2 section models
 
-For [local section prediction](README_windows.md#local-saem2-section-models),
+For [local neuron tracing](README_windows.md#local-saem2-section-models),
 install the extra packages below and follow the [weight setup](../models/README.md#installation).
 The four decoders share a single HQ-SAM ViT-H file.
 
@@ -59,7 +59,18 @@ The four decoders share a single HQ-SAM ViT-H file.
 python -m pip install -r probe-em/requirements-saem2.txt
 python -m pip check
 python -m repro.emneuron.weights ../SAvEM3-models --encoder
+python probe-em/scripts/demo_windows.py --dataset examples \
+  --emneuron-dir ../SAvEM3-models --model saem2-profile \
+  --output-dir .cache/fish-x-review --open
 ~~~
+
+This selects SAEM² P2 for neuron tracing. The default tracker uses
+SAM2 Tiny to propose boxes between prompted sections. Add
+`--saem2-tracker adjacent` for a local tracker without video weights.
+An optional `--saem2-feature-cache PATH` reuses the ViT-H features of
+identical image crops across sessions. Budget about 24 MiB per distinct
+section when enabling this cache. The saved examples are visible without
+loading any model weights.
 
 ## Configuration
 

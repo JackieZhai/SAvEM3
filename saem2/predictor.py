@@ -29,11 +29,12 @@ class SAEM2Predictor:
             self.gray = torch.as_tensor(image.mean(axis=-1, dtype=np.float32), device=self.backbone.device)
 
     @torch.inference_mode()
-    def predict(self, point_coords=None, point_labels=None, box=None):
+    def predict(self, point_coords=None, point_labels=None, box=None, *, mask_logits=None):
         """Return native-YX masks and membrane probabilities, not IoU scores.
 
         Input prompts use original-image XY coordinates. Inference uses SAM's
         aspect-preserving resize/padding; native output coordinates are restored.
+        Optional native YX logits provide a dense prior alongside a box or points.
         The historical decoder has no calibrated quality head for its new masks.
         """
         predictor = self.backbone
@@ -64,7 +65,19 @@ class SAEM2Predictor:
             boxes = torch.as_tensor(box, dtype=torch.float32, device=predictor.device)[None]
         if points is None and boxes is None:
             raise ValueError('Provide point or box prompts explicitly')
-        sparse, dense = predictor.model.prompt_encoder(points=points, boxes=boxes, masks=None)
+        masks = None
+        if mask_logits is not None:
+            logits = np.asarray(mask_logits, dtype=np.float32)
+            if logits.shape != predictor.original_size or not np.isfinite(logits).all():
+                raise ValueError('Mask logits must be finite and match the native image shape')
+            # SAM aligns the image to the top left of a square encoder canvas.
+            h, w = logits.shape
+            side = max(h, w)
+            padded = torch.nn.functional.pad(torch.from_numpy(np.ascontiguousarray(logits))[None, None],
+                                             (0, side-w, 0, side-h), value=-12.)
+            masks = torch.nn.functional.interpolate(
+                padded, size=predictor.model.prompt_encoder.mask_input_size, mode='area').to(predictor.device)
+        sparse, dense = predictor.model.prompt_encoder(points=points, boxes=boxes, masks=masks)
         sam, hq, membrane = self.decoder(
             predictor.features, predictor.model.prompt_encoder.get_dense_pe(),
             sparse[:, None], dense[:, None], False, False, predictor.interm_features)

@@ -220,11 +220,106 @@ def test_bundled_starter_masks_and_annotations_match_all_five_raw_volumes(prepar
         assert saved['neuron_id'] == counts['neuron'] == window['seed']
         assert len(restored.objects) == counts['objects']
         annotations = [a for result in restored.objects.values() for a in result['annotations']]
-        assert sum(a['label'] == 1 for a in annotations) == counts['positive']
-        assert sum(a['label'] == 0 for a in annotations) == counts['negative']
+        assert sum(a.get('label') == 1 for a in annotations) == counts['positive']
+        assert sum(a.get('label') == 0 for a in annotations) == counts['negative']
+        assert sum('box' in a for a in annotations) == counts['boxes']
+        for result in restored.objects.values():
+            import numpy as np
+            meta = json.loads((result['folder']/'metadata.json').read_text())
+            assert meta['preset'] == 'saem2-profile' and meta['active_decoder'] == 'P2'
+            assert meta['method'] == 'saem2_video_boxes' and meta['tracker']['preset'] == 'sam2-tiny'
+            boxes = [a['box'] for a in result['annotations'] if 'box' in a]
+            with np.load(result['folder']/'prediction.npz', allow_pickle=False) as data:
+                np.testing.assert_array_equal(data['boxes_xyz'], boxes)
+                assert set(data['boxes_xyz'][:, 4]) == set(data['points_xyz'][:, 2])
+                covered = set(data['boxes_xyz'][:, 4]) | {s['z'] for s in meta['steps']}
+                assert covered == set(data['frame_z'][data['mask_zyx'].any((1, 2))])
         totals[0] += len(restored.objects)
-        totals[1] += len(annotations)
+        totals[1] += sum('point' in a for a in annotations)
     assert totals == [8, 55]
+
+
+def test_nucleus_example_round_trip_keeps_merged_center_and_never_replaces_work(prepared, tmp_path):
+    pytest.importorskip('neuroglancer')
+    from types import SimpleNamespace
+    from probe_em.nucleus_example import seed_nuclei_review
+    from probe_em.nucleus_review import NucleusReview
+
+    _, path = prepared
+    windows, _ = read_windows(path)
+    sample = windows[0]['nuclei_starter']
+    raw = SimpleNamespace(shape=(2160, 2040, 1583), offset=(48, 72, 0))
+    output = tmp_path/'interactive'
+    assert seed_nuclei_review(sample, output, raw, 'local')
+    review = NucleusReview(output, raw, 'local')
+    assert len(review.items) == len(review.objects) == 599
+    assert len(list(review.centers())) == 600
+    assert 388 not in review.items and [p.object_id for p in review.items[475].merged] == [388]
+    assert all(item.state == 'saved' and item.result['model_label'] == 'MicroSAM2 EM nuclei (Small)'
+               for _, item in review.centers())
+    work = (output/'nuclei.json').read_bytes()
+    assert not seed_nuclei_review(sample, output, raw, 'other')
+    assert (output/'nuclei.json').read_bytes() == work
+
+
+@pytest.mark.parametrize('cached', [False, True])
+def test_overview_nuclei_are_aligned_and_can_be_hidden_while_publishing(prepared, tmp_path, monkeypatch, cached):
+    ng = pytest.importorskip('neuroglancer')
+    import threading
+    from types import SimpleNamespace
+    import numpy as np
+    from probe_em import nucleus_example
+
+    _, path = prepared
+    windows, _ = read_windows(path)
+    sample = windows[0]['nuclei_starter']
+    viewer = ng.Viewer()
+    with viewer.txn() as state:
+        state.dimensions = ng.CoordinateSpace(names=['x', 'y', 'z'], units='nm', scales=[8, 8, 30])
+    session = SimpleNamespace(viewer=viewer, raw=SimpleNamespace(shape=np.array([8640, 8160, 1583])),
+                              offset=np.array([192, 288, 0]), resolution=np.array([8, 8, 30]),
+                              lock=threading.RLock(), closed=False, status=lambda message: None)
+    started, release = threading.Event(), threading.Event()
+
+    def publish(labels, directory):
+        assert labels.shape == (2160, 2040, 1583) and len(labels.ids) == 599
+        started.set()
+        assert release.wait(20)
+
+    monkeypatch.setattr(nucleus_example, 'write_label_volume', publish)
+    url = 'precomputed://http://localhost/nuclei_saved'
+    if cached:
+        (tmp_path/'info').write_text('{}')
+    example = nucleus_example.NucleiExample(session, sample, tmp_path, lambda directory: url)
+    try:
+        example.toggle()
+        assert started.wait(30), example.error
+        if cached:
+            assert not example.status()['available'] and not viewer.volume_manager.volumes
+            release.set()
+            example.future.result(timeout=10)
+            assert not example.error and example.status()['visible']
+            assert viewer.state.layers['nuclei_saved'].source[0].url == url
+            assert not viewer.volume_manager.volumes
+            return
+        assert example.status()['visible'] and example.status()['loading']
+        layers = viewer.state.layers
+        assert len(layers['nucleus_centers'].annotations) == 600
+        assert len(layers['nuclei_saved'].segments) == 599
+        volume, = viewer.volume_manager.volumes.values()
+        np.testing.assert_array_equal(volume.voxel_offset, [48, 72, 0])
+        np.testing.assert_allclose(volume.dimensions.scales, [32e-9, 32e-9, 30e-9], atol=1e-14)
+        example.toggle()
+        assert not example.status()['visible']
+        release.set()
+        example.future.result(timeout=10)
+        assert not example.error and not example.status()['visible']
+        assert viewer.state.layers['nuclei_saved'].source[0].url == url
+        example.toggle()
+        assert example.status()['visible'] and not example.status()['loading']
+    finally:
+        release.set()
+        example.close()
 
 
 def test_nuclei_option_needs_only_32nm_raw_and_keeps_process_reviews_separate(prepared, full_metadata):

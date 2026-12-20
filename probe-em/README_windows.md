@@ -5,23 +5,43 @@ to switch views. In an interactive view, choose the [prediction model](#predicti
 next to **Next**. **Open in tab** opens the current view separately. Click the
 status text on the right to see prediction and local realignment details.
 
-In the five process windows, **New object (C)** saves the current object and its
-point layers before starting another in a new color. **Accept/save (Y)** combines
-the window's objects after two confirmations. In the [nuclei view](README_nuclei.md),
-**Confirm all (C)** saves all completed previews as separate labels in one layer.
-The matching keys work inside the viewer.
+## Trace a neuron
+
+The overview and five process windows share these controls. Use the XY panel
+and zoom in until the target is distinct.
+
+| Control | Action |
+| --- | --- |
+| **Points** | On by default. Click once inside a profile to place a positive point. Turn off to inspect without adding targets. |
+| **Box** | Off by default. Turn on, drag across a profile and release to add a rectangle. Esc cancels the drag. Turn off to pan. |
+| **Auto trace** | On by default. Each point click or completed box creates a separate queued object. Turn off to combine a box and multiple points on the same object. |
+| **P / N** | Add positive or negative points to the manual object. |
+| **I / V** | Predict the current section or trace the manual object in both Z directions. |
+| **Queue** | Locate a trace, change its visibility, stop, retry, remove or confirm it individually. Masks and meshes appear as jobs finish. |
+| **C** | Save completed previews and their prompts as separate objects. Jobs in progress continue. |
+| **Y** | In a process window, combine the objects after two confirmations. Resolve the queue first. |
+
+With **Points** and **Box** both on, a click places a point and a drag adds
+one box. To refine a box with a negative point, turn **Auto trace** off,
+draw the box, hover over the unwanted region, press **N** and inspect **I**.
+Use **V** to extend the object and **C** to keep it. See
+[interactive controls](README_interactive.md) for range selection, coordinates
+and saved files. The [nuclei view](README_nuclei.md) uses positive centers
+and a separate queue.
 
 ## Start the Fish-X LC-NE Test demo
 
 Install [Probe-EM with SAM 2.1](INSTALL.md). Run the commands below from the
-repository root. All three options default to **MicroSAM2 Tiny**.
+repository root. A local [SAEM² model bundle](#local-saem2-section-models)
+enables P2 as the default for neuron tracing. Without the bundle, the viewer
+starts with MicroSAM2 Tiny.
 
 ### 1. Bundled lc overview and five examples (default)
 
 The repository includes the full `lc` segmentation and meshes, the five
 `test_windows` bounding boxes, and all five process examples with their labels
 and local fields in [examples/fish_x_lc_ne/](examples/fish_x_lc_ne/). The bundle
-totals about 114 MiB. No dataset download or Hugging Face login is needed.
+totals about 147 MiB. No dataset download or Hugging Face login is needed.
 The launcher extracts and caches the data automatically.
 
 ```bash
@@ -31,21 +51,21 @@ python probe-em/scripts/demo_windows.py \
 ```
 
 Omitting `--dataset` also selects `examples`. It starts at
-**Fish-X LC-NE Test overview**, showing `lc` and `test_windows`, followed by the
-five locally realigned examples. Raw images are available within each example;
-the full option supplies whole-volume raw and context images.
+**Fish-X LC-NE Test overview** with `lc`, `test_windows` and the five
+native raw patches. Only prompts inside one yellow box have raw data in
+this mode. Select a process window for a closer view with local realignment.
 
-Fresh output directories load the [bundled starter session](examples/fish_x_lc_ne/README.md):
-eight saved objects and 55 annotation points across the five process windows.
-Masks, object colors, visibility, camera views, and propagation ranges are restored.
-The next object receives a new color. Existing reviews take priority. To start
-without saved objects, add `--no-starter-session` and use a new `--output-dir`.
+Fresh directories load [eight P2 traces](examples/fish_x_lc_ne/README.md)
+with 55 points and 11 boxes. **Show nuclei** displays a read-only overlay
+of 600 centers and 599 labels. You can show or hide the overlay while its
+four segmentation scales and multiresolution meshes build locally on first use. Existing reviews take priority.
+Use `--no-starter-session` with a new `--output-dir` to open a blank review.
 
 ### 2. Full dataset: overview and five examples
 
 [Download and extract the full dataset](../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face)
 from Hugging Face first, then point `--data-root` at the directory containing the
-seven extracted `zfishlc_*` volumes:
+seven extracted `zfishlc_*` volumes.
 
 ```bash
 python probe-em/scripts/demo_windows.py \
@@ -54,14 +74,15 @@ python probe-em/scripts/demo_windows.py \
 ```
 
 This starts at **Fish-X LC-NE Test overview**, followed by the same five bundled
-examples. Full volumes must be extracted before launch; the viewer does not
-download them in the background. Keep the Python server running while using
-any option.
+examples. Keep the Python server running while using any option.
 
 The full overview shows the whole cropped dataset, neuron meshes, and named boxes
 for the five process windows. Mito, syn, ves, lcpre, and lcsyn are available only
 in the overview and start hidden. Click a layer tab to change its visibility.
-Choose a process window for interactive prediction.
+The whole raw volume is available for tracing. The overview saves individual
+crops on the 8 × 8 × 30 nm grid. Each trace uses a 512 × 512 XY crop around
+its prompts. Keep the target and all prompts within that crop. Use separate
+objects for distant regions. **Show nuclei** toggles the bundled example.
 
 Each process window loads its supplied local field. **R** toggles local
 realignment. **D/F** moves through Z, including while dragging. **P/N** adds
@@ -71,13 +92,18 @@ the range set with **B/E**. See [interactive controls](README_interactive.md).
 
 ### 3. Nucleus segmentation on the overview
 
-Use the extracted raw volume with `--dataset nuclei`:
+Use the extracted raw volume with `--dataset nuclei`.
 
 ```bash
 python probe-em/scripts/demo_windows.py \
   --dataset nuclei --data-root /data/Fish-X-LC-NE-Test \
   --output-dir .cache/fish-x-review --open
 ```
+
+Fresh reviews restore the editable nucleus example. The 600 centers map
+to 599 saved labels because ID 388 belongs to 475. The separate
+`nucleus_centers` and `nuclei_saved` layers preserve both centers of that
+merge. Existing review directories remain intact.
 
 Click successive nucleus centers in the **32 x 32 x 30 nm** slice panels, or
 press **P** at each center. Predictions run in the background with two workers by
@@ -100,13 +126,13 @@ with **V**, and saved label editing.
 
 ## Prediction models
 
-Use the model selector next to **Next** in a process window or the nuclei
-view. Each window keeps its own selection while the server is running.
-The overview for `examples` and `full` is for browsing and has no model selector.
+Use the model selector next to **Next** in any view. Each window keeps
+its own selection. Queued neuron traces keep the model selected when
+they were submitted. The nucleus overview offers the three video models.
 
 | Model | `--model` | Checkpoint file |
 | --- | --- | --- |
-| **MicroSAM2 Tiny** (default) | `microsam2-tiny` | `hvit_t_cells.pt` |
+| **MicroSAM2 Tiny** | `microsam2-tiny` | `hvit_t_cells.pt` |
 | MicroSAM2 EM nuclei (Small) | `microsam2-em-nuclei` | `hvit_s_em_nuclei.pt` |
 | SAM2 Tiny | `sam2-tiny` | `sam2_hiera_tiny.pt` |
 
@@ -119,8 +145,9 @@ block. Frames keep their aspect ratio. Predictions return to the native grid.
 Changing models keeps existing points, masks and meshes. Press **I** or **V**
 to run the new model on the current process prompts. In the nuclei view,
 choose **Queue → Retry** to recompute an unconfirmed center. Each completed
-job shows which model produced it. Finish or stop pending predictions and
-complete or cancel any save confirmation before switching models.
+job shows which model produced it. Finish manual inference or a pending
+confirmation before switching. In the nucleus view, finish or stop active
+jobs first.
 
 Weights download on the first prediction and pass a SHA-256 check before
 loading. The cache defaults to `~/.cache/probe-em/models/`. Use `--model-dir PATH`
@@ -135,64 +162,77 @@ export restricts the session to its matching model.
 
 ### Local SAEM2 section models
 
-For point-guided review of Fish-X processes, install the [optional dependencies](INSTALL.md#optional-saem2-section-models).
+For neuron tracing with points and boxes, install the [optional dependencies](INSTALL.md#optional-saem2-section-models).
 Install the [five-model package and shared encoder](../models/README.md#installation).
 Point `--emneuron-dir` to the extracted folder. Run from the repository root.
 
 ```bash
 python probe-em/scripts/demo_windows.py --dataset examples \
-  --emneuron-dir ../SAvEM3-models --model saem2-signed \
+  --emneuron-dir ../SAvEM3-models --model saem2-profile \
   --output-dir .cache/fish-x-saem2 --open
 ```
 
-Open a **process** window. Place at least one positive point with **P**, add
-negative points with **N** if needed, and press **I** to predict this section.
-Each run uses all current points. The status shows the decoder used. Switch
-models and press **I** again to compare on the same points. Use **C** to save
-an object. The prediction metadata records the preset, actual decoder and both
-weight checksums.
+Start with **SAEM² P2** to use the decoder that produced the five saved
+examples. **I** uses all manual prompts on the current section.
+**V** and **Auto trace** use native section predictions as anchors. SAM2
+Tiny propagates these anchors and proposes a box on each additional
+section. SAEM² predicts a native mask for each box. If the outlines
+disagree, the decoder can also use the tracked shape as a dense prompt.
+A large one-sided expansion is clipped to the overlap with the proposal.
+Inspect sections with low overlap or a missing proposal.
 
 | Starting model | Use |
 | --- | --- |
-| `saem2-profile` | P2 for one interior point on a Fish-X LC profile |
+| `saem2-profile` | P2 for Fish-X LC profiles from points or boxes |
 | `saem2-signed` | ZF2 for one positive, C1 from the second point onward, including positive-only sets |
 | `saem2-specialist` | ZF2 for native MiRA-ZF outlines |
 | `saem2-recommended` | J4 for general EMNeuron sections |
 
-Omit `--model` to start with MicroSAM2 Tiny. Only complete local SAEM² presets
-appear in the process selector. They share one HQ-SAM ViT-H encoder and use
-PyTorch in float32 even when SAM2 uses ONNX. Weights are checked against the
-expected SHA-256 values before loading. No SAEM² weights download automatically.
-Use SAM2 or MicroSAM2 for **V** propagation and for the nucleus overview. For
-boxes, see the [section prediction commands](../docs/EMNEURON_INFERENCE.md).
+With `--emneuron-dir` and the P2 weights present, omitting `--model`
+selects `saem2-profile` for neurons. Only complete local SAEM² presets appear.
+They share a float32 HQ-SAM ViT-H encoder even when SAM2 uses ONNX.
+The loader checks weight hashes before inference. Supply SAEM² weights locally.
+
+The default `--saem2-tracker auto` uses SAM2 Tiny when available and
+otherwise the selected video backend. SAM2 weights download on first use.
+Choose `--saem2-tracker microsam2-tiny` to use MicroSAM2 for proposals or
+`--saem2-tracker adjacent` to estimate motion and propagate boxes between
+neighboring sections without video weights. The latter stops a direction
+when the profile loses overlap. `--saem2-feature-cache /local/features`
+enables reuse of encoder features across restarts. Allow about 24 MiB per
+distinct crop, roughly 7.4 GiB for all five windows. The cache is optional.
+New cache writes stop below 1 GiB of free disk space.
+
 For a custom decoder, see the [single-window guide](docs/saem2.md).
 
 ## Display and session options
 
 Views use `4panel-alt`, visible axes, and `showSlices=false`. Process meshes use
-near-isotropic sampling; the image sections retain their native resolution.
+near-isotropic sampling. The image sections retain their native resolution.
 `--no-align-z` disables local realignment in process windows. The overview never applies an additional
 local field to the already aligned dataset.
 
-In process windows without a starter session, the initial propagation range extends four sections
-to either side of the current section. Set `--propagate-radius` and
-`--propagate-max-slices` to change it; the
-window browser's maximum defaults to 64. Model settings are described in the
-[runtime guide](docs/acceleration.md).
+Automatic traces extend four sections on either side of the prompt by
+default. **B/E** sets an inclusive range for subsequent traces. Use
+**Queue → Reset B/E** to follow each new prompt again. The flags
+`--propagate-radius` and `--propagate-max-slices` configure these limits.
+The maximum defaults to 64 sections per trace.
 
 Windows load on demand and retain separate points, sections, ranges, and objects
 for the lifetime of the server process. Previous/Next wraps at either end.
 `#window=N` selects a zero-based window in a saved URL. Restarting Python starts
 new interactive sessions and reloads saved objects and their point layers from
-the same output directory. Unfinished active process-window annotations are not
-automatically restored. Nuclei mode restores centers, completed previews and
+the same output directory. Ready neuron previews resume with their prompts.
+Use **Retry** for interrupted traces. Save manual work with **C** before
+stopping the server. Nuclei mode restores centers, completed previews and
 confirmed masks. Interrupted jobs restart automatically unless you launch with
 `--no-nuclei-auto-run`. Stopped and failed jobs wait for **V** or **Retry**.
 
 Process predictions and acceptance records in all dataset modes are stored under
 `OUTPUT/neuron_30001/interactive/` through `OUTPUT/neuron_30005/interactive/`.
 Reusing the output directory preserves saved process objects when changing modes.
-Nucleus reviews use `OUTPUT/nuclei/interactive/`. Bundled data are cached under
+Full and patch-only overview traces use separate review folders under
+`OUTPUT/overview/`. Nucleus reviews use `OUTPUT/nuclei/interactive/`. Bundled data are cached under
 `OUTPUT/dataset/`. To prepare them
 without starting a viewer or loading a model, use `--prepare-only` in place of
 `--open`.

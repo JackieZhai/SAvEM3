@@ -217,7 +217,7 @@ class PointModel:
                                              **self.runtime_options)
         return self.sam2_cache
 
-    def predict_refined(self, image, points, labels, mask_input=None):
+    def predict_refined(self, image, points, labels, mask_input=None, *, box=None):
         """Run SAM2 image correction with controller-owned refinement logits."""
         if self.backend not in SAM2_BACKENDS:
             raise ValueError('Iterative mask refinement requires SAM2 or MicroSAM2')
@@ -231,7 +231,7 @@ class PointModel:
             if key != self.image_key:
                 self.predictor.set_image(image)
                 self.image_key = key
-            result = predict_refined(self.predictor, image.shape, points, labels, mask_input)
+            result = predict_refined(self.predictor, image.shape, points, labels, mask_input, box=box)
             if self.sam2_cache is not None:
                 self.metadata['acceleration'] = self.sam2_cache.acceleration.info()
             return result

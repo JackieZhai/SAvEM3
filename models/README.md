@@ -19,10 +19,22 @@ with a single prompt.
 
 ## Installation
 
-Download `SAvEM3-models.zip` from [Releases](https://github.com/JackieZhai/SAvEM3/releases)
-and extract it beside the checkout. The five files sit directly inside
-`SAvEM3-models/`. Run these commands from the **SAvEM3 repository root**.
-The verifier uses the SHA-256 digests in this checkout's [manifest](manifest.json).
+Use either of the following local layouts. Run commands from the
+**SAvEM3 repository root**. The verifier checks each file against the
+SHA-256 digests in this checkout's [manifest](manifest.json).
+
+If you already have the combined `EMNeuron-Recommended` kit, point the
+loader to the extracted folder containing `emneuron_runs/`. The same
+folder works with `--models` and the viewer's `--emneuron-dir`.
+
+~~~bash
+python -m repro.emneuron.weights ../EMNeuron-Recommended --encoder
+~~~
+
+For a standalone `SAvEM3-models.zip` archive, extract it beside the
+checkout. The five files sit directly inside `SAvEM3-models/`.
+Check [Releases](https://github.com/JackieZhai/SAvEM3/releases) for
+published archives.
 
 ~~~bash
 python -m zipfile -e ../SAvEM3-models.zip ..

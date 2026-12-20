@@ -110,7 +110,7 @@ class WindowModels:
     """Share a lazy predictor across windows using the same weights."""
 
     def __init__(self, model=None, checkpoint=None, model_config=None, model_dir=None,
-                 *, emneuron_dir=None, **runtime):
+                 *, emneuron_dir=None, saem2_feature_cache=None, saem2_tracker='auto', **runtime):
         image_preset = model if model in IMAGE_PRESETS else None
         if image_preset:
             if emneuron_dir is None:
@@ -143,14 +143,20 @@ class WindowModels:
             else:
                 self.labels = available
         self.models = weakref.WeakValueDictionary()
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         # Hydra and the MPS shader cache are process-wide. Nucleus workers
         # have their own process, but foreground windows share this lock.
         self.inference_lock = threading.RLock()
         self.video_initial = self.initial
         self.video_labels = dict(self.labels)
+        if saem2_tracker == 'auto':
+            saem2_tracker = 'sam2-tiny' if 'sam2-tiny' in self.video_labels else self.video_initial
+        if saem2_tracker != 'adjacent' and saem2_tracker not in self.video_labels:
+            raise ValueError(f'No video model available for SAEM² box tracking with {saem2_tracker}')
+        self.saem2_tracker = saem2_tracker
         if emneuron_dir is not None:
-            self.images = EMNeuronImages(emneuron_dir, runtime.get('device', 'auto'), self.inference_lock)
+            self.images = EMNeuronImages(emneuron_dir, runtime.get('device', 'auto'), self.inference_lock,
+                                         cache=saem2_feature_cache)
             self.labels.update(self.images.labels)
         if image_preset:
             if image_preset not in self.labels:
@@ -165,7 +171,8 @@ class WindowModels:
             model = self.models.get(key)
             if model is None:
                 if key in IMAGE_PRESETS:
-                    model = self.models[key] = EMNeuronModel(self.images, key)
+                    tracker = None if self.saem2_tracker == 'adjacent' else self.get(self.saem2_tracker)
+                    model = self.models[key] = EMNeuronModel(self.images, key, tracker)
                     return model
                 options = self.options
                 if key != self.video_initial:

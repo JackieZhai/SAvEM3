@@ -148,6 +148,8 @@ def prepare_dataset(mode, cache, data_root=None, *, bundle=BUNDLE):
         overview['seg_path'] = str(cache/'zfishlc_lc')
     else:
         overview['test_windows_path'] = str(annotation_path)
+    if release.get('nuclei_session'):
+        overview['nuclei_starter'] = str(cache/'nuclei_session')
     manifest['windows'].insert(0, overview)
     manifest.update(dataset=DATASET_NAME, dataset_option=mode, initial_index=0)
     # Each mode has a separate manifest but shares the same five cached boxes.
