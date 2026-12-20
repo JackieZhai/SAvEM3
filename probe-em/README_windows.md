@@ -133,6 +133,40 @@ runtime. Automatic mode selects CUDA, Apple MPS or CPU. For [ONNX Runtime](READM
 export all three models together to keep switching enabled. A single-model
 export restricts the session to its matching model.
 
+### Local SAEM2 section models
+
+For point-guided review of Fish-X processes, install the [optional dependencies](INSTALL.md#optional-saem2-section-models).
+Extract `EMNeuron-Recommended.zip` beside this checkout, or replace the path below
+with the local `emneuron_runs` folder. Run this from the repository root.
+
+```bash
+python probe-em/scripts/demo_windows.py --dataset examples \
+  --emneuron-dir ../EMNeuron-Recommended --model saem2-signed \
+  --output-dir .cache/fish-x-saem2 --open
+```
+
+Open a **process** window. Place at least one positive point with **P**, add
+negative points with **N** if needed, and press **I** to predict this section.
+Each run uses all current points. The status shows the decoder used. Switch
+models and press **I** again to compare on the same points. Use **C** to save
+an object. The prediction metadata records the preset, actual decoder and both
+weight checksums.
+
+| Starting model | Use |
+| --- | --- |
+| `saem2-profile` | P2 for one interior point on a Fish-X LC profile |
+| `saem2-signed` | ZF2 for one positive, C1 from the second point onward, including positive-only sets |
+| `saem2-specialist` | Original ZF2 for every prompt |
+| `saem2-recommended` | J4 for general EMNeuron sections |
+
+Omit `--model` to start with MicroSAM2 Tiny. Only complete local SAEM² presets
+appear in the process selector. They share one HQ-SAM ViT-H encoder and use
+PyTorch in float32 even when SAM2 uses ONNX. Weights are checked against the
+expected SHA-256 values before loading. No SAEM² weights download automatically.
+Use SAM2 or MicroSAM2 for **V** propagation and for the nucleus overview. For
+boxes, see the [section prediction commands](../docs/EMNEURON_INFERENCE.md).
+For a custom decoder, see the [single-window guide](README_saem2.md).
+
 ## Display and session options
 
 Views use `4panel-alt`, visible axes, and `showSlices=false`. Process meshes use

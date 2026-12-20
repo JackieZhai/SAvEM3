@@ -276,6 +276,38 @@ def test_model_change_keeps_preview_and_points_but_starts_fresh_refinement(sessi
     assert not session.preview['point_refinement']['previous_mask_used']
 
 
+def test_section_prediction_keeps_its_decoder_after_switching_to_video(session):
+    section = FakeModel()
+    section.backend, section.label = 'saem2', 'SAEM² ZF2 + C1'
+
+    def predict_section(image, points, labels):
+        mask, _ = section.predict(image, points, labels)
+        return mask, dict(backend='saem2', preset='saem2-signed',
+                          active_decoder='C1' if len(labels) > 1 else 'ZF2_contrast')
+
+    section.predict_section = predict_section
+    session.set_model(section)
+    point(session, [106, 207, 301])
+    point(session, [114, 214, 301], 0)
+    action(session, 'prompt-propagate')
+    assert session.future is None
+    status = session.viewer.config_state.state.status_messages['probe-em-interactive']
+    assert 'requires SAM2 or MicroSAM2' in status and 'V: propagate' not in status
+    action(session, 'prompt-run')
+    session.future.result(timeout=15)
+    status = session.viewer.config_state.state.status_messages['probe-em-interactive']
+    assert 'decoder C1' in status and 'V: propagate' not in status
+    assert session.preview and not session.image_history
+    video = FakeModel()
+    video.backend, video.label = 'microsam2', 'MicroSAM2 Tiny'
+    session.set_model(video)
+    assert 'V: propagate' in session.viewer.config_state.state.status_messages['probe-em-interactive']
+    action(session, 'prompt-clear')
+    meta = json.loads((session.accepted['folder'] / 'metadata.json').read_text())
+    assert meta['preset'] == 'saem2-signed' and meta['active_decoder'] == 'C1'
+    assert meta['predicted_score'] is None and 'refinement_parent' not in meta
+
+
 def test_refinement_history_stays_with_the_object_section_and_unchanged_points(session):
     inputs = enable_refinement(session)
     point(session,[106,207,301])

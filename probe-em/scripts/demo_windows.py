@@ -8,6 +8,7 @@ import webbrowser
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from probe_em.fish_x_lc_ne import DATASET_NAME, prepare_dataset, review_folder
+from probe_em.emneuron_models import IMAGE_PRESETS
 from probe_em.model_catalog import PRESETS, WindowModels
 from probe_em.sam2_acceleration import RUNTIMES
 
@@ -22,8 +23,10 @@ def main(argv=None):
     parser.add_argument('--prepare-only', action='store_true', help='Prepare and validate data without starting the viewer')
     parser.add_argument('--no-starter-session', action='store_true',
                         help='Do not seed saved example prompts and traces into a fresh output directory')
-    parser.add_argument('--model', choices=[*PRESETS, 'microsam2', 'sam2'],
+    parser.add_argument('--model', choices=[*PRESETS, *IMAGE_PRESETS, 'microsam2', 'sam2'],
                         help='Initial prediction model (default: MicroSAM2 Tiny). A checkpoint alone selects local SAM2.')
+    parser.add_argument('--emneuron-dir', type=Path,
+                        help='Add local SAEM² section models from EMNeuron-Recommended or emneuron_runs')
     parser.add_argument('--model-dir', type=Path, help='Model cache (default: ~/.cache/probe-em/models)')
     parser.add_argument('--checkpoint', help='Use a local checkpoint instead of downloading weights')
     parser.add_argument('--model-config', help='Hydra config for a custom SAM2 checkpoint')
@@ -96,7 +99,8 @@ def main(argv=None):
                        f'overview_{index}_label_{number}')
                 for number, (name, path) in enumerate(item['label_layers'].items())}
     try:
-        models = WindowModels(args.model, args.checkpoint, args.model_config, args.model_dir, device=args.device,
+        models = WindowModels(args.model, args.checkpoint, args.model_config, args.model_dir,
+                              emneuron_dir=args.emneuron_dir, device=args.device,
                               sam2_runtime=args.sam2_runtime, onnx_dir=args.sam2_onnx_dir,
                               onnx_provider=args.onnx_provider, onnx_threads=args.onnx_threads,
                               feature_cache_mb=args.feature_cache_mb)
@@ -121,7 +125,8 @@ def main(argv=None):
                 from probe_em.nuclei import NucleusOptions, NucleusRaw
                 from probe_em.nucleus_session import NucleusSession
                 raw = NucleusRaw(sources['raw'], overview_info[index]['raw'])
-                NucleusSession(viewer, raw, model, folder/'interactive', item['raw_path'],
+                nucleus_model = models.get(models.video_initial)
+                NucleusSession(viewer, raw, nucleus_model, folder/'interactive', item['raw_path'],
                     options=NucleusOptions(box_size=args.nuclei_box_size, max_radius=args.nuclei_max_radius,
                         block_slices=args.nuclei_block_slices, empty_sections=args.nuclei_empty_sections),
                     auto_run=args.nuclei_auto_run, workers=args.nuclei_workers,
@@ -129,7 +134,8 @@ def main(argv=None):
                 with viewer.txn() as state:
                     state.layers['lc'].visible = False
                     state.layers['test_windows'].visible = False
-                report['interactive'] = dict(enabled=True, mode='nuclei', backend=model.backend, preset=model.preset,
+                report['interactive'] = dict(enabled=True, mode='nuclei', backend=nucleus_model.backend,
+                                             preset=nucleus_model.preset,
                                              resolution_xyz_nm=[32, 32, 30],
                                              workers=args.nuclei_workers, auto_run=args.nuclei_auto_run)
             publish(viewer, report, folder, item, index)
@@ -139,12 +145,12 @@ def main(argv=None):
             align_field=item.get('align_field') if not args.no_align_z else None,
             align_cache=folder/'alignment', mesh_cache=folder/'meshes',
             image_layers=item['image_layers'], label_layers=item['label_layers'],
-            interactive=dict(models.options, output_dir=folder/'interactive', propagation_radius=args.propagate_radius,
+            interactive=dict(model=model, backend=model.backend, preset=model.preset,
+                             output_dir=folder/'interactive', propagation_radius=args.propagate_radius,
                              propagation_max_slices=args.propagate_max_slices,
                              starter_session=None if args.no_starter_session else item.get('starter_session')))
         session = viewer.probe_em_interactive
         try:
-            session.model = model
             with viewer.txn() as state:
                 position = np.asarray(item.get('position_xyz', state.position), float)
                 if 'position_xyz' in item:
@@ -179,7 +185,10 @@ def main(argv=None):
                     state.layers[name].object_alpha = .35 if name == 'ground_truth' else .8
             from probe_em.starter_session import restore_starter_view
             if not restore_starter_view(session, viewer.probe_em_starter_state):
-                session.status('D/F: previous/next slice. Add P/N points; I predicts; V propagates. Each test window retains its points.')
+                if model.backend == 'saem2':
+                    session.status('SAEM² predicts one section with I. Switch to SAM2 or MicroSAM2 for V.')
+                else:
+                    session.status('D/F moves between sections. Add P/N points. I predicts and V propagates.')
             report['interactive']['propagation_range_inclusive'] = session.propagation_range
             publish(viewer, report, folder, item, index)
         except BaseException:

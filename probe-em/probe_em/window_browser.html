@@ -330,7 +330,8 @@
     }
     if(model.value!==review.model)model.value=review.model;
     model.disabled=Boolean(review.busy||review.confirmation_stage||model.options.length<2);
-    const hint=model.options.length<2?'One encoder export is available.':
+    const hint=review.image_only?'Local SAEM². Press I for this section. Choose SAM2 or MicroSAM2 for V.':
+      model.options.length<2?'One encoder export is available.':
       model.disabled?'Finish the current prediction or confirmation to change models.':
       'Model for new predictions in this window. Weights download on first use.';
     model.title=[review.runtime,hint].filter(Boolean).join('\n');

@@ -28,9 +28,9 @@ from probe_em.review_objects import ReviewObjects, layer_name
 
 POINT_LAYERS = {1: 'positive_points', 0: 'negative_points'}
 LAYER_NAMES = (*POINT_LAYERS.values(), 'sam_preview', 'sam_accepted', 'sam_final')
-HELP = ('P/N: points; I: current slice; D/F: previous/next slice; B/E: range start/end; '
-        'V: propagate; X: stop; U: undo; C: save object and start next; '
-        'Y: accept/save all objects (two confirmations). ')
+SECTION_HELP = 'P/N: points; I: current slice; D/F: previous/next slice; '
+SAVE_HELP = 'U: undo; C: save object and start next; Y: accept/save all objects (two confirmations). '
+HELP = SECTION_HELP + 'B/E: range start/end; V: propagate; X: stop; ' + SAVE_HELP
 
 
 class InteractiveSession:
@@ -39,7 +39,7 @@ class InteractiveSession:
                  source=None, propagation_radius=4, propagation_max_slices=32):
         if raw.dtype != np.uint8 or raw.ndim != 3:
             raise ValueError('Interactive prediction requires a uint8 XYZ raw volume')
-        self.model = PointModel(**model_options)
+        self.model = model_options.get('model') or PointModel(**model_options)
         self.viewer, self.raw, self.field, self.mode = viewer, raw, field, mode
         self.offset, self.resolution = np.asarray(offset), np.asarray(resolution)
         self.aligned_shape, self.aligned_offset = aligned_shape, aligned_offset
@@ -125,10 +125,14 @@ class InteractiveSession:
         return invoke
 
     def status(self, message, *, controls=True):
-        context = (f'Object {self.review_objects.next_id}; {len(self.review_objects.objects)} saved. '
-                   f'Propagation range: z={self.propagation_range[0]}..{self.propagation_range[1]} (inclusive). ')
+        context = f'Object {self.review_objects.next_id}; {len(self.review_objects.objects)} saved. '
+        if self.model.backend == 'saem2':
+            keys = SECTION_HELP + SAVE_HELP
+        else:
+            keys = HELP
+            context += f'Propagation range: z={self.propagation_range[0]}..{self.propagation_range[1]} (inclusive). '
         set_status(self.viewer, 'probe-em-interactive',
-                   context + message + (' ' + HELP if controls else ''))
+                   context + message + (' ' + keys if controls else ''))
 
     def set_model(self, model):
         with self.lock:
@@ -140,7 +144,8 @@ class InteractiveSession:
             # Keep the displayed result available to save. Never pass another
             # checkpoint's logits or conditioning masks to the next prediction.
             self.image_history.clear()
-            self.status(f'{model.label} selected. Existing results are unchanged. Press I or V to rerun.')
+            keys = 'I or V' if model.backend in SAM2_BACKENDS else 'I'
+            self.status(f'{model.label} selected. Existing results are unchanged. Press {keys} to rerun.')
 
     def _current_z(self, action=None):
         state = self.viewer.state
@@ -295,17 +300,21 @@ class InteractiveSession:
         with self.lock:
             previous = self._refinement_parent(snapshot)
         refinement = None
+        section_metadata = None
         if self.model.backend in SAM2_BACKENDS:
             refinement = self.model.predict_refined(image, points, snapshot['labels'],
                 mask_input=previous['low_res_logits'] if previous is not None else None)
             mask, score = refinement['mask'], refinement['score']
+        elif hasattr(self.model, 'predict_section'):
+            mask, section_metadata = self.model.predict_section(image, points, snapshot['labels'])
+            score = None
         else:
             mask, score = self.model.predict(image, points, snapshot['labels'])
         mask = np.asarray(mask)
         if mask.shape != image.shape[:2] or not np.isin(mask, [0, 1]).all():
             raise ValueError('Predictor must return a binary mask in native YX coordinates')
         return dict(mask=mask.astype(bool), score=score, image=image, snapshot=snapshot,
-                    refinement=refinement, previous=previous)
+                    refinement=refinement, previous=previous, section_metadata=section_metadata)
 
     def _save_image(self, prediction):
         """Persist a completed image prediction with the controller lock held."""
@@ -314,7 +323,8 @@ class InteractiveSession:
         refinement, previous = prediction['refinement'], prediction['previous']
         folder = self.output / ('prediction_' + uuid.uuid4().hex)
         folder.mkdir(parents=True, exist_ok=False)
-        metadata = dict(self.model.metadata, schema_version=1, scope='single_section_review',
+        metadata = dict(prediction.get('section_metadata') or self.model.metadata,
+                        schema_version=1, scope='single_section_review',
                         object_id=snapshot['object_id'], object_color=snapshot['color'],
                         created_at=datetime.now(timezone.utc).isoformat(), source=self.source,
                         resolution_xyz_nm=self.resolution.tolist(), absolute_z=z,
@@ -362,6 +372,8 @@ class InteractiveSession:
                 agreement = ''
                 if prediction['refinement'] is not None:
                     agreement = self._point_check_message(prediction['refinement']['diagnostics'])
+                elif prediction.get('section_metadata'):
+                    agreement = f"SAEM² decoder {prediction['section_metadata']['active_decoder']}. "
                 self.status(f'Preview z={z}, {int(mask.sum())} pixels. ' + agreement +
                             'Edit points and rerun to refine.')
         except Exception as error:

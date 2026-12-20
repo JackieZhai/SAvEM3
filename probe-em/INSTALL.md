@@ -55,6 +55,19 @@ python -m pip install -r probe-em/requirements.txt
 python -m pip check
 ```
 
+## Optional SAEM2 section models
+
+To use [local Fish-X section models](README_windows.md#local-saem2-section-models),
+run this in the viewer environment after installing the dependencies above.
+
+```bash
+python -m pip install -r probe-em/requirements-saem2.txt
+python -m pip check
+```
+
+The viewer reads model files from a separate local folder. See the
+[inference guide](../docs/EMNEURON_INFERENCE.md) for the expected layout.
+
 ## Configuration
 
 For optional SOFIMA registration, follow the [separate worker installation](README_sofima.md#install-the-optional-worker).

@@ -124,9 +124,12 @@ class WindowCollection:
                 if getattr(session, 'object_label', None) is not None:
                     review['object_label'] = session.object_label
                 if self.models is not None:
-                    review['models'] = self.models.labels
+                    review['models'] = (self.models.video_labels if review.get('object_label') == 'nucleus'
+                                        else self.models.labels)
                     review['model'] = session.model.preset or 'sam2'
                     review['runtime'] = session.model.runtime_label
+                    if session.model.backend == 'saem2':
+                        review['image_only'] = True
         return {'index': index, 'messages': feed.snapshot() if feed is not None else [], 'review': review}
 
     def review_action(self, index, operation):
@@ -142,7 +145,10 @@ class WindowCollection:
                 raise ValueError('Use Confirm to save previews or Merge IDs to merge two saved nuclei')
             viewer.actions.invoke(actions[operation], {})
         elif operation.startswith('model-') and self.models is not None:
-            session.set_model(self.models.get(operation.removeprefix('model-')))
+            key = operation.removeprefix('model-')
+            if getattr(session, 'object_label', None) == 'nucleus' and key not in self.models.video_labels:
+                raise ValueError('Nucleus tracing requires SAM2 or MicroSAM2')
+            session.set_model(self.models.get(key))
         elif operation.startswith('nucleus-') and hasattr(session, 'queue_action'):
             session.queue_action(operation)
         else:

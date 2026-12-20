@@ -6,6 +6,8 @@ import tempfile
 import threading
 import weakref
 
+from probe_em.emneuron_models import EMNeuronImages, EMNeuronModel, IMAGE_PRESETS
+
 
 SAM2_BACKENDS = ('sam2', 'microsam2')
 DEFAULT_MODEL = 'microsam2-tiny'
@@ -53,6 +55,8 @@ def prediction_label(metadata):
     """Identify a saved prediction even if it predates the model selector."""
     if not isinstance(metadata, dict):
         return ''
+    if metadata.get('backend') == 'saem2' and metadata.get('preset') in IMAGE_PRESETS:
+        return IMAGE_PRESETS[metadata['preset']][0]
     digest = metadata.get('weights', {}).get('checkpoint', {}).get('sha256')
     for spec in PRESETS.values():
         if digest == spec.sha256:
@@ -105,7 +109,16 @@ def sam2_options(model=None, checkpoint=None, model_config=None, model_dir=None,
 class WindowModels:
     """Share a lazy predictor across windows using the same weights."""
 
-    def __init__(self, model=None, checkpoint=None, model_config=None, model_dir=None, **runtime):
+    def __init__(self, model=None, checkpoint=None, model_config=None, model_dir=None,
+                 *, emneuron_dir=None, **runtime):
+        image_preset = model if model in IMAGE_PRESETS else None
+        if image_preset:
+            if emneuron_dir is None:
+                raise ValueError(f'{image_preset} requires --emneuron-dir')
+            if checkpoint or model_config:
+                raise ValueError('Use --emneuron-dir alone for a local SAEM² model')
+            # Keep the default video model for the nucleus overview.
+            model = None
         runtime.setdefault('sam2_runtime', 'auto')
         runtime.setdefault('feature_cache_mb', None)
         self.options = sam2_options(model, checkpoint, model_config, model_dir, **runtime)
@@ -134,6 +147,15 @@ class WindowModels:
         # Hydra and the MPS shader cache are process-wide. Nucleus workers
         # have their own process, but foreground windows share this lock.
         self.inference_lock = threading.RLock()
+        self.video_initial = self.initial
+        self.video_labels = dict(self.labels)
+        if emneuron_dir is not None:
+            self.images = EMNeuronImages(emneuron_dir, runtime.get('device', 'auto'), self.inference_lock)
+            self.labels.update(self.images.labels)
+        if image_preset:
+            if image_preset not in self.labels:
+                raise ValueError(f'Missing decoder weights for {image_preset} in --emneuron-dir')
+            self.initial = image_preset
 
     def get(self, key):
         from probe_em.prompt_models import PointModel
@@ -142,8 +164,11 @@ class WindowModels:
         with self.lock:
             model = self.models.get(key)
             if model is None:
+                if key in IMAGE_PRESETS:
+                    model = self.models[key] = EMNeuronModel(self.images, key)
+                    return model
                 options = self.options
-                if key != self.initial:
+                if key != self.video_initial:
                     options = dict(options, backend=PRESETS[key].backend, preset=key, checkpoint=None,
                                    model_config=PRESETS[key].config)
                 model = self.models[key] = PointModel(**options)
