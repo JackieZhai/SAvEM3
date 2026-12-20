@@ -1,4 +1,4 @@
-"""Bundled data integrity and consistent five-box/full-dataset launch behavior."""
+"""Bundled data integrity and consistent example, full and nucleus views."""
 import importlib.util
 import json
 from pathlib import Path
@@ -22,7 +22,8 @@ def prepared(tmp_path_factory):
 
 @pytest.fixture
 def full_metadata(tmp_path):
-    """Small metadata fixture; the full 201 GB release is not needed for unit tests."""
+    """Build the four released volume headers with a placeholder chunk at each scale."""
+    assert VOLUMES == ('raw', 'lc', 'lcpre', 'lcsyn')
     root = tmp_path/'full'
     for name in VOLUMES:
         directory = root/f'zfishlc_{name}'
@@ -37,16 +38,27 @@ def full_metadata(tmp_path):
             (directory/key).mkdir(parents=True)
             (directory/key/'fixture').write_bytes(b'fixture')
         (directory/'info').write_text(json.dumps(dict(
-            type='image' if name in ('raw', 'mito', 'syn', 'ves') else 'segmentation', scales=scales)))
+            type='image' if name == 'raw' else 'segmentation', scales=scales)))
     return root
+
+
+def test_bundle_contains_only_the_selected_process_windows():
+    manifest = json.loads((BUNDLE/'manifest.json').read_text())
+    ids = {30003, 30004, 30005}
+    files = {f'neuron_{seed}.zip' for seed in ids}
+    assert {p.name for p in BUNDLE.glob('neuron_*.zip')} == files
+    assert {a['file'] for a in manifest['archives'] if a['file'].startswith('neuron_')} == files
+    with zipfile.ZipFile(BUNDLE/'starter_session.zip') as archive:
+        assert {name.split('/')[1] for name in archive.namelist()} == {f'neuron_{seed}' for seed in ids}
 
 
 def test_bundled_boxes_have_native_geometry_labels_and_matching_local_fields(prepared):
     _, path = prepared
     windows, initial = read_windows(path)
-    assert initial == 0 and len(windows) == 6
+    assert initial == 0 and len(windows) == 4
+    assert windows[0]['segments'] == [30003, 30004, 30005]
     assert windows[0]['kind'] == 'overview' and 'raw_path' not in windows[0]
-    assert [entry['seed'] for entry in windows[1:]] == list(range(30001, 30006))
+    assert [entry['seed'] for entry in windows[1:]] == [30003, 30004, 30005]
     assert json.loads(path.read_text())['dataset'] == DATASET_NAME
     for entry in windows[1:]:
         assert entry['kind'] == 'roi' and entry['image_layers'] == {}
@@ -67,16 +79,17 @@ def test_full_option_starts_at_overview_and_keeps_identical_boxes_and_review_pat
     root, examples_path = prepared
     examples, _ = read_windows(examples_path)
     full, initial = read_windows(prepare_dataset('full', root/'dataset', full_metadata))
-    assert initial == 0 and len(full) == 6
+    assert initial == 0 and len(full) == 4
+    assert full[0]['segments'] == examples[0]['segments']
     assert full[1:] == examples[1:]
     assert full[0]['name'] == 'Fish-X LC-NE Test overview'
-    assert set(full[0]['image_layers']) == {'mito', 'syn', 'ves'}
+    assert full[0]['image_layers'] == {}
     assert set(full[0]['label_layers']) == {'lcpre', 'lcsyn'}
     assert full[0]['visible_layers'] == []
     from probe_em.overview import roi_boxes
     raw_info = json.loads((full_metadata/'zfishlc_raw/info').read_text())
     boxes = roi_boxes(full, raw_info)
-    assert len(boxes) == 5
+    assert len(boxes) == 3
     for index, (entry, box) in enumerate(zip(examples[1:], boxes), 1):
         assert box['bounds_nm'] == entry['bounds_nm']
         first = review_folder(root, entry, index, supplied_dataset=True)
@@ -97,7 +110,7 @@ def test_extraction_reuses_good_files_and_repairs_damaged_or_missing_cache(prepa
     missing = Path(windows[2]['align_field'])
     expected = sha256(missing)
     missing.unlink()
-    saved = root/'neuron_30001/interactive/review_objects.json'
+    saved = root/'neuron_30003/interactive/review_objects.json'
     saved.parent.mkdir(parents=True)
     saved.write_text('saved objects')
     prepare_dataset('examples', root/'dataset')
@@ -151,11 +164,11 @@ def test_cli_prepares_default_and_full_options_without_model_or_server(prepared,
     root, _ = prepared
     script.main(['--prepare-only', '--output-dir', str(root)])
     output = capsys.readouterr().out
-    assert 'Fish-X LC-NE Test: examples; 6 views' in output
+    assert 'Fish-X LC-NE Test: examples; 4 views' in output
     assert 'Window manifest:' in output
     script.main(['--dataset', 'full', '--data-root', str(full_metadata),
                  '--prepare-only', '--output-dir', str(root)])
-    assert 'Fish-X LC-NE Test: full; 6 views' in capsys.readouterr().out
+    assert 'Fish-X LC-NE Test: full; 4 views' in capsys.readouterr().out
     with pytest.raises(SystemExit) as error:
         script.main(['--dataset', 'full', '--windows', 'custom.json', '--prepare-only', '--output-dir', str(root)])
     assert error.value.code == 2
@@ -175,12 +188,19 @@ def test_bundled_lc_overview_loads_all_scales_meshes_and_saved_boxes(prepared, t
     viewer, report = build_overview(item, windows, None, info, None, 'precomputed://http://localhost/lc')
     assert {layer.name for layer in viewer.state.layers} == {'lc', 'test_windows'}
     assert report['raw_source'] is None and report['alignment'] == {'enabled': False}
-    assert len(viewer.state.layers['test_windows'].annotations) == 5
+    annotations = viewer.state.layers['test_windows'].annotations
+    assert [a.id for a in annotations] == ['window_1', 'window_2', 'window_3']
+    assert [a.description for a in annotations] == [w['name'] for w in windows[1:]]
+    assert set(viewer.state.layers['lc'].segments) == {30003, 30004, 30005}
     assert viewer.state.show_axis_lines and not viewer.state.show_slices
-    assert viewer.state.to_json()['layout'] == '4panel-alt'
+    state = viewer.state.to_json()
+    assert state['layout']['type'] == '4panel-alt' and state['layout']['orthographicProjection'] is True
+    assert state['gpuMemoryLimit'] == 4_000_000_000
+    assert state['systemMemoryLimit'] == 8_000_000_000
     assert not hasattr(viewer, 'probe_em_interactive')
     files = PrecomputedFiles(tmp_path/'served')
     files.register('lc', item['seg_path'])
+    # The complete LC segmentation still includes meshes outside the selected windows.
     for neuron in range(30001, 30006):
         mesh, _ = files.resolve(f'lc/mesh/{neuron}:0')
         assert ':' not in mesh.name
@@ -202,7 +222,7 @@ def test_full_mode_does_not_extract_an_extra_bundled_lc_copy(full_metadata, tmp_
     assert not (path.parent/'zfishlc_lc').exists()
 
 
-def test_bundled_starter_masks_and_annotations_match_all_five_raw_volumes(prepared, tmp_path):
+def test_bundled_starter_masks_and_annotations_match_all_process_windows(prepared, tmp_path):
     from probe_em.review_objects import ReviewObjects
     from probe_em.starter_session import seed_review
     spec = importlib.util.spec_from_file_location('bundled_review_demo', ROOT/'probe-em/scripts/demo.py')
@@ -211,7 +231,8 @@ def test_bundled_starter_masks_and_annotations_match_all_five_raw_volumes(prepar
     _, path = prepared
     windows, _ = read_windows(path)
     expected = json.loads((BUNDLE/'manifest.json').read_text())['starter_session']['windows']
-    totals = [0, 0]
+    assert [counts['neuron'] for counts in expected] == [entry['seed'] for entry in windows[1:]]
+    totals = [0, 0, 0]
     for window, counts in zip(windows[1:], expected):
         raw, resolution, offset = demo.load_local(Path(window['local_dir'])/'raw')
         output = tmp_path/f'neuron_{window["seed"]}'/'interactive'
@@ -236,7 +257,8 @@ def test_bundled_starter_masks_and_annotations_match_all_five_raw_volumes(prepar
                 assert covered == set(data['frame_z'][data['mask_zyx'].any((1, 2))])
         totals[0] += len(restored.objects)
         totals[1] += sum('point' in a for a in annotations)
-    assert totals == [8, 55]
+        totals[2] += sum('box' in a for a in annotations)
+    assert totals == [6, 16, 7]
 
 
 def test_nucleus_example_round_trip_keeps_merged_center_and_never_replaces_work(prepared, tmp_path):
@@ -327,15 +349,17 @@ def test_nuclei_option_needs_only_32nm_raw_and_keeps_process_reviews_separate(pr
     path = prepare_dataset('nuclei', root/'dataset', full_metadata)
     windows, initial = read_windows(path)
     item = windows[0]
-    assert initial == 0 and len(windows) == 6
+    assert initial == 0 and len(windows) == 4
+    assert windows[0]['segments'] == [30003, 30004, 30005]
     assert item['review_mode'] == 'nuclei' and item['raw_resolution'] == [32, 32, 30]
     assert item['seg_path'] == str(path.parent/'zfishlc_lc')
     assert 'test_windows_path' not in item  # Box coordinates are recomputed on the 32 nm grid.
     assert item['image_layers'] == {} and item['label_layers'] == {}
     assert review_folder(root, item, 0, supplied_dataset=True) == root/'nuclei'
-    assert review_folder(root, windows[1], 1, supplied_dataset=True) == root/'neuron_30001'
+    assert review_folder(root, windows[1], 1, supplied_dataset=True) == root/'neuron_30003'
     # Other full-volume metadata is not needed for nuclei mode.
-    (full_metadata/'zfishlc_mito/info').unlink()
+    for label in ('lc', 'lcpre', 'lcsyn'):
+        (full_metadata/f'zfishlc_{label}/info').unlink()
     prepare_dataset('nuclei', root/'dataset', full_metadata)
     with pytest.raises(ValueError, match='requires --data-root'):
         prepare_dataset('nuclei', root/'dataset')

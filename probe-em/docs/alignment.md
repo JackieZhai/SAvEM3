@@ -1,6 +1,6 @@
 # Local realignment
 
-The Fish-X LC-NE Test process windows use supplied local residual fields. All five use the
+The Fish-X LC-NE Test process windows use supplied local residual fields. All three use the
 same wide-context ECC translation method and parameters. A separate field is
 fitted to each window, with its middle section fixed and its linear XY drift
 removed to preserve the whole-volume SOFIMA coordinate trend.

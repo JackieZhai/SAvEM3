@@ -7,7 +7,8 @@ status text on the right to see prediction and local realignment details.
 
 ## Trace a neuron
 
-The overview and five process windows share these controls. Use the XY panel
+The overview and the process windows for **30003, 30004 and 30005** share
+these controls. Use the XY panel
 and zoom in until the target is distinct.
 
 | Control | Action |
@@ -36,12 +37,12 @@ repository root. A local [SAEM² model bundle](#local-saem2-section-models)
 enables P2 as the default for neuron tracing. Without the bundle, the viewer
 starts with MicroSAM2 Tiny.
 
-### 1. Bundled lc overview and five examples (default)
+### 1. Bundled lc overview and three examples (default)
 
-The repository includes the full `lc` segmentation and meshes, the five
-`test_windows` bounding boxes, and all five process examples with their labels
+The repository includes the full `lc` segmentation and meshes, the three
+`test_windows` bounding boxes, and all three process examples with their labels
 and local fields in [examples/fish_x_lc_ne/](examples/fish_x_lc_ne/). The bundle
-totals about 147 MiB. No dataset download or Hugging Face login is needed.
+totals about 115.5 MiB. No dataset download or Hugging Face login is needed.
 The launcher extracts and caches the data automatically.
 
 ```bash
@@ -51,21 +52,21 @@ python probe-em/scripts/demo_windows.py \
 ```
 
 Omitting `--dataset` also selects `examples`. It starts at
-**Fish-X LC-NE Test overview** with `lc`, `test_windows` and the five
+**Fish-X LC-NE Test overview** with `lc`, `test_windows` and the three
 native raw patches. Only prompts inside one yellow box have raw data in
 this mode. Select a process window for a closer view with local realignment.
 
-Fresh directories load [eight P2 traces](examples/fish_x_lc_ne/README.md)
-with 55 points and 11 boxes. **Show nuclei** displays a read-only overlay
+Fresh directories load [six P2 traces](examples/fish_x_lc_ne/README.md)
+with 16 points and 7 boxes. **Show nuclei** displays a read-only overlay
 of 600 centers and 599 labels. You can show or hide the overlay while its
 four segmentation scales and multiresolution meshes build locally on first use. Existing reviews take priority.
 Use `--no-starter-session` with a new `--output-dir` to open a blank review.
 
-### 2. Full dataset: overview and five examples
+### 2. Full dataset: overview and three examples
 
 [Download and extract the full dataset](../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face)
 from Hugging Face first, then point `--data-root` at the directory containing the
-seven extracted `zfishlc_*` volumes.
+four extracted `zfishlc_*` volumes.
 
 ```bash
 python probe-em/scripts/demo_windows.py \
@@ -73,12 +74,12 @@ python probe-em/scripts/demo_windows.py \
   --output-dir .cache/fish-x-review --open
 ```
 
-This starts at **Fish-X LC-NE Test overview**, followed by the same five bundled
+This starts at **Fish-X LC-NE Test overview**, followed by the same three bundled
 examples. Keep the Python server running while using any option.
 
 The full overview shows the whole cropped dataset, neuron meshes, and named boxes
-for the five process windows. Mito, syn, ves, lcpre, and lcsyn are available only
-in the overview and start hidden. Click a layer tab to change its visibility.
+for the three process windows. The `lcpre` and `lcsyn` label layers are
+available only in the full overview and start hidden. Click a layer tab to change its visibility.
 The whole raw volume is available for tracing. The overview saves individual
 crops on the 8 × 8 × 30 nm grid. Each trace uses a 512 × 512 XY crop around
 its prompts. Keep the target and all prompts within that crop. Use separate
@@ -120,7 +121,7 @@ Press **C** again to add later batches. To correct a split, open **Merge IDs**,
 click the nucleus to keep, then click the other saved nucleus. Review the
 direction and confirm. Both centers stay in the shared point layer.
 
-Jobs continue while you visit any of the five process windows. See the
+Jobs continue while you visit any of the three process windows. See the
 [nucleus guide](README_nuclei.md) for worker limits, manual batch submission
 with **V**, and saved label editing.
 
@@ -172,8 +173,8 @@ python probe-em/scripts/demo_windows.py --dataset examples \
   --output-dir .cache/fish-x-saem2 --open
 ```
 
-Start with **SAEM² P2** to use the decoder that produced the five saved
-examples. **I** uses all manual prompts on the current section.
+Start with **SAEM² P2** to use the decoder that produced the six saved
+traces. **I** uses all manual prompts on the current section.
 **V** and **Auto trace** use native section predictions as anchors. SAM2
 Tiny propagates these anchors and proposes a box on each additional
 section. SAEM² predicts a native mask for each box. If the outlines
@@ -200,14 +201,18 @@ Choose `--saem2-tracker microsam2-tiny` to use MicroSAM2 for proposals or
 neighboring sections without video weights. The latter stops a direction
 when the profile loses overlap. `--saem2-feature-cache /local/features`
 enables reuse of encoder features across restarts. Allow about 24 MiB per
-distinct crop, roughly 7.4 GiB for all five windows. The cache is optional.
+distinct crop, roughly 4.4 GiB for all three windows. The cache is optional.
 New cache writes stop below 1 GiB of free disk space.
 
 For a custom decoder, see the [single-window guide](docs/saem2.md).
 
 ## Display and session options
 
-Views use `4panel-alt`, visible axes, and `showSlices=false`. Process meshes use
+Views start in the `4panel-alt` layout with orthographic projection and
+visible axes. `showSlices=false` hides section planes in 3D. The default
+Neuroglancer cache limits are **4 G** for GPU memory and **8 G** for system memory.
+
+Process meshes use
 near-isotropic sampling. The image sections retain their native resolution.
 `--no-align-z` disables local realignment in process windows. The overview never applies an additional
 local field to the already aligned dataset.
@@ -229,7 +234,7 @@ confirmed masks. Interrupted jobs restart automatically unless you launch with
 `--no-nuclei-auto-run`. Stopped and failed jobs wait for **V** or **Retry**.
 
 Process predictions and acceptance records in all dataset modes are stored under
-`OUTPUT/neuron_30001/interactive/` through `OUTPUT/neuron_30005/interactive/`.
+`OUTPUT/neuron_30003/interactive/` through `OUTPUT/neuron_30005/interactive/`.
 Reusing the output directory preserves saved process objects when changing modes.
 Full and patch-only overview traces use separate review folders under
 `OUTPUT/overview/`. Nucleus reviews use `OUTPUT/nuclei/interactive/`. Bundled data are cached under
@@ -261,7 +266,7 @@ An ROI's `local_dir` contains matching `raw/` and `seg/` precomputed volumes.
 `position_xyz` uses absolute native voxel coordinates. `image_layers` and
 `label_layers` map layer names to precomputed paths; `visible_layers` lists
 initially visible auxiliary layers. ROI `colors` maps binary label-layer names
-to colors for ID 1. Mito/syn/ves names are restricted to overview entries.
+to colors for ID 1.
 
 Overview volumes must share a physical extent. ROI auxiliary volumes must share
 the raw grid. Bounding boxes are derived from each ROI's `raw/info` and transformed

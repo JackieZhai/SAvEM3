@@ -5,6 +5,7 @@ from pathlib import Path
 import neuroglancer
 import numpy as np
 
+from probe_em.viewer_defaults import apply_viewer_defaults
 from probe_em.viewer_status import set_status
 
 
@@ -98,9 +99,7 @@ def build_overview(item, windows, raw_info, seg_info, raw_url, seg_url,
         state.cross_section_scale = max(size*resolution)/(resolution[0]*600)
         state.projection_scale = 1.6*max(size*resolution)/resolution[0]
         state.projection_orientation = [.2, .3, 0, .9327379053088815]
-        state.layout = '4panel-alt'
-        state.show_slices = False
-        state.show_axis_lines = True
+        apply_viewer_defaults(state)
         state.show_default_annotations = False
 
     def navigate(action, step):
@@ -171,5 +170,5 @@ def attach_overview_tracing(viewer, report, model, output, *, raw_path=None, raw
     report['interactive'] = dict(enabled=True, mode='neurons', preset=model.preset,
                                  crop_size_xy=raw.side, raw_patches=len(windows))
     set_status(viewer, 'overview-navigation', 'D/F moves between sections. Trace at native resolution in ' +
-               ('any raw region.' if raw_path else 'one of the five yellow test windows.'))
+               ('any raw region.' if raw_path else 'a yellow test window.'))
     return session

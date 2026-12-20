@@ -52,6 +52,7 @@ describes the four SAEM² section decoders and the separate 3D student.
 | `registration.py` | Physical-nm limits, coarse-to-fine ECC, NCC/overlap gates, adjacent/skip-section displacement graph, unobserved-section flags |
 | `sofima_registration.py` | Optional isolated SOFIMA flow/elastic-mesh refinement, physical limits and adjacent-pair quality guards |
 | `alignment_field.py` | Portable affine/elastic field loading, invertible dense coordinates, raw/uint64 resampling and interactive transform artifacts |
+| `viewer_defaults.py` | Orthographic `4panel-alt`, axes, 3D slice visibility and Neuroglancer chunk cache limits |
 | `meshes.py` | Default near-isotropic mesh sampling from actual resolution; unchanged native slices/origin, uint64 IDs, per-ID fallback, content-addressed geometry cache |
 
 ## Coordinates

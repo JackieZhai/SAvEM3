@@ -8,6 +8,7 @@ as ground-truth labels.
 import argparse
 import json
 import os
+import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -15,6 +16,9 @@ from pathlib import Path
 import neuroglancer
 from cloudvolume import CloudVolume
 from cloudvolume.server import view
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from probe_em.viewer_defaults import apply_viewer_defaults
 
 
 DEFAULTS = {
@@ -424,8 +428,7 @@ def main():
     with viewer.txn() as s:
         s.layers["image"] = neuroglancer.ImageLayer(source=raw_source)
         s.layers["segmentation"] = neuroglancer.SegmentationLayer(source=seg_source, segments=[])
-        s.layout = "4panel"
-        s.show_slices = False
+        apply_viewer_defaults(s)
 
     tool = VerificationToolNamespace(viewer, args)
 

@@ -6,18 +6,6 @@
   "source_archive_sha256": "37c6da6cdc8e3972bc3ac63fdce9204d8068ed9f60b164fadca9f9b2af18c0cd",
   "archives": [
     {
-      "file": "neuron_30001.zip",
-      "sha256": "b3a3073db8148c467a006041b59457d4aa81f9e47d9d38341f1a33a76f558a42",
-      "bytes": 16323412,
-      "files": 389
-    },
-    {
-      "file": "neuron_30002.zip",
-      "sha256": "233ed6c8aa0bf5ae1eca8df3c5afc932b5fe35ac4098cba7e602b4a76b2b2ac6",
-      "bytes": 16363155,
-      "files": 389
-    },
-    {
       "file": "neuron_30003.zip",
       "sha256": "6e1e9e1c58a9ef29c5b21af25fed3779cc2d8ff7877a2c65fabfd0d948860095",
       "bytes": 16417985,
@@ -49,9 +37,9 @@
     },
     {
       "file": "starter_session.zip",
-      "bytes": 209923,
-      "sha256": "ad806957cea53a6e082a3ef5cc7184b07751e7738f91e99b3e6ba08c87b26424",
-      "files": 34
+      "bytes": 96922,
+      "sha256": "c6db8cecc8853b00dc333db3e3374aff37ec16f30f0bf681cc52ebd355d5a956",
+      "files": 24
     },
     {
       "file": "nuclei_session.zip",
@@ -60,24 +48,10 @@
       "files": 1801
     }
   ],
-  "windows_sha256": "2e9a348009aad443aa626a06011be5c502a84126468e57b6e26ee40223f27259",
-  "test_windows_sha256": "e14d37a20e0e4f0dfbc2cf5263a76ca98c267b68f98c44ab3b74743f26dd3042",
+  "windows_sha256": "5366dfc08adcd6c9e53ea5cb49247b69153a354d0110b0c2f3d1d489d6035557",
+  "test_windows_sha256": "b79e176887aa4a573bb27dff68d6749a472f6e9b323f9b2af8128e84aa7f1a2e",
   "starter_session": {
     "windows": [
-      {
-        "neuron": 30001,
-        "objects": 1,
-        "positive": 7,
-        "negative": 7,
-        "boxes": 2
-      },
-      {
-        "neuron": 30002,
-        "objects": 1,
-        "positive": 9,
-        "negative": 16,
-        "boxes": 2
-      },
       {
         "neuron": 30003,
         "objects": 2,

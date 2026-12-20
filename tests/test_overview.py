@@ -38,7 +38,10 @@ def test_overview_bounds_use_physical_coordinates_and_remain_unregistered(tmp_pa
     assert report['alignment'] == {'enabled': False}
     assert viewer.state.show_slices is False
     assert viewer.state.show_axis_lines is True
-    assert viewer.state.to_json()['layout'] == '4panel-alt'
+    state = viewer.state.to_json()
+    assert state['layout']['type'] == '4panel-alt' and state['layout']['orthographicProjection'] is True
+    assert state['gpuMemoryLimit'] == 4_000_000_000
+    assert state['systemMemoryLimit'] == 8_000_000_000
     annotation = viewer.state.layers['test_windows'].annotations[0]
     np.testing.assert_array_equal(annotation.point_a, [16, 30, 50])
     assert annotation.description == 'Neuron A'
@@ -74,7 +77,7 @@ def test_saved_test_windows_must_match_native_roi_geometry(tmp_path):
     item = dict(kind='overview', name='Fish-X LC-NE Test overview', seg_path='lc')
     raw = tmp_path/'roi/raw';raw.mkdir(parents=True)
     (raw/'info').write_text(json.dumps(info((8, 12, 30), (8, 15, 50), (6, 8, 4))))
-    windows = [item, dict(name='Neuron A', seed=30001, local_dir=tmp_path/'roi')]
+    windows = [item, dict(name='Neuron A', seed=30003, local_dir=tmp_path/'roi')]
     viewer, _ = build_overview(item, windows, None, info(kind='segmentation'), None, 'lc')
     payload = viewer.state.layers['test_windows'].layer.to_json()
     payload['annotations'][0]['pointA'][0] += 1
@@ -89,15 +92,15 @@ def test_portable_mesh_names_work_over_http_without_colons_on_disk(tmp_path):
     metadata = dict(info(kind='segmentation'), mesh='mesh', probe_em_filename_encoding='percent')
     (source/'info').write_text(json.dumps(metadata))
     payload = gzip.compress(b'encoded mesh vertices and faces')
-    (source/'mesh/30001%3A0').write_text('{"fragments": ["30001:0:fragment"]}')
-    (source/'mesh/30001%3A0%3Afragment.gz').write_bytes(payload)
+    (source/'mesh/30003%3A0').write_text('{"fragments": ["30003:0:fragment"]}')
+    (source/'mesh/30003%3A0%3Afragment.gz').write_bytes(payload)
     files = PrecomputedFiles(tmp_path/'cache');files.register('lc', source)
     collection = WindowCollection([{'name': 'overview'}], lambda *_: None)
     server, url = serve_windows(collection, volumes=files)
     try:
-        with urllib.request.urlopen(url+'data/lc/mesh/30001%3A0') as response:
-            assert json.load(response)['fragments'] == ['30001:0:fragment']
-        with urllib.request.urlopen(url+'data/lc/mesh/30001:0:fragment') as response:
+        with urllib.request.urlopen(url+'data/lc/mesh/30003%3A0') as response:
+            assert json.load(response)['fragments'] == ['30003:0:fragment']
+        with urllib.request.urlopen(url+'data/lc/mesh/30003:0:fragment') as response:
             assert response.headers['Content-Encoding'] == 'gzip'
             assert gzip.decompress(response.read()) == b'encoded mesh vertices and faces'
         assert not any(':' in p.name for p in (tmp_path/'cache').rglob('*'))
@@ -108,22 +111,22 @@ def test_portable_mesh_names_work_over_http_without_colons_on_disk(tmp_path):
         server.shutdown();server.server_close();collection.close()
 
 
-def test_context_images_are_confined_to_overview_and_match_physical_extent(tmp_path):
-    item = dict(name='Fish-X LC-NE Test overview', kind='overview', raw_path='raw', seg_path='labels', segments=[30001])
-    sources = {name: (info(), f'precomputed://http://localhost/{name}') for name in ('mito', 'syn', 'ves')}
+def test_custom_overview_images_match_physical_extent(tmp_path):
+    item = dict(name='Custom overview', kind='overview', raw_path='raw', seg_path='labels', segments=[30003])
+    sources = {name: (info(), f'precomputed://http://localhost/{name}') for name in ('contrast', 'intensity')}
     viewer, report = build_overview(item, [item], info(), info(kind='segmentation'),
                                     'precomputed://http://localhost/raw', 'precomputed://http://localhost/lc', sources)
-    assert report['image_layers'] == ['mito', 'syn', 'ves']
+    assert report['image_layers'] == ['contrast', 'intensity']
     for name in sources:
         assert not viewer.state.layers[name].visible
     with pytest.raises(ValueError, match='same physical volume'):
         build_overview(item, [item], info(), info(kind='segmentation'), 'raw', 'labels',
-                       {'mito': (info(size=(2,3,4)), 'mito')})
+                       {'contrast': (info(size=(2,3,4)), 'contrast')})
     manifest = tmp_path/'windows.json'
     manifest.write_text(json.dumps({'schema_version': 1, 'windows': [
-        dict(name='Process', seed=30001, local_dir='roi', image_layers={'mito': 'mito'})]}))
-    with pytest.raises(ValueError, match='belong to the overview'):
-        read_windows(manifest)
+        dict(name='Process', seed=30003, local_dir='roi', image_layers={'contrast': 'contrast'})]}))
+    windows, _ = read_windows(manifest)
+    assert windows[0]['image_layers'] == {'contrast': str(tmp_path/'contrast')}
 
 
 def test_status_moves_to_toolbar_and_remains_live_per_viewer():

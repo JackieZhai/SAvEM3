@@ -28,7 +28,7 @@ In the usual Probe-EM/Torch environment:
 
 ```bash
 python probe-em/scripts/demo.py \
-  --local-dir /path/to/cached_volumes --seed 30001 \
+  --local-dir /path/to/cached_volumes --seed 30003 \
   --results-dir /path/to/trace_results \
   --align-backend sofima --sofima-python /path/to/sofima-env/bin/python \
   --output-dir .cache/demo-sofima

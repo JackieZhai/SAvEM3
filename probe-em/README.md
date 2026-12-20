@@ -17,15 +17,16 @@ Each gesture queues a separate trace. Turn **Auto trace** off to combine
 a box with **P/N** points, then press **I** for this section or **V** for
 the volume. **C** saves ready objects and their prompts.
 
-Fresh directories include eight P2 objects, 55 points and 11 boxes.
+The windows for **30003, 30004 and 30005** include six P2 objects,
+16 points and 7 boxes in a fresh review.
 **Show nuclei** displays the optional example with 600 centers and
 599 labels. To start blank, use `--no-starter-session` with a new output
 directory. Existing reviews take priority.
 
 | Option | What to provide |
 | --- | --- |
-| `--dataset examples` | The supplied LC overview and [five windows](examples/fish_x_lc_ne/README.md) work without a dataset download |
-| `--dataset full` | Set `--data-root` to the [seven extracted volumes](../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face) |
+| `--dataset examples` | The supplied LC overview and [three windows](examples/fish_x_lc_ne/README.md) work without a dataset download |
+| `--dataset full` | Set `--data-root` to the [four extracted volumes](../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face) |
 | `--dataset nuclei` | Set `--data-root` to the raw overview with its 32 × 32 × 30 nm scale and metadata |
 
 The [model selector](README_windows.md#prediction-models) offers MicroSAM2

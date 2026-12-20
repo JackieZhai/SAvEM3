@@ -50,14 +50,19 @@ to turn membrane probabilities into neuron instances.
 ## Explore Fish-X in Neuroglancer
 
 Follow [Probe-EM installation](probe-em/INSTALL.md) in a separate environment.
-The repository includes five process windows with eight **SAEM² P2** traces,
-55 point prompts and 11 boxes. **Show nuclei** displays 600 centers and 599
+The three [process windows](docs/DEMO_REGIONS.md) cover neurons **30003, 30004 and 30005**.
+They include six **SAEM² P2** traces, 16 point prompts and 7 boxes.
+**Show nuclei** displays 600 centers and 599
 saved labels in the overview. Two centers share one label after a merge.
 
 ~~~bash
 python probe-em/scripts/demo_windows.py --dataset examples \
   --output-dir .cache/fish-x-review --open
 ~~~
+
+Views start in the `4panel-alt` layout with orthographic projection and
+visible axes. `showSlices=false` hides section planes in 3D. The default
+Neuroglancer cache limits are **4 G** for GPU memory and **8 G** for system memory.
 
 In an XY panel, click to trace from a point or enable **Box** and drag a
 rectangle. Each gesture queues a separate object. Turn **Auto trace** off

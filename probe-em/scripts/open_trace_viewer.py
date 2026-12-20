@@ -13,7 +13,7 @@ Layers (all in mip0 voxel coordinates, voxel size 8x8x30 nm, offset 0):
   6. `merge_points`       — annotation layer: the geometric contact points of
                         verified merges (target -> neighbor), red.
 
-The viewer uses the "4panel" layout (xy / xz / yz / 3d) so the traced volume
+The viewer uses the orthographic "4panel-alt" layout so the traced volume
 and the trace path can be inspected against raw and the original segmentation.
 
 By default the remote precomputed URLs are used. After running
@@ -40,6 +40,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 from probe_em.meshes import MeshVolume
+from probe_em.viewer_defaults import apply_viewer_defaults
 
 RAW_URL = "precomputed://https://ng.zebrafish.digital-brain.cn/srv/raw/"
 SEG_URL = "precomputed://https://ng.zebrafish.digital-brain.cn/srv/merge_neuro_label/"
@@ -610,8 +611,7 @@ def main():
             s.layers["traced_seg"] = neuroglancer.SegmentationLayer(source=traced_vol)
             for name, layer in ann.items():
                 s.layers[name] = layer
-            s.layout = "4panel"
-            s.show_slices = False
+            apply_viewer_defaults(s)
             seed_pts = skeleton_vox(skels[args.seed]) if skels.get(args.seed) is not None else None
             if seed_pts is not None:
                 if coord_map is not None:
@@ -636,8 +636,7 @@ def main():
         s.layers["traced_seg"] = neuroglancer.SegmentationLayer(source=traced_vol)
         for name, layer in ann.items():
             s.layers[name] = layer
-        s.layout = "4panel"
-        s.show_slices = False
+        apply_viewer_defaults(s)
         seed_pts = skeleton_vox(skels[args.seed]) if skels.get(args.seed) is not None else None
         if seed_pts is not None:
             if coord_map is not None:

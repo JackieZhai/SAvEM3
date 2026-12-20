@@ -1,9 +1,9 @@
 # Fish-X LC-NE Test
 
 [Fish-X LC-NE Test](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test) contains cropped,
-SOFIMA-aligned zebrafish EM with normalized raw intensities, corresponding context
-volumes, and selected neuron annotations. The release includes five process
-windows for the [Neuroglancer demo](../probe-em/README_windows.md).
+SOFIMA-aligned zebrafish EM with normalized raw intensities and
+selected neuron annotations. The release includes three process
+windows for neurons **30003, 30004 and 30005** in the [Neuroglancer demo](../probe-em/README_windows.md).
 
 For the bundled data, start with [the viewer](../probe-em/README_windows.md)
 or [extract a section and a volume](EMNEURON_INFERENCE.md#example-inputs).
@@ -14,21 +14,16 @@ Neither example requires a full dataset download.
 | Directory | Contents |
 | --- | --- |
 | `zfishlc_raw` | CLAHE-normalized grayscale EM |
-| `zfishlc_lc` | Selected neuron instance labels, including IDs 30001-30005 |
-| `zfishlc_mito` | Mito grayscale context |
-| `zfishlc_syn` | Syn grayscale context |
-| `zfishlc_ves` | Ves grayscale context |
+| `zfishlc_lc` | Complete set of available LC neuron instance labels |
 | `zfishlc_lcpre` | Additional integer labels |
 | `zfishlc_lcsyn` | Additional integer labels |
 
-Mito, syn, and ves are grayscale images, not instance labels or calibrated
-probabilities. The annotations cover selected structures; unlabeled voxels are
-not exhaustive negative ground truth. The additional label sets retain their
-source names.
+The annotations cover selected structures. An unlabeled voxel may belong to
+an unannotated neuron.
 
 ## Geometry
 
-All seven precomputed volumes share these XYZ scales:
+All four precomputed volumes share these XYZ scales:
 
 | Mip | Resolution (nm) |
 | --- | --- |
@@ -51,13 +46,13 @@ no-data margins. Each volume's `info` records its sampling grid.
 
 | Option | Included views | Data setup |
 | --- | --- | --- |
-| `examples` (default) | lc overview with five boxes, then five process examples | Bundled in this repository, about 147 MiB |
-| `full` | Full overview with bounding boxes, then the same five examples | Download and extract the full Hugging Face release first, about 201 GB |
-| `nuclei` | 32 x 32 x 30 nm overview for positive-center nucleus segmentation, plus the five process examples | Restore at least the raw volume's 32 nm scale and its metadata |
+| `examples` (default) | lc overview with three boxes, then three process examples | Bundled in this repository, about 115.5 MiB |
+| `full` | Full overview with bounding boxes, then the same three examples | Download and extract the full Hugging Face release first, about 142.2 GB |
+| `nuclei` | 32 x 32 x 30 nm overview for positive-center nucleus segmentation, plus the three process examples | Restore at least the raw volume's 32 nm scale and its metadata |
 
-The five process windows use the same images, reference labels and local
-realignment fields in all three modes. Fresh reviews include eight SAEM² P2
-objects with 55 signed points and 11 boxes. **Show nuclei** in either neuron
+The three process windows use the same images, reference labels and local
+realignment fields in all three modes. Fresh reviews include six SAEM² P2
+objects with 16 signed points and 7 boxes. **Show nuclei** in either neuron
 overview loads a read-only example with 600 positive centers and 599 saved
 labels. The `nuclei` option opens an editable copy. Existing reviews take
 priority. Use `--no-starter-session` with a new output directory to start empty.
@@ -69,7 +64,7 @@ The [model selector](../probe-em/README_windows.md#prediction-models) also
 offers MicroSAM2 EM nuclei (Small) and SAM2 Tiny. See the [runtime
 guide](../probe-em/docs/acceleration.md) for device selection and CPU acceleration.
 
-### 1. Bundled lc overview and five examples
+### 1. Bundled lc overview and three examples
 
 From the repository root:
 
@@ -81,14 +76,14 @@ The launcher verifies and extracts the archives in
 [`probe-em/examples/fish_x_lc_ne/`](../probe-em/examples/fish_x_lc_ne/README.md)
 to `OUTPUT/dataset/`. It starts at **Fish-X LC-NE Test overview** with the full
 `lc` segmentation, neuron meshes, and `test_windows` bounding-box annotations.
-The overview's raw image layer covers the five boxes. Select a process
+The overview's raw image layer covers the three boxes. Select a process
 window to inspect a locally realigned crop.
 Omitting `--dataset` selects this option as well.
 
-The five raw/label/field archives total about 78 MiB. `lc.zip` adds the complete
+The three raw/label/field archives total about 47 MiB. `lc.zip` adds the complete
 six-resolution label volume and supplied meshes in about 36 MiB, while
-`test_windows.json` stores the five annotation boxes in under 2 KiB. Full-volume
-raw and context images are provided by option 2. Raw images remain available
+`test_windows.json` stores the three annotation boxes in under 2 KiB. Full-volume
+raw images and additional labels are provided by option 2. Raw images remain available
 inside every bundled process example.
 
 ### 2. Full dataset from Hugging Face
@@ -105,29 +100,26 @@ hf auth login
 hf download JackieZhai/Fish-X_LC-NE_Test --repo-type dataset --revision b209e99872579da55d1855422a13bb1affcd2872 --local-dir /data/fish-x-package
 ```
 
-Allow approximately 201 GB for the download and another 201 GB for extracted
+Allow approximately 142.2 GB for the download and another 142.2 GB for extracted
 volumes, plus review outputs and caches. Use paths appropriate to your machine.
 On Windows, restore the full volumes into a WSL Linux filesystem and run the
 full viewer there: their mesh filenames contain colons. The bundled
 option, including the lc overview, works on native Windows, macOS, and Linux.
 
-Restore all seven volumes with the release's Python utility, which verifies
+Restore all four volumes with the release's Python utility, which verifies
 archive/member checksums and resumes matching existing files:
 
 ```bash
 python /data/fish-x-package/restore.py restore --package /data/fish-x-package/zfishlc_raw --destination /data/Fish-X-LC-NE-Test
 python /data/fish-x-package/restore.py restore --package /data/fish-x-package/zfishlc_lc --destination /data/Fish-X-LC-NE-Test
-python /data/fish-x-package/restore.py restore --package /data/fish-x-package/zfishlc_mito --destination /data/Fish-X-LC-NE-Test
-python /data/fish-x-package/restore.py restore --package /data/fish-x-package/zfishlc_syn --destination /data/Fish-X-LC-NE-Test
-python /data/fish-x-package/restore.py restore --package /data/fish-x-package/zfishlc_ves --destination /data/Fish-X-LC-NE-Test
 python /data/fish-x-package/restore.py restore --package /data/fish-x-package/zfishlc_lcpre --destination /data/Fish-X-LC-NE-Test
 python /data/fish-x-package/restore.py restore --package /data/fish-x-package/zfishlc_lcsyn --destination /data/Fish-X-LC-NE-Test
 ```
 
 Each ZIP64 part is an independent archive; do not concatenate parts. The
-destination now contains all seven `zfishlc_*` directories, each with `info`
+destination now contains all four `zfishlc_*` directories, each with `info`
 and six scale directories. No separate extraction of the Hugging Face demo ZIP
-is needed: the launcher uses the same five boxes already bundled in this repo.
+is needed: the launcher uses the same three boxes already bundled in this repo.
 
 Start from the repository root:
 
@@ -135,9 +127,9 @@ Start from the repository root:
 python probe-em/scripts/demo_windows.py --dataset full --data-root /data/Fish-X-LC-NE-Test --output-dir .cache/fish-x-review --open
 ```
 
-The initial view is **Fish-X LC-NE Test overview**, with all five named boxes.
+The initial view is **Fish-X LC-NE Test overview**, with all three named boxes.
 The window selector also offers each locally realigned example. The launcher
-checks the seven volumes and their geometry before starting the viewer. It
+checks the four volumes and their geometry before starting the viewer. It
 does not initiate a full download. To check setup without loading a model,
 replace `--open` with `--prepare-only`.
 
@@ -156,7 +148,7 @@ hf download JackieZhai/Fish-X_LC-NE_Test --repo-type dataset --revision b209e998
 python /data/fish-x-package/restore.py restore --package /data/fish-x-package/zfishlc_raw --destination /data/Fish-X-LC-NE-Test
 ```
 
-Launch the nucleus overview and the five bundled process windows.
+Launch the nucleus overview and the three bundled process windows.
 
 ```bash
 python probe-em/scripts/demo_windows.py --dataset nuclei --data-root /data/Fish-X-LC-NE-Test --output-dir .cache/fish-x-review --open
@@ -181,10 +173,15 @@ See [nucleus controls, limits, and saved files](../probe-em/README_nuclei.md).
 
 ## Demo views
 
-**Fish-X LC-NE Test overview** shows the complete lc labels and meshes with five
-ROI boxes in the examples and full options. The full option adds whole-volume raw and optional
-context layers. The overview uses the dataset geometry without additional local
-realignment. Each process window uses its supplied local residual field by
+Views start in the `4panel-alt` layout with orthographic projection and
+visible axes. `showSlices=false` hides section planes in 3D. The default
+Neuroglancer cache limits are **4 G** for GPU memory and **8 G** for system memory.
+
+**Fish-X LC-NE Test overview** opens with three selected neurons and their ROI
+boxes in the examples and full options. The complete `lc` segmentation remains
+available. The full option adds whole-volume raw images and the `lcpre` and
+`lcsyn` label layers, which start hidden. The overview uses the dataset
+geometry without additional local realignment. Each process window uses its supplied local residual field by
 default. **R** toggles that local realignment.
 
 Enable **Points** to click a positive point in XY or **Box** to drag a

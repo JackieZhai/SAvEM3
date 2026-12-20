@@ -164,22 +164,24 @@ def test_real_fishx_section_matches_all_packaged_decoders():
     from repro.emneuron.example import example
     image = np.repeat(example()[0][..., None], 3, axis=2)
     reference = Path(os.environ.get('PROBE_EM_EMNEURON_REFERENCE', folder))
-    # Reference mask areas for the same prompts on neuron 30001 at z = 1117.
-    areas = {'recommended': (982, 13586, 17129), 'profile': (20173, 21632, 21986),
-             'specialist': (992, 12789, 16097), 'signed': (992, 15334, 13581)}
-    points = [[346, 98], [339, 170], [386, 65], [401, 202], [261, 94], [241, 113]]
+    # Mask areas for neuron 30003 on native section 485.
+    areas = {'recommended': (1528, 3699, 3441, 6617), 'profile': (6523, 7009, 7200, 7766),
+             'specialist': (5485, 6020, 5889, 6652), 'signed': (5485, 6086, 5556, 6652)}
+    points = [[386, 325], [342, 321], [434, 335], [464, 349], [363, 280], [337, 354]]
+    box = [317, 294, 485, 366]
     labels = [1, 1, 1, 0, 0, 0]
     for key in IMAGE_PRESETS:
         model = models.get(key)
         preset = key.removeprefix('saem2-')
-        path = reference / 'metadata' / preset / 'reference.npz'
-        for name, count, index in [('point', 1, 0), ('positives', 3, 1), ('corrected', 6, 2), ('point', 1, 0)]:
-            mask, meta = model.predict_section(image, points[:count], labels[:count])
+        path = reference / 'metadata' / preset / 'neuron_30003_z485.npz'
+        prompts = [('point', 1, 0), ('positives', 3, 1), ('corrected', 6, 2), ('box', 0, 3), ('point', 1, 0)]
+        for name, count, index in prompts:
+            mask, meta = model.predict_section(image, points[:count], labels[:count], box if name == 'box' else None)
             assert mask.sum() == pytest.approx(areas[preset][index], rel=.01), (key, name)
             if path.exists() or 'PROBE_EM_EMNEURON_REFERENCE' in os.environ:
                 with np.load(path, allow_pickle=False) as ref:
                     iou = (mask & ref[name]).sum() / (mask | ref[name]).sum()
                     assert iou > .99, (key, name, iou)
             if key == 'saem2-signed':
-                assert meta['active_decoder'] == ('ZF2_contrast' if count == 1 else 'C1')
+                assert meta['active_decoder'] == ('ZF2_contrast' if count < 2 else 'C1')
     assert set(models.images.heads) == set(DECODERS)

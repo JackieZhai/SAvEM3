@@ -1,13 +1,13 @@
 # Interactive segmentation
 
 Use the [Fish-X LC-NE Test window browser](README_windows.md) to trace
-neurons in the overview or any of the five process windows. The
+neurons in the overview or any of the three process windows. The
 [nucleus workflow](README_nuclei.md) has its own queue and controls.
 
 ## Trace with a point or a box
 
 Zoom in on the XY panel. In the bundled overview, work inside one of the
-five yellow boxes. The full overview has raw data throughout the volume.
+three yellow boxes. The full overview has raw data throughout the volume.
 
 1. With **Points** on, click inside a profile. With **Box** on, press at
    one corner, drag across the profile and release at the opposite corner.
@@ -106,10 +106,10 @@ Prepare the bundled Fish-X LC-NE Test boxes once, then open an individual box:
 ```bash
 python probe-em/scripts/demo_windows.py --dataset examples --prepare-only --output-dir .cache/fish-x-review
 python probe-em/scripts/demo.py \
-  --local-dir .cache/fish-x-review/dataset/process_windows/neuron_30001/cache \
-  --seed 30001 --interactive --prompt-backend microsam2 \
+  --local-dir .cache/fish-x-review/dataset/process_windows/neuron_30003/cache \
+  --seed 30003 --interactive --prompt-backend microsam2 \
   --prompt-device auto \
-  --align-field .cache/fish-x-review/dataset/process_windows/neuron_30001/alignment/field.npz \
+  --align-field .cache/fish-x-review/dataset/process_windows/neuron_30003/alignment/field.npz \
   --output-dir /data/interactive-review
 ```
 
@@ -132,14 +132,14 @@ on the first inference action. See [INSTALL.md](INSTALL.md) for dependencies.
 
 ## Saved results
 
-The [eight bundled traces](examples/fish_x_lc_ne/README.md) load into
+The [six bundled traces](examples/fish_x_lc_ne/README.md) load into
 fresh process reviews. Use `--no-starter-session` with a new output
 directory to start empty. Existing reviews take priority.
 
 | Session | Review path under `OUTPUT/` |
 | --- | --- |
 | Process window | `neuron_<ID>/interactive/` |
-| Overview with five raw patches | `overview/patches/interactive/` |
+| Overview with three raw patches | `overview/patches/interactive/` |
 | Full overview | `overview/interactive/` |
 | Custom process window | `window_NNN/interactive/` |
 | Standalone | `interactive/` |

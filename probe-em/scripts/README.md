@@ -11,7 +11,7 @@ also accepts boxes and runs the SAvEM³ volume model.
 
 | Script | Purpose |
 | --- | --- |
-| `demo_windows.py` | Fish-X LC-NE Test lc overview and five examples; full mode adds raw/context volumes |
+| `demo_windows.py` | Fish-X LC-NE Test lc overview and three examples; full mode adds whole-volume raw and labels |
 | `demo.py` | Interactive prediction or trace review on a local cache |
 | `run_probe_em.py` | Seed-based fragment tracing from a JSON configuration |
 | `export_savem3.py` | H5 raw and instances to precomputed volumes and optional skeletons |
@@ -34,10 +34,10 @@ python probe-em/scripts/demo_windows.py \
 ```
 
 This default option opens the bundled lc labels/meshes and `test_windows` boxes,
-with the five local examples in the selector. After
+with the three local examples in the selector. After
 [downloading and extracting the full dataset](../../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face),
 replace `--dataset examples` with `--dataset full --data-root /data/Fish-X-LC-NE-Test`
-to add whole-volume raw and context images to the overview. `--prepare-only` prepares and
+to add whole-volume raw images and additional labels to the overview. `--prepare-only` prepares and
 checks data without a model or server. `--windows PATH` accepts a custom manifest.
 Fresh review directories load the bundled saved objects and points. Use
 `--no-starter-session` with a new output directory to start blank.

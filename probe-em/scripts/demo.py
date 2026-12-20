@@ -52,6 +52,7 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
     import neuroglancer
     from probe_em.demo_alignment import prepare_field, register_arrays, map_points, skeleton_lines
     from probe_em.meshes import MeshVolume
+    from probe_em.viewer_defaults import apply_viewer_defaults
     raw, raw_res, raw_offset = load_local(Path(local_dir) / 'raw', max_voxels)
     seg, seg_res, seg_offset = load_local(Path(local_dir) / 'seg', max_voxels)
     if raw.shape != seg.shape or not np.array_equal(raw_res, seg_res) or not np.array_equal(raw_offset, seg_offset):
@@ -180,9 +181,7 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
             state.layers[name].visible = False
         if skeleton_layers:
             state.layers['skeletons'] = skeleton_layers[mode['aligned']]
-        state.layout = '4panel-alt'
-        state.show_axis_lines = True
-        state.show_slices = False  # Hide slice planes in 3D; keep the three 2D views.
+        apply_viewer_defaults(state)
         points = np.argwhere(seg == seed)
         position = (points[len(points) // 2] + seg_offset).astype(float)
         state.position = map_points(field, [position])[0] if mode['aligned'] else position

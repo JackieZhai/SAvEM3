@@ -25,7 +25,7 @@ For a different location, change `--models` in each command. The viewer uses
 
 ## Example inputs
 
-The following command reads the raw data from [Fish-X window 30001](DEMO_REGIONS.md).
+The following command reads the raw data from [Fish-X window 30003](DEMO_REGIONS.md).
 It checks the archive and writes two arrays into a **new** directory.
 Skip this step if you already created it in the main quickstart.
 
@@ -35,8 +35,8 @@ python -m repro.emneuron.example .cache/fish-x-inputs
 
 | File | Array shape | Location |
 | --- | --- | --- |
-| `section.npy` | 512 × 512 | Native section at dataset Z = 1117 |
-| `volume.npy` | 30 × 240 × 240 | Local Z 0–29, Y 0–239 and X 192–431 |
+| `section.npy` | 512 × 512 | Native section at dataset Z = 485 |
+| `volume.npy` | 30 × 240 × 240 | Local Z 0–29, Y 192–431 and X 224–463 |
 
 Both arrays are grayscale uint8. The images use the dataset alignment before
 the viewer's optional local realignment. Coordinates below are zero-based XY
@@ -49,7 +49,7 @@ For one positive point on a Fish-X LC profile, use P2.
 ~~~bash
 python -m repro.emneuron --models ../SAvEM3-models \
   --image .cache/fish-x-inputs/section.npy --preset profile \
-  --point 346 98 --output .cache/fish-point.npz
+  --point 386 325 --output .cache/fish-point.npz
 ~~~
 
 A box uses left, top, right and bottom coordinates on the original image.
@@ -57,7 +57,7 @@ A box uses left, top, right and bottom coordinates on the original image.
 ~~~bash
 python -m repro.emneuron --models ../SAvEM3-models \
   --image .cache/fish-x-inputs/section.npy --preset profile \
-  --box 264 25 440 255 --output .cache/fish-box.npz
+  --box 317 294 485 366 --output .cache/fish-box.npz
 ~~~
 
 For general EM sections choose `--preset recommended` (J4). For native
@@ -73,8 +73,8 @@ positive-only sets. A negative point requires at least one positive.
 ~~~bash
 python -m repro.emneuron --models ../SAvEM3-models \
   --image .cache/fish-x-inputs/section.npy --preset signed \
-  --point 346 98 --point 339 170 --point 386 65 \
-  --negative 401 202 --negative 261 94 --negative 241 113 \
+  --point 386 325 --point 342 321 --point 434 335 \
+  --negative 464 349 --negative 363 280 --negative 337 354 \
   --output .cache/fish-corrected.npz
 ~~~
 

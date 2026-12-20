@@ -178,6 +178,7 @@ def _run(args):
 def serve(args):
     import neuroglancer
     from probe_em.meshes import MeshVolume
+    from probe_em.viewer_defaults import apply_viewer_defaults
     manifest = json.loads((args.output/'manifest.json').read_text())
     if manifest['status'] != 'complete_image_trials':
         raise ValueError('Cannot serve unfinished trials')
@@ -222,8 +223,7 @@ def serve(args):
                 state.layers[layer_name] = neuroglancer.SegmentationLayer(
                     source=source, segments=ids, hover_highlight=False, pick=False, selected_alpha=.35)
                 state.layers[layer_name].visible = key == ('saem2_multicut' if 'saem2_multicut' in data else 'saem2')
-            state.layout = '4panel'
-            state.show_slices = False
+            apply_viewer_defaults(state)
             center = len(report['slices'])//2
             point = report['slices'][center]['point_xy']
             state.position = offset + [*(point or [data['raw'].shape[0]/2, data['raw'].shape[1]/2]), center]

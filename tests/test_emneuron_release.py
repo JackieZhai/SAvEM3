@@ -63,12 +63,12 @@ def test_example_matches_the_native_fishx_window():
     assert section.dtype == volume.dtype == np.uint8
     assert section.shape == (512, 512) and volume.shape == (30, 240, 240)
     assert hashlib.sha256(section.tobytes()).hexdigest() == (
-        "d8af806be64be94cb8d294840280092e8b3784da176463a2b7d21ee82b607438"
+        "a7504bbbca16daf2ff0d23d5de350ba7ebb994c5bc6c2724fff21da64bc084c5"
     )
     assert hashlib.sha256(volume.tobytes()).hexdigest() == (
-        "befb3a665f9a1b10d0de628592a904648615b7159b2bbaac5798a2dd6ca68554"
+        "ef0c42d08ecfd265778bfeac4dea337e277b914614155354b92f2ba9acd510a3"
     )
-    assert np.array_equal(section[:240, 192:432], volume[0])
+    assert np.array_equal(section[192:432, 224:464], volume[0])
 
 
 @pytest.mark.parametrize("preset,prompt,head", [

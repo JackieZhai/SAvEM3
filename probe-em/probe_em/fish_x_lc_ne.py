@@ -11,7 +11,7 @@ import zlib
 
 DATASET_NAME = 'Fish-X LC-NE Test'
 BUNDLE = Path(__file__).resolve().parents[1]/'examples/fish_x_lc_ne'
-VOLUMES = ('raw', 'lc', 'mito', 'syn', 'ves', 'lcpre', 'lcsyn')
+VOLUMES = ('raw', 'lc', 'lcpre', 'lcsyn')
 RESOLUTIONS = [[8, 8, 30], [16, 16, 30], [32, 32, 30],
                [64, 64, 60], [128, 128, 120], [256, 256, 240]]
 
@@ -83,7 +83,7 @@ def _full_overview(data_root):
                              'from Hugging Face and restore its archives first; see docs/LC_NE_TEST.md.')
         info = json.loads((source/'info').read_text(encoding='utf-8'))
         scales = info.get('scales', [])
-        expected_type = 'image' if name in ('raw', 'mito', 'syn', 'ves') else 'segmentation'
+        expected_type = 'image' if name == 'raw' else 'segmentation'
         if (info.get('type') != expected_type or [s.get('resolution') for s in scales] != RESOLUTIONS
                 or scales[0].get('voxel_offset') != [192, 288, 0]
                 or scales[0].get('size') != [8640, 8160, 1583]):
@@ -94,8 +94,7 @@ def _full_overview(data_root):
                 raise ValueError(f'No extracted chunks at {folder}. Complete archive restoration first.')
     return dict(kind='overview', name=f'{DATASET_NAME} overview',
                 raw_path=str(root/'zfishlc_raw'), seg_path=str(root/'zfishlc_lc'),
-                segments=list(range(30001, 30006)),
-                image_layers={name: str(root/f'zfishlc_{name}') for name in ('mito', 'syn', 'ves')},
+                image_layers={},
                 label_layers={name: str(root/f'zfishlc_{name}') for name in ('lcpre', 'lcsyn')},
                 visible_layers=[])
 
@@ -123,7 +122,7 @@ def prepare_dataset(mode, cache, data_root=None, *, bundle=BUNDLE):
             raise ValueError('No extracted 32 x 32 x 30 nm raw chunks')
         overview = dict(kind='overview', name=f'{DATASET_NAME} nuclei (32 x 32 x 30 nm)',
                         raw_path=str(raw), review_mode='nuclei', raw_resolution=[32, 32, 30],
-                        segments=list(range(30001, 30006)), image_layers={}, label_layers={}, visible_layers=[])
+                        image_layers={}, label_layers={}, visible_layers=[])
     bundle, cache = Path(bundle).resolve(), Path(cache).expanduser().resolve()
     release = json.loads((bundle/'manifest.json').read_text(encoding='utf-8'))
     if sha256(bundle/'windows.json') != release['windows_sha256']:
@@ -142,7 +141,7 @@ def prepare_dataset(mode, cache, data_root=None, *, bundle=BUNDLE):
         _extract(bundle/filename, cache, record)
     if overview is None:
         overview = dict(kind='overview', name=f'{DATASET_NAME} overview',
-                        seg_path=str(cache/'zfishlc_lc'), segments=list(range(30001, 30006)),
+                        seg_path=str(cache/'zfishlc_lc'),
                         image_layers={}, label_layers={}, visible_layers=[])
     if mode == 'nuclei':
         overview['seg_path'] = str(cache/'zfishlc_lc')
@@ -150,9 +149,10 @@ def prepare_dataset(mode, cache, data_root=None, *, bundle=BUNDLE):
         overview['test_windows_path'] = str(annotation_path)
     if release.get('nuclei_session'):
         overview['nuclei_starter'] = str(cache/'nuclei_session')
+    overview['segments'] = [window['seed'] for window in manifest['windows']]
     manifest['windows'].insert(0, overview)
     manifest.update(dataset=DATASET_NAME, dataset_option=mode, initial_index=0)
-    # Each mode has a separate manifest but shares the same five cached boxes.
+    # Each mode has a separate manifest and shares the cached process windows.
     path = cache/f'windows.{mode}.json'
     with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=cache, delete=False) as stream:
         temporary = Path(stream.name)

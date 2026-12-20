@@ -146,7 +146,10 @@ def test_viewer_alignment_defaults_on_and_toggle_preserves_review(tmp_path, monk
     assert list(viewer.state.layers['manual_correction'].segments) == [label]
     assert viewer.state.show_slices is False
     assert viewer.state.show_axis_lines is True
-    assert viewer.state.to_json()['layout'] == '4panel-alt'
+    state = viewer.state.to_json()
+    assert state['layout']['type'] == '4panel-alt' and state['layout']['orthographicProjection'] is True
+    assert state['gpuMemoryLimit'] == 4_000_000_000
+    assert state['systemMemoryLimit'] == 8_000_000_000
     assert 'Mesh grid: 32x32x30 nm' in viewer.config_state.state.status_messages['probe-em']
 
     monkeypatch.setattr('probe_em.demo_alignment.prepare_field', lambda *a, **k: pytest.fail('Disabled alignment was executed'))
@@ -186,23 +189,23 @@ def test_auxiliary_images_and_masks_follow_alignment_and_validate_grid(tmp_path,
     path = tmp_path/'field.npz'
     field.save(path)
     viewer, report = demo.build_viewer(tmp_path, [], 2**63+7, tmp_path/'reviews', align_field=path,
-                                      image_layers={'mito': tmp_path/'context'},
+                                      image_layers={'contrast': tmp_path/'context'},
                                       label_layers={'sam2_ecc': tmp_path/'mask'})
-    assert report['auxiliary_layers']['mito']['type'] == 'image'
+    assert report['auxiliary_layers']['contrast']['type'] == 'image'
 
     def source(name):
         token = viewer.state.layers[name].source[0].url.rsplit('.', 1)[-1]
         return viewer.volume_manager.volumes[token]
 
     for aligned in [True, False, True]:
-        for name in ['mito', 'sam2_ecc']:
+        for name in ['contrast', 'sam2_ecc']:
             volume = source(name)
             array = np.asarray(volume.data[:, :, :])
             positions = np.argwhere(array > 0)+volume.voxel_offset
             if aligned:
                 np.testing.assert_array_equal(positions[:, :2], [[106, 206]]*3)
             else:
-                expected = datasets['context' if name == 'mito' else 'mask']
+                expected = datasets['context' if name == 'contrast' else 'mask']
                 np.testing.assert_array_equal(array, expected)
                 np.testing.assert_array_equal(volume.voxel_offset, offset)
             assert viewer.state.layers[name].visible is False

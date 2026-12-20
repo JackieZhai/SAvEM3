@@ -130,7 +130,7 @@ thread budget across workers. A positive value sets the ORT threads per worker.
 
 ## Measure latency and mask agreement
 
-The following example uses a point in the bundled 30001 process window.
+The following example uses a point in the bundled 30003 process window.
 Each run needs a fresh output directory.
 
 ```bash
@@ -138,13 +138,13 @@ python probe-em/scripts/demo_windows.py \
   --dataset examples --prepare-only --output-dir .cache/fish-x-review
 
 python probe-em/scripts/benchmark_sam2_runtime.py \
-  --local-dir .cache/fish-x-review/dataset/process_windows/neuron_30001/cache \
-  --point 6864 3982 1156 --model microsam2-tiny --device cpu \
+  --local-dir .cache/fish-x-review/dataset/process_windows/neuron_30003/cache \
+  --point 7788 4321 516 --model microsam2-tiny --device cpu \
   --runtime torch --output-dir .cache/bench-torch
 
 python probe-em/scripts/benchmark_sam2_runtime.py \
-  --local-dir .cache/fish-x-review/dataset/process_windows/neuron_30001/cache \
-  --point 6864 3982 1156 --model microsam2-tiny --device cpu \
+  --local-dir .cache/fish-x-review/dataset/process_windows/neuron_30003/cache \
+  --point 7788 4321 516 --model microsam2-tiny --device cpu \
   --runtime auto --reference .cache/bench-torch --output-dir .cache/bench-auto
 ```
 

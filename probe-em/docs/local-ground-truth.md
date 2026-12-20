@@ -15,7 +15,7 @@ python probe-em/scripts/evaluate_local_gt.py \
   --raw-path /data/Fish-X-LC-NE-Test/zfishlc_raw \
   --gt-path /data/Fish-X-LC-NE-Test/zfishlc_lc \
   --raw-mip 0 --gt-mip 0 --locator-mip 5 \
-  --xy 512 --slices 63 --labels 30001 30002 30003 30004 30005 \
+  --xy 512 --slices 63 --labels 30003 30004 30005 \
   --checkpoint /models/sam2_hiera_tiny.pt \
   --model-config sam2_hiera_t.yaml --device auto \
   --methods unregistered ecc --output-dir /data/evaluation
@@ -27,7 +27,7 @@ Here, `unregistered` means no additional local field; the Fish-X LC-NE Test inpu
 has whole-volume alignment.
 
 The locator chooses a central occupied section and an interior point for each
-label. This command selects evaluation windows independently of the five
+label. This command selects evaluation windows independently of the three
 supplied demo process windows. Thin structures may require a finer locator mip.
 For interactive review of the supplied windows, use [demo_windows.py](../README_windows.md).
 

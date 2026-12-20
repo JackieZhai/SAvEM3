@@ -11,8 +11,8 @@ slices and a mesh in the 3D panel. All positive points share one
 Install [Probe-EM with SAM 2.1](INSTALL.md) and follow the
 [raw-only download instructions](../docs/LC_NE_TEST.md#3-nucleus-segmentation-on-the-32-nm-overview).
 `--data-root` contains `zfishlc_raw/info` and its `32_32_30` chunks. Coarser scales
-are used for overview navigation when available. This mode does not require the
-whole-volume mito, syn, ves, lcpre, or lcsyn datasets.
+are used for overview navigation when available. This mode uses the bundled
+`lc` labels and needs only the raw volume from Hugging Face.
 
 From the repository root:
 
@@ -22,12 +22,13 @@ python probe-em/scripts/demo_windows.py \
   --output-dir .cache/fish-x-review --open
 ```
 
-The first view is the nucleus overview. The five process examples are also
+The first view is the nucleus overview. The three process examples are also
 available in the selector. The overview's lc and test-window layers start hidden.
 The raw layer starts at 32 nm in XY; inference always reads that exact scale,
 regardless of the display zoom. It uses the released dataset's alignment without
-an additional local realignment. Layout, axes, and slice display follow the demo
-defaults: `4panel-alt`, axes on, and `showSlices=false`.
+an additional local realignment. The [viewer defaults](README_windows.md#display-and-session-options)
+include orthographic `4panel-alt`, visible axes, hidden 3D slice planes and
+cache limits of 4 G on the GPU and 8 G in system memory.
 
 ## Saved example
 

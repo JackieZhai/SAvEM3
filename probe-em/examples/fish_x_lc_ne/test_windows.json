@@ -25,36 +25,6 @@
     {
       "type": "axis_aligned_bounding_box",
       "id": "window_1",
-      "description": "Neuron 30001 process (11.0 um from soma)",
-      "pointA": [
-        6731.0,
-        3696.0,
-        1117.0
-      ],
-      "pointB": [
-        7243.0,
-        4208.0,
-        1180.0
-      ]
-    },
-    {
-      "type": "axis_aligned_bounding_box",
-      "id": "window_2",
-      "description": "Neuron 30002 process (15.6 um from soma)",
-      "pointA": [
-        5827.0,
-        4493.0,
-        653.0
-      ],
-      "pointB": [
-        6339.0,
-        5005.0,
-        716.0
-      ]
-    },
-    {
-      "type": "axis_aligned_bounding_box",
-      "id": "window_3",
       "description": "Neuron 30003 process (23.2 um from soma)",
       "pointA": [
         7532.0,
@@ -69,7 +39,7 @@
     },
     {
       "type": "axis_aligned_bounding_box",
-      "id": "window_4",
+      "id": "window_2",
       "description": "Neuron 30004 process (29.9 um from soma)",
       "pointA": [
         8228.0,
@@ -84,7 +54,7 @@
     },
     {
       "type": "axis_aligned_bounding_box",
-      "id": "window_5",
+      "id": "window_3",
       "description": "Neuron 30005 process (38.0 um from soma)",
       "pointA": [
         4242.0,
