@@ -1,95 +1,48 @@
-# SAM 2 Fine-Tuning for NeuroSAM 2
+# SAM 2 fine-tuning for NeuroSAM 2
 
-This folder provides the fine-tuning script used to adapt SAM 2 to electron
-microscopy neuron segmentation prompts. The training setup freezes the SAM 2
-image encoder and updates the prompt encoder and mask decoder.
+This optional training path adapts the SAM 2 prompt encoder and mask decoder
+while keeping the image encoder frozen. The [SAEM² section weights](../../models/README.md)
+use a different architecture. For interactive tracing only, start with the
+[viewer](../README_windows.md).
 
-The script depends on the official SAM 2 implementation:
+## Data
 
-https://github.com/facebookresearch/sam2
+Install [SAM 2 with Probe-EM](../INSTALL.md#sam-21-and-microsam2). Extract
+[EMNeuron](https://huggingface.co/datasets/yanchaoz/EMNeuron) and prepare paired
+sections and integer instance labels. Reserve ID 0 for background. Keep
+validation regions separate when preparing the examples.
 
-Install SAM 2 first, then run the commands below from the root of this
-repository.
-
-## Dataset
-
-We used the EMNeuron dataset for SAM 2 adaptation:
-
-https://huggingface.co/datasets/yanchaoz/EMNeuron
-
-The Hugging Face repository provides the dataset archives. After downloading and
-extracting the data, arrange the training samples as paired 2D raw images and
-instance-label masks before running this script.
-
-## Expected Data Format
-
-`train_sam2_neuron.py` expects a prepared 2D dataset with this layout:
-
-```text
+~~~text
 data_root/
   imgs/
     sample_001_raw.tif
-    sample_002_raw.tif
   masks/
     sample_001_label.tif
-    sample_002_label.tif
-```
+~~~
 
-The default filename mapping is:
-
-```text
-imgs/<name>_raw.tif  ->  masks/<name>_label.tif
-```
-
-Mask files should store integer instance IDs, with `0` reserved for background.
-The raw image files should be readable by OpenCV. If your filenames use a
-different convention, override the suffixes:
-
-```bash
---raw-suffix .tif --label-suffix .tif
-```
-
-or any other suffix pair matching your prepared files.
+OpenCV must be able to read each image. Set `--image-dir`, `--mask-dir`,
+`--raw-suffix` and `--label-suffix` if you use another naming convention.
 
 ## Training
 
-```bash
-python finetune_sam2/train_sam2_neuron.py \
-  --sam2-checkpoint /path/to/sam2.1_hiera_large.pt \
+Run from the SAvEM3 root with prepared data and a matching SAM 2 checkpoint.
+
+~~~bash
+python probe-em/finetune_sam2/train_sam2_neuron.py \
+  --sam2-checkpoint /models/sam2.1_hiera_large.pt \
   --model-cfg configs/sam2.1/sam2.1_hiera_l.yaml \
-  --data-root /path/to/data_root \
-  --output-dir checkpoints_finetuned \
-  --max-iterations 25000 \
-  --batch-size 16 \
-  --lr 1e-5 \
-  --weight-decay 4e-5
-```
+  --data-root /data/sections --output-dir checkpoints_finetuned \
+  --max-iterations 25000 --batch-size 16 --lr 1e-5 --weight-decay 4e-5
+~~~
 
-Important options:
+`--area-num` limits instances per image. `--min-pixel-area` filters small
+components. `--safety-margin` sets the erosion radius used to place positive
+prompts inside an object. `--save-every` controls the checkpoint interval.
 
-- `--area-num`: maximum number of neuron instances sampled from each image.
-- `--min-pixel-area`: minimum connected-component area for a sampled instance.
-- `--safety-margin`: erosion radius used to sample positive prompts away from
-  object boundaries.
-- `--save-every`: checkpoint interval in iterations.
+The output directory contains `sam2_iter_<iteration>.pt` and `training_log.txt`.
+Weights & Biases logging is opt-in with `--use-wandb`. Tracing uses fixed weights.
 
-Checkpoints are saved as:
+## Citation
 
-```text
-sam2_iter_<iteration>.pt
-```
-
-## Logging
-
-Training logs are written to `training_log.txt` in the output directory.
-Weights & Biases logging is optional and disabled by default:
-
-```bash
-python finetune_sam2/train_sam2_neuron.py ... --use-wandb
-```
-
-## Notes
-
-This fine-tuning code is provided to document the NeuroSAM 2 adaptation step.
-The Probe-EM tracing pipeline uses the resulting checkpoint for zero-shot
-connectivity inference and does not update model parameters during tracing.
+Credit [SegNeuron](../../README.md#segneuron-and-emneuron) for EMNeuron,
+the original tissue sources and [Probe-EM](../README.md#citation) for tracing.

@@ -1,74 +1,124 @@
-# EMNeuron section prediction
+# Predict masks and membranes
 
-These SAEM² presets predict one 2D mask on an EM section. Use a trained decoder
-with the matching HQ-SAM ViT-H encoder. The checkpoints and study records are
-distributed separately from the source.
+Use [the model guide](../models/README.md) to choose between general EMNeuron
+sections, zebrafish outlines and 3D membranes. All commands start at the
+repository root. Choose fresh output paths to keep earlier predictions.
 
-| Task | `--preset` | Decoder |
-| --- | --- | --- |
-| Fish-X LC profile, one interior point or a tight box | `profile` | P2 |
-| Fish-X LC profile, multiple points or corrections | `signed` | ZF2 for one positive or a box, C1 for two or more points |
-| Original MiRA-ZF specialist | `specialist` | ZF2 |
-| General EMNeuron section | `recommended` | J4 |
+## Environment
 
-For a correction session use `signed` from the first click and pass all the
-points on the section each time. The second point can be positive or negative.
-P2 was selected for single prompts. Extra clicks can lower its accuracy.
+Use Python 3.12. This setup runs the section and volume commands without
+Neuroglancer, SAM 2 or the compiled postprocessing tools.
 
-## Setup
-
-Use Python 3.12 with PyTorch and torchvision for your device. The
-[viewer installation](../probe-em/INSTALL.md) lists the tested Torch pair.
-From the repository root, install the standard and HQ-SAM dependencies.
-
-```bash
-python -m pip install -r probe-em/requirements.txt
-python -m pip install -r probe-em/requirements-saem2.txt
+~~~bash
+python3.12 -m venv .venvs/inference
+source .venvs/inference/bin/activate
+python -m pip install torch==2.14.1 torchvision==0.29.1
+python -m pip install -r models/requirements.txt
 python -m pip check
-```
+~~~
 
-Extract the separate `EMNeuron-Recommended.zip` beside the repository.
-The examples expect `../EMNeuron-Recommended/section.npy` and an
-`emneuron_runs` subdirectory containing `weights/sam_hq_vit_h.pth`,
-`saem2_tune/finalists.json`, decoder weights and selection records.
-Keep that layout intact. For an existing study, pass its `emneuron_runs`
-directory directly to `--run`. The loader checks the selected weights against
-the records before inference. The full study has additional experimental
-presets. The four above are in the recommended bundle.
+Install [the five checkpoints](../models/README.md#installation) in
+`../SAvEM3-models/`. Include the separate `sam_hq_vit_h.pth` for 2D prediction.
+For a different location, change `--models` in each command. The viewer uses
+`--emneuron-dir` for the same folder. An existing combined kit or its
+`emneuron_runs` directory is also accepted when it contains the same files.
 
-## Examples
+## Example inputs
 
-Run each command from the repository root with a new output filename. The
-first command uses a saved Fish-X point. The others use a box and a set of
-three positive and three negative points on the same section.
+The following command reads the raw data from [Fish-X window 30001](DEMO_REGIONS.md).
+It checks the archive and writes two arrays into a **new** directory.
+Skip this step if you already created it in the main quickstart.
 
-```bash
-python -m repro.emneuron.tune.predict --run ../EMNeuron-Recommended/emneuron_runs \
-  --preset profile --example 0 --device cpu --output fish-point.npz
+~~~bash
+python -m repro.emneuron.example .cache/fish-x-inputs
+~~~
 
-python -m repro.emneuron.tune.predict --run ../EMNeuron-Recommended/emneuron_runs \
-  --preset profile --image ../EMNeuron-Recommended/section.npy \
-  --box 264 25 440 255 --device cpu --output fish-box.npz
+| File | Array shape | Location |
+| --- | --- | --- |
+| `section.npy` | 512 × 512 | Native section at dataset Z = 1117 |
+| `volume.npy` | 30 × 240 × 240 | Local Z 0–29, Y 0–239 and X 192–431 |
 
-python -m repro.emneuron.tune.predict --run ../EMNeuron-Recommended/emneuron_runs \
-  --preset signed --image ../EMNeuron-Recommended/section.npy \
+Both arrays are grayscale uint8. The images use the dataset alignment before
+the viewer's optional local realignment. Coordinates below are zero-based XY
+positions on `section.npy`. The volume uses ZYX axis order.
+
+## Single section
+
+For one positive point on a Fish-X LC profile, use P2.
+
+~~~bash
+python -m repro.emneuron --models ../SAvEM3-models \
+  --image .cache/fish-x-inputs/section.npy --preset profile \
+  --point 346 98 --output .cache/fish-point.npz
+~~~
+
+A box uses left, top, right and bottom coordinates on the original image.
+
+~~~bash
+python -m repro.emneuron --models ../SAvEM3-models \
+  --image .cache/fish-x-inputs/section.npy --preset profile \
+  --box 264 25 440 255 --output .cache/fish-box.npz
+~~~
+
+For general EM sections choose `--preset recommended` (J4). For native
+MiRA-ZF outlines choose `--preset specialist` (ZF2). Supply a single
+grayscale uint8 TIFF or NPY. Choose either a box or a set of points.
+
+## Corrections
+
+Use `--preset signed` from the start. Include every point each time.
+ZF2 handles the first positive. C1 handles two or more points, including
+positive-only sets. A negative point requires at least one positive.
+
+~~~bash
+python -m repro.emneuron --models ../SAvEM3-models \
+  --image .cache/fish-x-inputs/section.npy --preset signed \
   --point 346 98 --point 339 170 --point 386 65 \
   --negative 401 202 --negative 261 94 --negative 241 113 \
-  --device cpu --output fish-corrected.npz
-```
+  --output .cache/fish-corrected.npz
+~~~
 
-Use `--device cuda` for NVIDIA inference. Supply your own single grayscale
-uint8 TIFF or NPY with coordinates on the original image, in X Y order.
-Choose a box in left, top, right, bottom order or a set of points with at
-least one positive. The NPZ contains `mask`, `logits`, `membrane` and JSON
-`metadata`. The membrane probability is a separate prediction.
+The NPZ contains the Boolean `mask`, object `logits`, separate `membrane`
+probabilities and JSON `metadata` with the active decoder and checkpoint digest.
 
-## Reading the Fish-X results
+~~~python
+import json
+import numpy as np
 
-MiRA-ZF (vEM2) and Fish-X are crops from the same zebrafish acquisition.
-The specialist uses MiRA-ZF supervision. Fish-X ground truth is reserved
-for evaluation in these experiments. Even with spatial separation, this
-measures transfer within one acquisition. Keep it separate from MiRA-ZF
-scores. Simulated interior points, saved user prompts and corrections
-generated from ground-truth errors answer different questions. The
-recommended ZIP includes the protocols, reports and saved examples.
+with np.load(".cache/fish-corrected.npz", allow_pickle=False) as result:
+    print(result["mask"].shape, json.loads(result["metadata"].item())["active_decoder"])
+~~~
+
+The example prints `(512, 512) C1`. For interactive correction, follow the
+[Fish-X viewer instructions](../probe-em/README_windows.md#local-saem2-section-models).
+Use SAM 2 or MicroSAM2 for propagation and nuclei.
+
+## Volume
+
+The all-source SAvEM³ student takes a grayscale uint8 ZYX array. It requires
+neither prompts nor the HQ-SAM encoder. This command uses the evaluation tile
+and overlap sizes, both in ZYX order.
+
+~~~bash
+python repro/savem3/distill.py infer --models ../SAvEM3-models \
+  --raw .cache/fish-x-inputs/volume.npy --output .cache/membranes.h5 \
+  --patch 18 144 144 --overlap 6 48 48 --channels-last-3d
+~~~
+
+Inputs may be NPY, TIFF or HDF5. The default HDF5 input key is `main`.
+Use `--raw-key` to change it. The output HDF5 dataset `main` holds a
+float32 membrane probability for each voxel. The [postprocessing guide](../repro/savem3/README.md#inference-and-postprocessing)
+covers conversion to instances. For a separately trained student, use
+`--checkpoint PATH` in place of `--models DIR`.
+
+Both commands detect the available device. Set `--device cpu`, `--device cuda`
+or `--device mps` to select one explicitly. Floating-point differences near
+a mask threshold can change a few pixels.
+
+## Interpretation
+
+The examples verify that prediction runs. For evaluation protocols, annotation
+width, saved clicks and the shared tissue between MiRA-ZF and Fish-X, see
+[model evaluation](../models/README.md#evaluation). Cite
+[HQ-SAM](../README.md#hq-sam), [SegNeuron](../README.md#segneuron-and-emneuron)
+and [Fish-X](../README.md#fish-x-and-mira-zf) when you use these resources.

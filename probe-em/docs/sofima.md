@@ -36,7 +36,7 @@ python probe-em/scripts/demo.py \
 
 The interactive mode uses the same selector. Replace `--results-dir` with the
 `--interactive --prompt-backend ... --prompt-checkpoint ...` arguments from the
-[interactive guide](README_interactive.md) if no completed trace is available.
+[interactive guide](../README_interactive.md) if no completed trace is available.
 P/N prompts, prediction masks, skeletons and raw/segmentation layers all follow
 the selected nonrigid field. R toggles local realignment for all of them between registered and original
 space. I image inference uses native original image pixels. V video propagation

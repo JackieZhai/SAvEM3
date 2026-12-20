@@ -2,7 +2,11 @@
 
 `scripts/evaluate_local_gt.py` selects bounded windows from local precomputed
 raw and neuron labels, runs SAM2 propagation, and scores the resulting masks.
-Use the [Fish-X LC-NE Test release](../docs/LC_NE_TEST.md) for the supplied test data.
+Use the [Fish-X LC-NE Test release](../../docs/LC_NE_TEST.md) for the supplied test data.
+
+This command tests propagation in bounded windows. The
+[section benchmarks](../../models/README.md#zebrafish) use other prompts,
+samples and weighting. Keep the two evaluations separate.
 
 ## Run an evaluation
 
@@ -18,14 +22,14 @@ python probe-em/scripts/evaluate_local_gt.py \
 ```
 
 Use a new output directory. Add `sofima` to `--methods` and specify
-`--sofima-python` to include the [SOFIMA worker](README_sofima.md).
+`--sofima-python` to include the [SOFIMA worker](sofima.md).
 Here, `unregistered` means no additional local field; the Fish-X LC-NE Test input already
 has whole-volume alignment.
 
 The locator chooses a central occupied section and an interior point for each
 label. This command selects evaluation windows independently of the five
 supplied demo process windows. Thin structures may require a finer locator mip.
-For interactive review of the supplied windows, use [demo_windows.py](README_windows.md).
+For interactive review of the supplied windows, use [demo_windows.py](../README_windows.md).
 
 ## Coordinates and scoring
 

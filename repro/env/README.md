@@ -1,30 +1,30 @@
-# Environments and postprocessing launcher
+# Environment scripts
 
-Training uses Python 3.10+ (3.12 recommended) and `requirements-train.txt`.
-Probe-EM uses a separate Python 3.10+/SAM 2
-environment. ELF/nifty/vigra/WaterZ use `environment-post.yml` and `requirements-post.txt`.
+For the five pretrained models, use the [prediction environment](../../docs/EMNEURON_INFERENCE.md#environment).
+For decoder or student training, follow the [training setup](../../docs/DEPENDENCIES.md#training-environment).
+The viewer has its own [installation guide](../../probe-em/INSTALL.md).
+
+## Training with Conda
+
+[setup.sh](setup.sh) creates a Python 3.12 training environment. It leaves
+the calling shell unchanged. Check that the selected PyTorch index matches
+the machine. For a Linux CPU environment set
+`SAVEM3_TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu` before setup.
+
+## Native postprocessing
+
+Create the compiled ELF and WaterZ environment and verify the launcher.
 
 ~~~bash
 ./repro/env/setup_postprocess.sh
 ./repro/env/run_postprocess.sh repro/savem3/distill_postprocess.py --help
 ~~~
 
-`run_postprocess.sh` first looks for `.conda-envs/savem3-post` inside the repository,
-then in its parent workspace. Set `SAVEM3_POST_ENV=/absolute/env` to select an
-environment. macOS SDK/C++ flags are added only on Darwin, not Linux; existing
-`CXXFLAGS` and `LDFLAGS` are retained. WaterZ JIT artifacts go under repository `.cache/`.
+The launcher looks for `.conda-envs/savem3-post` in this checkout and then in its
+parent directory. Set `SAVEM3_POST_ENV` to an absolute path for another location.
+On macOS it adds SDK and C++ flags while preserving existing compiler flags.
 
-The validation setup used three separate environments:
-
-- Training: PyTorch, HQ-SAM, SAEM², SAvEM³.
-- Postprocessing: ELF, nifty, WaterZ.
-- Probe-EM: SAM 2, CloudVolume, Neuroglancer, Kimimaro.
-
-Local environment paths are not portable dependency lockfiles. Record package
-versions, CUDA, GPU, and configuration for quantitative experiments. The first
-WaterZ run may compile C++ templates. `setup.sh` creates a Python 3.12 training
-environment without activating it in the calling shell. It defaults to the
-official CUDA 12.6 wheel index; set
-`SAVEM3_TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu` for a Linux CPU setup.
-Inspect server/driver compatibility before running it. Use a fresh environment
-name for upgrades; ELF/WaterZ remain separate from the Torch upgrade.
+The first WaterZ run can compile C++ templates in `.cache/`.
+Record package versions, accelerator, driver and configuration with each
+quantitative experiment. See [training and inference](../../docs/WORKFLOW.md)
+for the postprocessing and instance export commands.

@@ -1,5 +1,10 @@
 # Evaluation and sparse ROI inference
 
+For mask IoU, membrane Dice and click simulations, see the
+[model evaluation](../../models/README.md#evaluation). The commands here
+evaluate instance segmentations and skeletons. Start with
+[postprocessing](../savem3/README.md#inference-and-postprocessing).
+
 ## Dense instance metrics
 
 ~~~bash
@@ -39,17 +44,17 @@ data and strategies.
 
 ## ERL
 
-`erl.py` uses the official AxonEM-challenge wrapper and trusted
-`gt_*_skel_stats.p` files. The full upstream project is not bundled. Set
-`SAVEM3_AXONEM_ROOT` to an installed `erl_wrapper` directory in a standalone clone.
-A historical sibling-workspace checkout is also supported as a fallback.
+[erl.py](erl.py) uses the [bundled AxonEM wrapper](AxonEM-challenge/erl_wrapper/)
+and trusted `gt_*_skel_stats.p` skeleton statistics. The wrapper reads
+pickled data. Use the [native environment](../env/README.md#native-postprocessing).
 
 ~~~bash
-export SAVEM3_AXONEM_ROOT=/absolute/path/to/AxonEM-challenge/erl_wrapper
 ./repro/env/run_postprocess.sh repro/evaluate/erl.py \
   --seg instances.h5 --gt-stats gt_skel_stats.p
 ~~~
 
-GT resolution is ZYX in nm. Converted skeleton voxel coordinates remain int64
-to avoid wrapping coordinates above 65535. `erl_approx.py` is a historical
-sanity-check approximation and must not be used for paper ERL reports.
+For an installation without the bundled wrapper, point `SAVEM3_AXONEM_ROOT`
+at the external `erl_wrapper` directory. The reference resolution is ZYX
+in nm. Skeleton coordinates use int64 to support values above 65535.
+Use `erl_approx.py` only for exploratory checks. Report ERL from the official
+wrapper. See the [local patch notes](AxonEM-challenge/LOCAL_PATCHES.md).

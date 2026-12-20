@@ -1,106 +1,70 @@
-# SAEM²
+# SAEM² section model
 
-For the P2, ZF2 + C1, ZF2 and J4 presets, see the
-[EMNeuron section prediction guide](../docs/EMNEURON_INFERENCE.md).
+For prediction with J4, P2, ZF2 or C1, use the
+[section examples](../docs/EMNEURON_INFERENCE.md) or
+[Fish-X viewer](../probe-em/README_windows.md#local-saem2-section-models).
+This page describes the decoder and the training workflow for a new dataset.
 
-SAEM² auxiliary pretraining for EM neuron segmentation. This directory contains the
-training, data-preparation, and evaluation scripts described in the SAvEM³ paper.
+## Architecture
 
-See the [training workflow](../docs/WORKFLOW.md). `modeling.py` extracts the shared
-`MaskDecoderHQ` (HQ + membrane token) from the trainer while retaining parameter names compatible
-with historical `epoch_N.pth` checkpoints. Teacher export strictly loads the trained membrane head;
-a standard HQ-SAM checkpoint cannot replace SAEM² membrane weights.
-`repro/saem2/run_train.sh` selects the paper's 12 epochs; direct invocation still defaults to 16
-and requires an explicit override. Membrane TIFFs and embeddings must use the same `--xy-nm`
-and center-cropped 1024² field of view.
+SAEM² extends the [HQ-SAM decoder](../sam-hq/README.md) with a membrane token.
+The image encoder stays frozen. Training optimizes the decoder and membrane
+head with binary cross-entropy and Dice losses. The native refiner is an
+additional module in the four packaged decoders.
 
-## Files
-
-- `trainMemProISBI_2d_v4.py`: main EM training with HQ-SAM encoders and an extra
-  membrane token (`mem_token`); losses are BCE + Dice for both mask and membrane heads.
-- `trainNonMemProISBI_*.py`, `trainSAMfineISBI_*.py`: HQ-SAM / SAM baselines.
-- `test_*.py`: 2D IoU and boundary-IoU evaluation.
-- `json2d_create.py`: membrane TIFF -> connected-component labels -> `record2d` JSON.
-- `utils/dataloader_isbi_2d_v4.py`: dataloader for precomputed embeddings.
-- `segment_anything_training/`: SAM/HQ-SAM model code used by the training scripts.
-- `predictor.py`: strict trained-decoder loading and native-grid image inference;
-  not a SAM2 video predictor.
-- `membrane.py`: naive threshold-component diagnostic, not the recommended 3D path.
-
-The [SAEM² image backend](../probe-em/README_saem2.md) supports point-guided
-image prediction in Neuroglancer.
-
-## Setup
-
-```bash
-cd /path/to/SAvEM3
-
-# 1. Install training dependencies
-pip install -r requirements-train.txt
-
-# 2. Put SAM/HQ-SAM checkpoints into sam-hq/pretrained_checkpoint/
-#    sam_vit_h_4b8939.pth, sam_vit_h_maskdecoder.pth, ...
-./repro/saem2/link_pretrained.sh
-
-# 3. Prepare 2D data
-export SAVEM3_DATA_ROOT=/path/to/data-bank-root
-./repro/saem2/make_record2d.py --datasets snemi,ac3
-cd saem2
-python json2d_create.py
-
-# 4. Precompute image-encoder features
-cd ../repro/savem3
-python precompute_teacher.py --datasets snemi --write-tif --device mps
-```
-
-Data-path environment variables:
-
-| Variable | Default |
+| Module | Purpose |
 | --- | --- |
-| `SAVEM3_DATA_ROOT` | repository root |
-| `SAVEM3_EMBED_ROOT` | `$SAVEM3_DATA_ROOT/prepared_embedding/` |
-| `SAVEM3_LABEL_ROOT` | `$SAVEM3_DATA_ROOT/prepared_segments_mul_2d/` |
-| `SAVEM3_MEM_ROOT` | `$SAVEM3_DATA_ROOT/prepared_segments_mul_mem/` |
-| `SAVEM3_NUM_WORKERS` | automatic; set `0` on macOS if multiprocessing pickling fails |
+| [modeling.py](modeling.py) | Decoder and membrane head with stable checkpoint parameter names |
+| [refiner.py](refiner.py) | Mask refinement at the original section resolution |
+| [predictor.py](predictor.py) | Strict loading, image embedding, prompted masks and membrane probabilities |
+| [membrane.py](membrane.py) | Diagnostic connected component around a point |
+| [json2d_create.py](json2d_create.py) | Connected instances and training records from membrane TIFFs |
+| [trainMemProISBI_2d_v4.py](trainMemProISBI_2d_v4.py) | SAEM² training on cached embeddings |
 
 ## Training
 
-```bash
-cd saem2
-python trainMemProISBI_2d_v4.py \
-    --model-type vit_h \
-    --checkpoint pretrained_checkpoint/sam_vit_h_4b8939.pth \
-    --output work_dirs/hq_sam_h_memproisbi_2d_v4 \
-    --device mps \
-    --gpu 0
-```
+Install [training dependencies](../docs/DEPENDENCIES.md) and follow
+[data preparation](../repro/saem2/README.md) to link the SAM weights and build
+matched targets, embeddings and split records. Set `SAVEM3_DATA_ROOT` to an
+absolute directory shared by all preparation steps. Run from the repository root.
 
-Main arguments:
+~~~bash
+export SAVEM3_DATA_ROOT=/data/em-bank
+DEVICE=cuda ./repro/saem2/run_train.sh \
+  --record-train /data/splits/train.json \
+  --record-valid /data/splits/validation.json
+~~~
 
-| Argument | Default | Description |
-| --- | --- | --- |
-| `--model-type` | `vit_h` | `vit_h` / `vit_l` / `vit_b` |
-| `--checkpoint` | `pretrained_checkpoint/sam_vit_h_4b8939.pth` | SAM encoder weights |
-| `--device` | `cuda` | `cuda` / `mps` / `cpu` |
-| `--learning-rate` | `1e-3` | Adam learning rate |
-| `--batch-size-train` | `8` | Training batch size |
-| `--max-epoch-num` | `16` | Number of epochs; the paper uses 12 |
-| `--record-train` / `--record-valid` | `./record2d_train.json` / same as train | record2d JSON paths |
-| `--output` | `work_dirs/hq_sam_h_memproisbi_2d_v4` | Output directory |
+The launcher selects ViT-H, 12 epochs, batch size 8 and learning rate 0.001.
+It writes checkpoints under `saem2/work_dirs/hq_sam_h_memproisbi_2d_v4/`.
+Direct execution of the Python trainer uses different defaults. Supply a
+held-out record explicitly to avoid evaluating the training set.
+
+| Variable | Purpose |
+| --- | --- |
+| `SAVEM3_EMBED_ROOT` | Embedding TIFFs, normally `prepared_embedding/` under the data root |
+| `SAVEM3_LABEL_ROOT` | Instance labels in `prepared_segments_mul_2d/` |
+| `SAVEM3_MEM_ROOT` | Membrane targets in `prepared_segments_mul_mem/` |
+| `SAVEM3_NUM_WORKERS` | DataLoader workers. Use 0 for single-process loading. |
+
+The dataloader reads CHW and HWC embeddings. Keep section indices, XY scale
+and crop coordinates identical across cached features and annotations.
+The [teacher exporter](../repro/savem3/README.md) needs both the complete
+HQ-SAM checkpoint and a trained SAEM² membrane head.
 
 ## Evaluation
 
-```bash
-cd saem2
-python test_SAEM_2d_v4.py \
-    --model-type vit_h \
-    --checkpoint pretrained_checkpoint/sam_vit_h_4b8939.pth \
-    --restore-model work_dirs/hq_sam_h_memproisbi_2d_v4/epoch_10.pth \
-    --device mps
-```
+Use [test_SAEM_2d_v4.py](test_SAEM_2d_v4.py) for the corresponding 2D
+evaluation setup. For the packaged models, see [evaluation and limitations](../models/README.md#evaluation).
+The EMNeuron benchmarks use held-out sections and separate prompt protocols.
 
-## Notes
+## Other experiments
 
-- The image encoder is kept frozen; the optimizer only updates the extended HQ-SAM decoder
-  and membrane head.
-- The dataloader accepts precomputed embedding TIFFs in either CHW or HWC layout.
+The [light-microscopy modules](light_microscopy/README.md) group the optional
+BBBC, elongated and weak-cell experiments by task. These use separate records
+and checkpoints.
+
+## Citation
+
+Credit [SAvEM³](../README.md#citation), [HQ-SAM](../README.md#hq-sam)
+and the [source datasets](../models/README.md#data-and-citations).

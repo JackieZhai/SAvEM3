@@ -3,6 +3,10 @@
 Run commands from the repository root after [installation](../INSTALL.md).
 [Fish-X LC-NE Test](../../docs/LC_NE_TEST.md) is the supplied demo dataset.
 
+Use [the model guide](../../models/README.md) to enable the SAEM² section
+presets in `demo_windows.py`. The [prediction CLI](../../docs/EMNEURON_INFERENCE.md)
+also accepts boxes and runs the SAvEM³ volume model.
+
 ## Entry points
 
 | Script | Purpose |
@@ -41,7 +45,7 @@ Fresh review directories load the bundled saved objects and points. Use
 Each center click starts background segmentation and mesh generation.
 The default is **MicroSAM2 Tiny**. Use `--model` or the
 [model selector](../README_windows.md#prediction-models) to change it.
-Automatic mode selects CUDA, Apple MPS or CPU. The [runtime guide](../README_acceleration.md)
+Automatic mode selects CUDA, Apple MPS or CPU. The [runtime guide](../docs/acceleration.md)
 covers ONNX export, CPU INT8 and benchmarks on a bundled example.
 `--nuclei-workers` limits concurrent predictions (default 2, range 1–8).
 `--no-nuclei-auto-run` lets you place multiple centers before pressing **V**.
@@ -67,7 +71,7 @@ served from their precomputed volume.
 estimates a bounded ECC field. `--align-motion` selects translation, euclidean,
 or affine motion; `--align-backend sofima` uses the optional elastic worker.
 `--no-align-z` disables local realignment. See the
-[alignment guide](../README_alignment.md) for controls and coordinate behavior.
+[alignment guide](../docs/alignment.md) for controls and coordinate behavior.
 
 ## Export model results
 

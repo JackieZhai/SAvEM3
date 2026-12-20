@@ -1,50 +1,66 @@
 # Tests
 
-Run the maintained unit and regression suite from the repository root:
+Run from the repository root in an environment with the dependencies for the
+components being tested. Install pytest and run the maintained suite.
 
-```bash
-python -m pytest tests/ -q
+~~~bash
+python -m pip install pytest
+python -m pytest tests/ -q -rs
 python repro/check_english.py
 git diff --check
-```
+~~~
 
-Tests cover training losses and resume, probability conventions, graph cut,
-coordinate conversion, uint64 labels, alignment, tracing state, interactive
-point correction, SAM2 propagation, and viewer navigation.
-The Fish-X LC-NE Test checks verify bundled archive extraction, both overview
-modes, saved window annotations, portable mesh serving, and stable review paths.
-Starter-session checks cover native mask integrity, aligned/native point mapping,
-continued tracing, and protection of existing review outputs.
-Nucleus checks cover rapid positive clicks, bounded parallel prediction,
-out-of-order completion, cancellation and retry, shared annotations, automatic
-meshes, restart recovery, bidirectional stopping conditions, and pairwise merges.
-Full-volume setup tests use metadata fixtures; they do not download the full release.
+The suite checks training losses and resume, probability conventions, graph
+cut, volume coordinates, uint64 labels, tracing, interactive mask correction,
+alignment, nucleus queues, merges and viewer navigation. It uses bundled
+Fish-X windows and metadata fixtures for full-volume setup. Missing optional
+dependencies or weights appear as skipped tests.
+
+## Check the five models
+
+In the [inference environment](EMNEURON_INFERENCE.md#environment), verify
+the [model files](../models/README.md#installation) before running inference.
+
+~~~bash
+python -m repro.emneuron.weights ../SAvEM3-models --encoder
+python -m pytest tests/test_emneuron_release.py -q
+~~~
+
+The section and volume examples use window 30001. The [example commands](EMNEURON_INFERENCE.md)
+cover single points, boxes, signed corrections and 3D prediction. Use fresh output
+paths. Compare predictions from different devices with a tolerance near the mask
+threshold. Example agreement measures reproducibility. Use the
+[separate evaluation protocols](../models/README.md#evaluation) for accuracy.
 
 ## Optional model tests
 
-Set a local SAM2 checkpoint to enable real image/video inference tests:
+Install [Probe-EM with SAEM²](../probe-em/INSTALL.md#optional-saem2-section-models)
+and pytest. Supply the model folder and a matching SAM2 Tiny checkpoint to
+exercise the real section and video predictors.
 
-```bash
+~~~bash
+PROBE_EM_EMNEURON_DIR=../SAvEM3-models \
 PROBE_EM_SAM2_CHECKPOINT=/models/sam2_hiera_tiny.pt \
-  python -m pytest tests/test_interactive_propagation.py -q
-```
+SAVEM3_TEST_DEVICE=cpu \
+python -m pytest tests/test_emneuron_viewer.py tests/test_interactive_propagation.py -q -rs
+~~~
 
-The checkpoint must match `sam2_hiera_t.yaml`. `SAVEM3_TEST_DEVICE` selects
-`cpu`, `mps`, or `cuda`; the default is CPU. On Apple Silicon, enable
-`PYTORCH_ENABLE_MPS_FALLBACK=1` when required by the installed SAM2 version.
+The SAM2 checkpoint must match `sam2_hiera_t.yaml`. Use `cpu`, `mps` or
+`cuda` for `SAVEM3_TEST_DEVICE`. These tests read local weights.
 
-Set `SAVEM3_SOFIMA_PYTHON` to the isolated SOFIMA Python executable to include
-the worker integration test. Set `SAVEM3_SECURITY_VALIDATE_RUNTIME=1` to check
-the installed Torch/Torchvision pair against the dependency pins.
+| Variable | Check enabled |
+| --- | --- |
+| `SAVEM3_SOFIMA_PYTHON` | Run the isolated SOFIMA integration test with this Python executable |
+| `SAVEM3_SECURITY_VALIDATE_RUNTIME=1` | Compare Torch and torchvision with the pinned versions |
+| `PROBE_EM_EMNEURON_REFERENCE` | Compare predicted masks against per-preset `metadata/*/reference.npz` files, when available |
 
-ELF/WaterZ tests require the [postprocessing environment](../repro/env/README.md).
-Tests for unavailable optional dependencies report a skip. Model tests use local
-weights and do not download datasets or checkpoints.
+ELF and WaterZ checks require the [postprocessing environment](../repro/env/README.md).
+See [dependencies](DEPENDENCIES.md) for the optional ONNX and alignment packages.
 
 ## Manual viewer checks
 
 Use the supplied [Fish-X LC-NE Test windows](DEMO_REGIONS.md) to check rendering and
-interaction: switch windows, move through Z with D/F during dragging, toggle R,
+interaction. Switch windows, move through Z with D/F during dragging, toggle R,
 add positive and negative points, run I, set B/E, run V, and save an object with C.
 Create another object and check its new color and retained per-object point layers.
 Use Y and both confirmations to save the final process mask. Verify cancellation as well.

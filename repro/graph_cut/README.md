@@ -2,8 +2,7 @@
 
 This module implements the EM-fragment workflow associated with SAvEM³ Section 2.3.
 DST point selection, predicted IoU, and mask selection reference
-[SAM-Graph](https://github.com/zju3dv/SAM-Graph); the inputs here are oversegmented
-EM sections, not a multi-view scene point cloud.
+[SAM-Graph](https://github.com/zju3dv/SAM-Graph). The inputs here are oversegmented EM sections.
 
 ~~~bash
 python repro/graph_cut/prompt_graph_cut.py \
@@ -17,6 +16,11 @@ python repro/graph_cut/prompt_graph_cut.py \
   --fragments outputs/post/fragments.h5 --affs outputs/post/affinities.h5 \
   --edge-feats outputs/graph/edge_feats.json --out-dir outputs/prompt
 ~~~
+
+The [postprocessing guide](../savem3/README.md#inference-and-postprocessing)
+explains where the fragment and affinity files come from. Keep their shape,
+coordinate system and fragment IDs aligned with the teacher features.
+For the encoder weights, see [HQ-SAM](../../sam-hq/README.md).
 
 ## Interfaces and algorithm
 
@@ -44,7 +48,7 @@ not silently treated as completed prompt inference.
 
 ## Aggregation semantics
 
-Positive ELF costs penalize cutting an edge; high similarity therefore increases
+Positive ELF costs penalize cutting an edge. High similarity therefore increases
 the cost. No extra lifted edges are currently added, so this local multicut is
 not a complete lifted-multicut experiment. `--w-cos` and `--w-iou` default to 1;
 IoA/IoB weights default to 0. These are tunable implementation parameters.
@@ -52,4 +56,4 @@ IoA/IoB weights default to 0. These are tunable implementation parameters.
 WaterZ boosts only the directional affinity at actual u/v interfaces, not every
 channel throughout dilated regions. This is a voxel-interface approximation of
 edge-score modification, using the 50% histogram quantile. Select thresholds on
-a proper validation set, not the test GT.
+an independent validation set. Reserve test labels for the final measurement.

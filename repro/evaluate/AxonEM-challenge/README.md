@@ -1,31 +1,17 @@
-Python Library for ERL Evaluation
----
+# AxonEM evaluation components
 
-### ERL Evaluation
-- Installation
-```
-# create a new environment
-conda create -n erl-eval python==3.9.0
-source activate erl-eval
-conda install -c conda-forge -c ostrokach-forge -c pkgw-forge graph-tool
+SAvEM³ includes code from [PytorchConnectomics/AxonEM-challenge](https://github.com/PytorchConnectomics/AxonEM-challenge)
+for expected run length (ERL). The [upstream MIT license](LICENSE) applies to these components.
+See [local changes](LOCAL_PATCHES.md) for compatibility details.
 
-# clone the repo
-git clone --recursive https://github.com/PytorchConnectomics/AxonEM-challenge.git
+## Evaluate a segmentation
 
-# install [funlib.evaluate](https://github.com/donglaiw/funlib.evaluate)
-cd challenge_eval/funlib.evaluate
-pip install -r requirements.txt
-python setup.py install
-cd ..
-```
-(Under `challenge_eval/` folder)
-- AxonEM evaluation: `python test_axonEM.py -s seg_axonM.h5 -g axonM_gt_16nm_skel_stats.p -c 5`
+Use the [postprocessing environment](../../env/README.md#native-postprocessing).
+From the SAvEM3 root, supply an instance volume and trusted skeleton statistics.
 
-### Generate Skeleton
-- install [kimimaro](https://github.com/seung-lab/kimimaro)
-```
-pip3 install kimimaro 
-```
-(Under `challenge_eval/` folder)
-- GT skeleton generation: `python skeleton.py -s snemi_train-labels.tif -r 30x6x6 -i 1,2,3 -o snemi_skel.p`
-- ERL evaluation: `python test_volume.py -s pred_seg.tif -g snemi_skel.p -gu physical -gr 30x6x6`
+~~~bash
+./repro/env/run_postprocess.sh repro/evaluate/erl.py \
+  --seg instances.h5 --gt-stats gt_skel_stats.p
+~~~
+
+[ERL inputs and units](../README.md#erl) · [Wrapper modules](erl_wrapper/README.md) · [Challenge container](grand_challenge/README.md)

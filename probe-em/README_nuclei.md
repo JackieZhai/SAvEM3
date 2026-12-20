@@ -31,6 +31,9 @@ defaults: `4panel-alt`, axes on, and `showSlices=false`.
 
 ## Choose a model
 
+Nucleus segmentation uses a video model. The [local SAEM² decoders](README_windows.md#local-saem2-section-models)
+remain available in process windows only.
+
 **MicroSAM2 Tiny** is the default. Select **MicroSAM2 EM nuclei (Small)** for
 the model trained on EM nuclei, or add `--model microsam2-em-nuclei` at launch.
 **SAM2 Tiny** uses the original SAM2 weights. Each model downloads once on
@@ -141,7 +144,7 @@ Unconfirmed previews and running jobs stay separate.
 
 Two independent workers run by default. Extra centers wait in the queue.
 Each worker loads its own model on demand and shuts down after two minutes
-without an inference request. In [automatic mode](README_acceleration.md),
+without an inference request. In [automatic mode](docs/acceleration.md),
 MicroSAM2 workers skip the image feature cache during one-pass tracking.
 An explicit `--feature-cache-mb` budget is split across workers. Model
 weights and video memory are separate for each worker. On a

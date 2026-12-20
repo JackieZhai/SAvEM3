@@ -1,14 +1,18 @@
 # Interactive inference on CPU, CUDA and Apple Silicon
 
-The [window browser](README_windows.md) and [single-window viewer](README_interactive.md)
+The [window browser](../README_windows.md) and [single-window viewer](../README_interactive.md)
 default to `--sam2-runtime auto`. Choose **MicroSAM2 Tiny** (default),
 **MicroSAM2 EM nuclei (Small)** or **SAM2 Tiny**. The first prediction
 downloads and checks the matching weights. Hover over the model selector or
 expand the status in the window browser to see the active runtime.
 
+These runtime options apply to SAM 2 and MicroSAM2. The
+[SAEM² section models](../README_windows.md#local-saem2-section-models)
+use PyTorch float32 and share a single HQ-SAM ViT-H encoder.
+
 ## Automatic mode
 
-Install [Probe-EM with SAM 2.1](INSTALL.md) and run from the repository root.
+Install [Probe-EM with SAM 2.1](../INSTALL.md) and run from the repository root.
 
 ```bash
 python probe-em/scripts/demo_windows.py \
@@ -116,7 +120,7 @@ identifies normalized pixels, geometry, precision and device within each model.
 It returns independent copies to the predictor. Model weights, position grids
 and video state use additional memory.
 
-The [nuclei view](README_nuclei.md) uses two isolated workers by default.
+The [nuclei view](../README_nuclei.md) uses two isolated workers by default.
 Automatic MicroSAM2 workers skip the feature cache because contrast is
 normalized separately for each video block. Other workers divide the cache
 budget. Set `--feature-cache-mb N` to override it, including zero to disable

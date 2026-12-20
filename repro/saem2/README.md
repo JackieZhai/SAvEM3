@@ -1,27 +1,41 @@
-# SAEM² data preparation and launcher
+# Prepare SAEM² training data
 
-The entry points are `link_pretrained.sh`, `make_record2d.py`,
-`saem2/json2d_create.py`, `repro/savem3/precompute_teacher.py --write-tif`,
-and `run_train.sh`. See [saem2/README.md](../../saem2/README.md) for training arguments.
+These tools read the [configured data bank](../data_engine/README.md).
+For pretrained prediction, use the [model guide](../../models/README.md).
+Run the following commands from the repository root.
 
-Despite its historical name, `make_record2d.py` exports membrane TIFFs, not record
-JSON. `json2d_create.py` derives connected instances and records from membranes.
-Verify matching physical fields of view and section indices across membranes,
-instances, and embeddings. The `snemi` cache directory maps to `SNEMI`.
+## Weights
+
+Place `sam_vit_h_4b8939.pth` and `sam_vit_h_maskdecoder.pth` under
+`sam-hq/pretrained_checkpoint/`. The [checkpoint guide](../../sam-hq/README.md)
+explains the separate full HQ-SAM checkpoint for feature generation.
 
 ~~~bash
-export SAVEM3_DATA_ROOT=/absolute/path/to/data-bank
-python repro/saem2/make_record2d.py --datasets snemi --xy-nm 4
-python repro/savem3/precompute_teacher.py --datasets snemi --xy-nm 4 \
-  --write-tif --checkpoint /absolute/path/to/sam_hq_vit_h.pth --device auto
-DEVICE=cuda ./repro/saem2/run_train.sh --record-train /absolute/train.json \
-  --record-valid /absolute/held_out.json
+./repro/saem2/link_pretrained.sh
 ~~~
 
-The launcher uses batch 8, 12 epochs, and learning rate 1e-3, and forwards additional
-CLI arguments. Supply an explicit train/validation split: the default reuse of
-training records is not independent validation. `patch_paths.py` is a historical
-migration helper, not a script to repeatedly run during normal training.
+## Matched sections and features
 
-`postprocess_trial.py` applies slice watershed and local 3D multicut to saved
-SAEM² membrane predictions. Use `--help` for the input layout and options.
+Choose a configured dataset, set the absolute bank path and use the same
+`--xy-nm` and centered 1024 × 1024 field of view for both exports.
+For `snemi` the cache directory is `SNEMI`.
+
+~~~bash
+export SAVEM3_DATA_ROOT=/data/em-bank
+python repro/saem2/make_record2d.py --datasets snemi --xy-nm 4
+python repro/savem3/precompute_teacher.py --datasets snemi --xy-nm 4 \
+  --write-tif --checkpoint /models/sam_hq_vit_h.pth --device auto
+(cd saem2 && python json2d_create.py)
+~~~
+
+`make_record2d.py` writes membrane TIFFs. `json2d_create.py` derives
+connected instances and record JSON from those TIFFs. Verify the input
+directories and chosen datasets before generating records. Split the
+records by specimen or region and pass distinct files to
+[the training launcher](../../saem2/README.md#training).
+
+## Inspect membrane predictions
+
+[postprocess_trial.py](postprocess_trial.py) applies section watershed and local
+3D multicut to saved membrane predictions. Use its `--help` for the input layout.
+For the 3D student, follow [distillation and postprocessing](../savem3/README.md).

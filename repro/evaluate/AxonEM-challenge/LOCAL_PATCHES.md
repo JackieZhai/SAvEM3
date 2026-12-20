@@ -1,18 +1,19 @@
-# Local compatibility patches
+# AxonEM integration notes
 
-Upstream: https://github.com/PytorchConnectomics/AxonEM-challenge (depth-1 clone).
+[Upstream source](https://github.com/PytorchConnectomics/AxonEM-challenge) ·
+[License](LICENSE) · [Run the evaluator](../README.md#erl)
 
-This directory provides the official ERL implementation used by `../erl.py`.
-Minimal changes were made for Python 3.9 and local execution:
+The [SAvEM³ entry point](../erl.py) calls
+[the AxonEM evaluator](erl_wrapper/test_axonEM.py). This copy includes the
+following compatibility changes and limits.
 
-1. `erl_wrapper/eval_erl.py`: added the missing colon in the upstream
-   `compute_segment_lut_tile_combine` function definition.
-2. `erl_wrapper/data_io.py`: implemented the missing `write_vol` function for H5/TIFF.
-3. In the upstream revision used here, `test_volume.py` calls the nonexistent
-   `compute_node_segment_lut`. This reproduction therefore wraps the official
-   `test_axonEM.py::test_AxonEM` workflow in `../erl.py` instead.
-4. `erl_wrapper/test_j1026.py`: fixed upstream Python syntax errors, including
-   missing colons and quotes. Only source compilation was checked; use `../erl.py`
-   for official ERL evaluation, not this historical example script.
+- [eval_erl.py](erl_wrapper/eval_erl.py) fixes the function declaration for
+  `compute_segment_lut_tile_combine`.
+- [data_io.py](erl_wrapper/data_io.py) implements `write_vol` for HDF5 and TIFF.
+- [test_j1026.py](erl_wrapper/test_j1026.py) contains syntax fixes. The FFN example
+  was checked for compilation only.
+- [test_volume.py](erl_wrapper/test_volume.py) refers to a missing
+  `compute_node_segment_lut` helper. Use the wrapper command above for ERL.
 
-From the repository root, use `./repro/env/run_postprocess.sh repro/evaluate/erl.py ...`.
+The local guides describe the bundled paths and the 32 nm challenge inputs
+read by [evaluation.py](grand_challenge/evaluation.py).

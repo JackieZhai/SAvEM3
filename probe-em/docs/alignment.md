@@ -32,7 +32,7 @@ additional local realignment.
 | `--no-align-z` | Disable local realignment |
 
 An explicit field bypasses estimation. SOFIMA requires the
-[optional worker](README_sofima.md) to estimate fields, but not to load them.
+[optional worker](sofima.md) to estimate fields, but not to load them.
 The Fish-X LC-NE Test residual fields are dataset-specific; generic ECC estimation does not
 automatically remove a linear trend from new data.
 

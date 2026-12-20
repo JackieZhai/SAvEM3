@@ -58,3 +58,10 @@ The whole-volume raw and context images are downloaded separately; see the
 
 The examples are distributed under [Apache-2.0](../../../LICENSE). Reference
 labels cover selected neurons and are not exhaustive annotations of the tissue.
+
+
+## Use the raw example
+
+From the repository root, [extract a section and a volume](../../../docs/EMNEURON_INFERENCE.md#example-inputs)
+from neuron 30001 with `python -m repro.emneuron.example .cache/fish-x-inputs`.
+For attribution and source revisions, see [Fish-X](../../../docs/LC_NE_TEST.md#citation).

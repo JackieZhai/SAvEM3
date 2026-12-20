@@ -1,7 +1,11 @@
 # Probe-EM modules
 
+For the user-facing workflow see [Probe-EM](../README.md). The [model guide](../../models/README.md)
+describes the four SAEM² section decoders and the separate 3D student.
+
 | Module | Responsibility |
 | --- | --- |
+| `emneuron_models.py` | Verify local weights, share one encoder and record the decoder used for each mask |
 | `interactive.py` | Per-object points, asynchronous image/video inference, previews, and acceptance |
 | `review_objects.py` | Saved object colors and point layers, native-mask unions, and review manifests |
 | `starter_session.py` | Validated installation of bundled reviews into fresh output directories and native/aligned view restoration |
@@ -55,7 +59,7 @@ converting between them. Raw and labels must share a physical grid.
 
 Saved alignment fields map native voxel coordinates into the registered display.
 Images, labels, points, and meshes use the same field. Interactive outputs are
-saved in native coordinates. See [local realignment](../README_alignment.md).
+saved in native coordinates. See [local realignment](../docs/alignment.md).
 
 ## State and runtime
 
@@ -64,5 +68,5 @@ owns its points, correction history, and results; each propagation starts fresh
 temporal memory. The bounded feature cache stores image features only.
 
 Tracing records running, complete, limited, and failed states. Resume requires
-matching data and configuration. See [verification](../README_trace_quality.md)
+matching data and configuration. See [verification](../docs/trace-quality.md)
 and [configuration](../configs/README.md).

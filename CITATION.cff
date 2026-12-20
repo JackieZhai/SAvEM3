@@ -1,0 +1,189 @@
+cff-version: 1.2.0
+message: Cite the SAvEM³ paper for this software. Please also credit the models and datasets used in your
+  work. See CITATIONS.bib.
+title: SAEM² and SAvEM³ for electron microscopy neuron reconstruction
+type: software
+authors:
+  - family-names: Zhai
+    given-names: Hao
+  - family-names: Guo
+    given-names: Jinyue
+  - family-names: Zhang
+    given-names: Yanchao
+  - family-names: Liu
+    given-names: Jing
+  - family-names: Han
+    given-names: Hua
+repository-code: https://github.com/JackieZhai/SAvEM3
+license: Apache-2.0
+preferred-citation:
+  type: conference-paper
+  title: 'SAvEM3: Pretrained and Distilled Models for General-purpose 3D Neuron Reconstruction'
+  authors:
+    - family-names: Zhai
+      given-names: Hao
+    - family-names: Guo
+      given-names: Jinyue
+    - family-names: Zhang
+      given-names: Yanchao
+    - family-names: Liu
+      given-names: Jing
+    - family-names: Han
+      given-names: Hua
+  collection-title: 2024 IEEE International Conference on Bioinformatics and Biomedicine (BIBM)
+  year: 2024
+  start: '3972'
+  end: '3977'
+  doi: 10.1109/BIBM62325.2024.10822494
+references:
+  - type: conference-paper
+    title: Segment Anything in High Quality
+    authors:
+      - family-names: Ke
+        given-names: Lei
+      - family-names: Ye
+        given-names: Mingqiao
+      - family-names: Danelljan
+        given-names: Martin
+      - family-names: Liu
+        given-names: Yifan
+      - family-names: Tai
+        given-names: Yu-Wing
+      - family-names: Tang
+        given-names: Chi-Keung
+      - family-names: Yu
+        given-names: Fisher
+    collection-title: Advances in Neural Information Processing Systems
+    volume: 36
+    year: 2023
+    start: '29914'
+    end: '29934'
+    doi: 10.52202/075280-1303
+  - type: conference-paper
+    title: 'SegNeuron: 3D Neuron Instance Segmentation in Any EM Volume with a Generalist Model'
+    authors:
+      - family-names: Zhang
+        given-names: Yanchao
+      - family-names: Guo
+        given-names: Jinyue
+      - family-names: Zhai
+        given-names: Hao
+      - family-names: Liu
+        given-names: Jing
+      - family-names: Han
+        given-names: Hua
+    collection-title: Medical Image Computing and Computer Assisted Intervention -- MICCAI 2024
+    year: 2024
+    start: '589'
+    end: '600'
+    doi: 10.1007/978-3-031-72111-3_55
+  - type: article
+    title: Multi-level broad-yet-sparse input organization of LC-NE neurons revealed by multiplexed whole-brain
+      EM reconstruction
+    authors:
+      - family-names: Li
+        given-names: Fu-Ning
+      - family-names: Liu
+        given-names: Jia-Zheng
+      - family-names: Shi
+        given-names: Can
+      - family-names: Yuan
+        given-names: Jing-Bin
+      - family-names: Lv
+        given-names: Ya-Nan
+      - family-names: Liu
+        given-names: Jing
+      - family-names: Zhang
+        given-names: Li-Na
+      - family-names: Li
+        given-names: Lin-Lin
+      - family-names: Shen
+        given-names: Li-Jun
+      - family-names: Chen
+        given-names: Xi
+      - family-names: Zhai
+        given-names: Hao
+      - family-names: Zhang
+        given-names: Yan-Chao
+      - family-names: Tao
+        given-names: Rong-Kun
+      - family-names: Hu
+        given-names: Han-Yang
+      - family-names: Zhou
+        given-names: Fang-Xu
+      - family-names: Xin
+        given-names: Tong
+      - family-names: Chen
+        given-names: Bo-Hao
+      - family-names: Chen
+        given-names: Hao-Ran
+      - family-names: Chang
+        given-names: Sheng
+      - family-names: Ma
+        given-names: Hong-Tu
+      - family-names: Yan
+        given-names: Hai-Yang
+      - family-names: Zu
+        given-names: Jia-Liang
+      - family-names: Guo
+        given-names: Jin-Yue
+      - family-names: Fang
+        given-names: Zheng-Huan
+      - family-names: Dong
+        given-names: Xiao-Hui
+      - family-names: Lin
+        given-names: Li-Mei
+      - family-names: Zhao
+        given-names: Xing-Hui
+      - family-names: Qian
+        given-names: Chen-Ying
+      - family-names: Wang
+        given-names: Yan-Song
+      - family-names: Jin
+        given-names: Shi-Rong
+      - family-names: Zhang
+        given-names: Chang-Mei
+      - family-names: Xiang
+        given-names: Pei-Shan
+      - family-names: Yang
+        given-names: Yong-Xin
+      - family-names: Qian
+        given-names: Yu
+      - family-names: Gong
+        given-names: Yu-Chen
+      - family-names: Du
+        given-names: Xu-Fei
+      - family-names: Xie
+        given-names: Qi-Wei
+      - family-names: Han
+        given-names: Hua
+      - family-names: Du
+        given-names: Jiu-Lin
+    journal: bioRxiv
+    year: 2026
+    doi: 10.1101/2025.06.12.659365
+    url: https://www.biorxiv.org/content/10.1101/2025.06.12.659365v4
+  - type: conference-paper
+    title: 'Probe-EM: Targeted Neuron Tracing via Training-Free Semantic Verification'
+    authors:
+      - family-names: Jiang
+        given-names: Liuyun
+      - family-names: Zhang
+        given-names: Yanchao
+      - family-names: Guo
+        given-names: Jinyue
+      - family-names: Chen
+        given-names: Chuanyue
+      - family-names: Yan
+        given-names: Haiyang
+      - family-names: Yuan
+        given-names: Ye
+      - family-names: Liu
+        given-names: Jing
+      - family-names: Han
+        given-names: Hua
+    collection-title: Medical Image Computing and Computer Assisted Intervention -- MICCAI 2026
+    year: 2027
+    start: '624'
+    end: '633'
+    doi: 10.1007/978-3-032-38224-5_59

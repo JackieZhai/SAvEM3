@@ -1,100 +1,78 @@
 # Probe-EM
 
-Probe-EM provides targeted neuron tracing and interactive review in Neuroglancer.
-It supports point-guided image segmentation, propagation across sections,
-and saved review masks.
+Review electron microscopy sections, propagate masks through a stack or
+trace a neuron across fragments in Neuroglancer. Start with
+[installation](INSTALL.md) and run the commands below from the repository root.
 
-## Fish-X LC-NE Test demo
+## Fish-X LC-NE Test
 
-Install the dependencies in [INSTALL.md](INSTALL.md), then choose one of three
-launch options in the [window browser guide](README_windows.md):
+~~~bash
+python probe-em/scripts/demo_windows.py --dataset examples \
+  --output-dir .cache/fish-x-review --open
+~~~
 
-| Option | Views and data |
+Open one of the five process windows in the selector. Add a positive point
+with **P**, exclude an area with **N** and run **I**. Use **C** to save an
+object. A fresh review includes eight objects and 55 points. To start blank,
+pass `--no-starter-session` with a new output directory. Reusing the directory
+restores saved objects.
+
+| Option | What to provide |
 | --- | --- |
-| **1. `--dataset examples`** (default) | Bundled lc overview, five window boxes, and five process examples; about 114 MiB, with no dataset download or login |
-| **2. `--dataset full --data-root PATH`** | Full raw/label/context overview and the same five examples; download and extract the Hugging Face volumes first |
-| **3. `--dataset nuclei --data-root PATH`** | Nucleus segmentation on the 32 x 32 x 30 nm raw overview, plus the same five examples; requires the extracted raw volume's 32 nm scale and metadata |
+| `--dataset examples` | The supplied LC overview and [five windows](examples/fish_x_lc_ne/README.md) work without a dataset download |
+| `--dataset full` | Set `--data-root` to the [seven extracted volumes](../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face) |
+| `--dataset nuclei` | Set `--data-root` to the raw overview with its 32 × 32 × 30 nm scale and metadata |
 
-The official dataset is
-[Fish-X LC-NE Test on Hugging Face](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test).
-See the [dataset guide](../docs/LC_NE_TEST.md) for access and extraction.
-Fresh process reviews load eight saved objects and 55 annotation points from
-the bundled starter session. Existing reviews are preserved; use
-`--no-starter-session` with a new output directory to start blank.
+MicroSAM2 Tiny is the default. The [model selector](README_windows.md#prediction-models)
+also offers MicroSAM2 EM nuclei (Small) and SAM2 Tiny. For section masks,
+[add the four SAEM² decoders](README_windows.md#local-saem2-section-models).
+Keep a video model selected for **V** propagation and nucleus review.
 
-**MicroSAM2 Tiny** is the default for process tracing and nucleus segmentation.
-Use the [model selector](README_windows.md#prediction-models) to switch to
-**MicroSAM2 EM nuclei (Small)** or **SAM2 Tiny**. Weights are cached on first
-use. Hover over the selector to check the device and inference settings.
+## Guides
 
-For nuclei, click each center in a slice panel or press **P** over it. Two
-workers propagate in both section directions while you keep marking nuclei.
-Colored masks and 3D meshes appear as each prediction finishes. All points
-share one positive-only `nucleus_centers` layer. In **Queue**, use **Show**
-or **Hide** to inspect individual predictions. **Confirm all (C)** saves all
-ready and partial previews, including hidden ones, as separate labels in one
-`nuclei_saved` layer. Neuroglancer loads the appropriate label grid and
-mesh detail at each zoom. Use **Confirm** on a queue row to save a single
-nucleus. To [merge two saved IDs](README_nuclei.md#merge-two-saved-ids),
-open **Merge IDs** and click their center points, masks or meshes. The first
-ID and its color are retained. Both points remain available.
-See the [saved results](README_nuclei.md#saved-results) for the
-four segmentation scales and a CloudVolume example.
-
-In process windows, **C** saves the current object and starts another in a new
-color. **Y** saves a binary union of the process masks after two confirmations
-and retains the individual masks and annotations.
-
-| Guide | Contents |
+| Task | Guide |
 | --- | --- |
-| [Interactive review](README_interactive.md) | Positive/negative points, I/V prediction, acceptance |
-| [Nucleus segmentation](README_nuclei.md) | Parallel predictions, automatic meshes, queue controls, and recovery |
-| [Test windows](README_windows.md) | Window selector, manifests, overview layers |
-| [Local realignment](README_alignment.md) | Saved fields and method selection |
-| [SOFIMA](README_sofima.md) | Optional local elastic registration |
-| [Inference settings](README_acceleration.md) | CPU, CUDA, Apple MPS, ONNX Runtime, INT8 and benchmarking |
-| [SAEM² backend](README_saem2.md) | Image prediction with the membrane decoder |
-| [Evaluation](README_local_gt.md) | Bounded mask evaluation against neuron labels |
+| Switch windows and models | [Window browser](README_windows.md) |
+| Refine a mask, propagate or combine saved objects | [Interactive controls](README_interactive.md) |
+| Review centers, meshes and merged nuclei | [Nucleus segmentation](README_nuclei.md) |
+| Load your own SAEM² decoder | [Custom checkpoint](docs/saem2.md) |
+| Evaluate against local labels | [Mask evaluation](docs/local-ground-truth.md) |
+| Set device, cache size or ONNX options | [Inference performance](docs/acceleration.md) |
+| Align a window | [Local realignment](docs/alignment.md) and [SOFIMA](docs/sofima.md) |
+| Check a proposed connection | [Tracing verification](docs/trace-quality.md) |
 
 ## Tracing
 
-Copy `configs/config.example.json` to `configs/config.json` and configure raw,
-segmentation, model weights, seed IDs, and output paths:
+Copy `probe-em/configs/config.example.json` to `probe-em/configs/config.json`.
+Set the raw volume, segmentation, model weights, seed IDs and output paths
+using the [configuration guide](configs/README.md).
 
-```bash
+~~~bash
 python probe-em/scripts/run_probe_em.py --config probe-em/configs/config.json
-```
+~~~
 
-The tracer searches neighboring segments around skeleton endpoints and verifies
-candidate connections using image and video predictions. Results are written to
-`<output_root>/<seed_id>_results_<suffix>/`. See the
-[configuration guide](configs/README.md), [verification guide](README_trace_quality.md),
-and [script reference](scripts/README.md).
+The tracer searches for neighboring segments at skeleton endpoints. It uses
+image and video predictions to verify candidate connections. Results go to
+`<output_root>/<seed_id>_results_<suffix>/`.
 
-## Modules
-
-`probe_em/` contains the viewer, model adapters, registration, and tracing code.
-See its [module guide](probe_em/README.md). `finetune_sam2/` contains
-[training tools](finetune_sam2/README.md) for an EM-adapted SAM2 checkpoint.
+[Script reference](scripts/README.md) · [Modules](probe_em/README.md) · [SAM 2 fine-tuning](finetune_sam2/README.md)
 
 ## Citation
 
-**Probe-EM: Targeted Neuron Tracing via Training-Free Semantic Verification**
-
-*Liuyun Jiang, Yanchao Zhang, Jinyue Guo, Chuanyue Chen, Haiyang Yan, Ye Yuan,
-Jing Liu, Hua Han* <br>
-*State Key Laboratory of Brain Cognition and Brain-inspired Intelligence Technology,
-Institute of Automation, Chinese Academy of Sciences*
-
-MICCAI 2026 paper: [published proceedings](https://doi.org/10.1007/978-3-032-38224-5_59).
+Jiang et al., [Probe-EM: Targeted Neuron Tracing via Training-Free Semantic Verification](https://doi.org/10.1007/978-3-032-38224-5_59),
+MICCAI 2026. The proceedings volume has a 2027 print year.
 
 ```bibtex
 @inproceedings{Jiang-Probe-EM,
-    author={Jiang, Liuyun and Zhang, Yanchao and Guo, Jinyue and Chen, Chuanyue and Yan, Haiyang and Yuan, Ye and Liu, Jing and Han, Hua},
-    booktitle={Medical Image Computing and Computer Assisted Intervention -- MICCAI 2026},
-    title={Probe-EM: Targeted Neuron Tracing via Training-Free Semantic Verification},
-    year={2027},
-    pages={624--633},
-    doi={10.1007/978-3-032-38224-5_59}
+  author = {Jiang, Liuyun and Zhang, Yanchao and Guo, Jinyue and Chen, Chuanyue and
+            Yan, Haiyang and Yuan, Ye and Liu, Jing and Han, Hua},
+  title = {{Probe-EM: Targeted Neuron Tracing via Training-Free Semantic Verification}},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention -- MICCAI 2026},
+  year = {2027},
+  pages = {624--633},
+  doi = {10.1007/978-3-032-38224-5_59}
 }
 ```
+
+Credit [Fish-X](../README.md#fish-x-and-mira-zf) for the LC-NE data. For SAEM²,
+see the [model and dataset references](../models/README.md#data-and-citations).

@@ -1,41 +1,45 @@
-# Historical SAvEM³ experiment code
+# SAvEM³ volume model
 
-`model/model_superhuman.py::UNetST_PNI` is the three-target distillation student:
-a residual 3D U-Net with 32/64/128/256 channels, XY downsampling, no Z downsampling,
-and `(boundary, shallow_feature, embedding)` outputs. Thirty-two shallow channels
-align to HQ features and the deepest 256 channels align to SAM embeddings.
+SAvEM³ predicts membrane probabilities on a grayscale EM volume. To use the
+[EMNeuron student](../models/README.md), follow the [volume example](../docs/EMNEURON_INFERENCE.md#volume).
+To train a new student or create instances from a prediction, see the
+[distillation and postprocessing guide](../repro/savem3/README.md).
 
-Start with the [standalone distillation entry points](../repro/savem3/README.md).
-They consume SAEM² teacher targets, preserve the original model, and add explicit
-device selection, checkpoint resume, and training without manual GT.
+## Architecture
 
-## Historical entry points
+[UNetST_PNI](model/model_superhuman.py) is a residual 3D U-Net with
+32, 64, 128 and 256 channels. It downsamples along X and Y and preserves Z.
+Training matches the predicted boundary map, 32 shallow channels aligned with
+HQ features and 256 deep channels aligned with SAM embeddings. Prediction
+uses the boundary output. The teacher runs only during target preparation.
 
-`main_devoem_sparse_membrane_triplet_2.py` is the retained main version. Other
-dated or `old` scripts are experiment archives; a later filename does not imply
-that every experiment switch has been validated.
+| Directory | Contents |
+| --- | --- |
+| `model/` | Student architecture, residual blocks and upsampling |
+| `loss/` | Boundary, embedding, feature and optional flow regularization losses |
+| `data/` · `augmentation/` | AC4 loaders, sliding windows and anisotropic transformations |
+| `config/` | YAML configurations for the AC4 training path |
+| `utils/` | Affinities, region graphs and segmentation operations |
+
+## AC4 experiments
+
+Use this path when working with separate `AC4_inputs.h5`, `AC4_labels.h5`,
+`AC4_features.h5` and `AC4_embeddings.h5` files. Place them in
+`data/AC3-AC4_new/` and check whether labels come from a teacher or manual
+annotation before interpreting a run as label-free.
 
 ~~~bash
+./repro/savem3/link_teacher_data.sh
 cd savem3
 python main_devoem_sparse_membrane_triplet_2.py \
   -c mem3c2c_3ds_t3t --fresh --no-valid --num-workers 0 -m train
 ~~~
 
-This path reads `AC4_inputs/labels/features/embeddings.h5` by default. Its historical
-loader converts labels into targets: verify whether those labels are teacher
-predictions or manual annotations before calling an experiment "0% labels".
-The YAML defaults resume from an old checkpoint; use `--fresh` for a new run.
-`--no-valid` skips in-training WaterZ/ELF; evaluate with separate postprocessing later.
+`--fresh` starts a new fit. `--no-valid` defers WaterZ and ELF evaluation to
+the [postprocessing environment](../repro/env/README.md).
+The example trains the three primary targets. Use the
+[configuration generator](../repro/savem3/gen_ablation_cfg.py) for boundary-only,
+embedding, feature and optional flow experiments. The flow configuration
+requires `AC4_flows.h5`.
 
-| Directory | Role |
-| --- | --- |
-| `model/` | SuperHuman/MALA students and upsampling |
-| `data/` | Historical AC4 triplet loader, augmentation, sliding-window validation |
-| `loss/` | Output, feature, motion, smoothness, and experimental graph-relation losses |
-| `config/` | Historical experiments/ablations, including unsupported placeholder settings |
-| `augmentation/` | Anisotropic volume augmentation; images/features must share spatial transforms |
-| `utils/` | Affinity, RAG, and segmentation postprocessing utilities |
-
-The historical BDY+DST two-output configuration has no independent dual-head
-loss implementation; the entry point now rejects `output_nc=2`.
-`mem3c2c_3ds_t3t` enables only the three primary targets, not motion/smoothness losses.
+See the [SAvEM³ citation](../README.md#citation).

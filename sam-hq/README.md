@@ -1,26 +1,48 @@
-# HQ-SAM teacher and shared foundation model
+# HQ-SAM
 
-Based on [SysCV/sam-hq](https://github.com/SysCV/sam-hq). This directory contains
-SAM image/prompt encoders, the HQ-token decoder, predictors, and data-bank locations.
+This directory contains the [SysCV sam-hq](https://github.com/SysCV/sam-hq)
+image and prompt encoders, mask decoder, predictors and data-bank configuration.
+[SAEM²](../saem2/README.md) uses the frozen encoder and adds a trained membrane
+head. SAM 2 supplies a separate video model in the [viewer](../probe-em/README.md).
 
-`segment_anything/predictor.py` returns `(masks, scores, low_res_logits)`.
-`mask_input` must contain `1×256×256` logits aligned with image resize/padding.
-The shared wrapper in `repro/sam.py` handles these details and local HQ-SAM imports.
+## Checkpoints
 
-## Weights
+| File | When to use it |
+| --- | --- |
+| `sam_hq_vit_h.pth` | Full ViT-H HQ-SAM model for the four released section decoders, cached features and teacher export |
+| `sam_vit_h_4b8939.pth` | Base SAM for initializing the ViT-H training path |
+| `sam_vit_h_maskdecoder.pth` | Matching base mask decoder for training |
+| Trained SAEM² decoder | Membrane head and prompted masks, loaded alongside the matching encoder |
 
-Place a complete HQ checkpoint such as `sam_hq_vit_h.pth` under
-`sam-hq/pretrained_checkpoint/`. Original SAM and base mask-decoder checkpoints
-remain necessary for SAEM² initialization. A complete HQ checkpoint, SAM encoder
-checkpoint, and SAEM² `epoch_N.pth` are not interchangeable.
+For prediction, follow [model installation](../models/README.md#installation).
+For training, put the base SAM files in `sam-hq/pretrained_checkpoint/` and
+use the [link script](../repro/saem2/README.md#weights). Match the model type
+to the checkpoint when using a custom ViT-B, ViT-L or ViT-H model.
 
-Export/prompt entry points check for HQ feature-encoder weights to avoid using
-random HQ layers. Model size must match `--model-type vit_b/vit_l/vit_h`.
+## Features and prompts
 
-## Relationship to SAEM²
+HQ features combine the transformed SAM embedding with early ViT features.
+The resulting array has shape 32 × 256 × 256. The SAM embedding has shape
+256 × 64 × 64. SAEM² uses a full-image box for the membrane prediction.
 
-HQ features are `embedding_encoder(SAM embedding)+compress_vit_feat(early ViT)`
-with shape `32×256×256`; SAM embeddings have shape `256×64×64`.
-SAEM² adds a membrane token/MLP in [saem2/modeling.py](../saem2/modeling.py) and
-uses a full-image box to produce membrane predictions. Probe-EM uses SAM 2 as
-a separate downstream verification model.
+The predictor returns masks, scores and low-resolution logits. A mask prompt
+uses 1 × 256 × 256 logits aligned with image resizing and padding.
+[repro/sam.py](../repro/sam.py) handles those transforms and loads the local code.
+
+## Citation
+
+Ke et al., [Segment Anything in High Quality](https://proceedings.neurips.cc/paper_files/paper/2023/hash/5f828e38160f31935cfe9f67503ad17c-Abstract-Conference.html),
+NeurIPS 2023. [All references](../CITATIONS.bib)
+
+```bibtex
+@inproceedings{sam_hq,
+  author = {Ke, Lei and Ye, Mingqiao and Danelljan, Martin and Liu, Yifan and Tai, Yu-Wing and
+            Tang, Chi-Keung and Yu, Fisher},
+  title = {{Segment Anything in High Quality}},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume = {36},
+  year = {2023},
+  pages = {29914--29934},
+  doi = {10.52202/075280-1303}
+}
+```

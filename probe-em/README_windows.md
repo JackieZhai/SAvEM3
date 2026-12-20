@@ -1,6 +1,6 @@
 # Neuroglancer test windows
 
-Use **Previous**, **Next** or the window selector in the **SAEM²-SAEvM³** toolbar
+Use **Previous**, **Next** or the window selector in the **SAEM² and SAvEM³** toolbar
 to switch views. In an interactive view, choose the [prediction model](#prediction-models)
 next to **Next**. **Open in tab** opens the current view separately. Click the
 status text on the right to see prediction and local realignment details.
@@ -129,19 +129,19 @@ with `--checkpoint FILE` for a local copy of its official weights. For a custom
 SAM2 checkpoint, use `--checkpoint FILE --model-config CONFIG` without a preset.
 
 Hover over the model selector or expand the status text to see the device and
-runtime. Automatic mode selects CUDA, Apple MPS or CPU. For [ONNX Runtime](README_acceleration.md#export-onnx-encoders),
+runtime. Automatic mode selects CUDA, Apple MPS or CPU. For [ONNX Runtime](docs/acceleration.md#export-onnx-encoders),
 export all three models together to keep switching enabled. A single-model
 export restricts the session to its matching model.
 
 ### Local SAEM2 section models
 
 For point-guided review of Fish-X processes, install the [optional dependencies](INSTALL.md#optional-saem2-section-models).
-Extract `EMNeuron-Recommended.zip` beside this checkout, or replace the path below
-with the local `emneuron_runs` folder. Run this from the repository root.
+Install the [five-model package and shared encoder](../models/README.md#installation).
+Point `--emneuron-dir` to the extracted folder. Run from the repository root.
 
 ```bash
 python probe-em/scripts/demo_windows.py --dataset examples \
-  --emneuron-dir ../EMNeuron-Recommended --model saem2-signed \
+  --emneuron-dir ../SAvEM3-models --model saem2-signed \
   --output-dir .cache/fish-x-saem2 --open
 ```
 
@@ -156,7 +156,7 @@ weight checksums.
 | --- | --- |
 | `saem2-profile` | P2 for one interior point on a Fish-X LC profile |
 | `saem2-signed` | ZF2 for one positive, C1 from the second point onward, including positive-only sets |
-| `saem2-specialist` | Original ZF2 for every prompt |
+| `saem2-specialist` | ZF2 for native MiRA-ZF outlines |
 | `saem2-recommended` | J4 for general EMNeuron sections |
 
 Omit `--model` to start with MicroSAM2 Tiny. Only complete local SAEM² presets
@@ -165,7 +165,7 @@ PyTorch in float32 even when SAM2 uses ONNX. Weights are checked against the
 expected SHA-256 values before loading. No SAEM² weights download automatically.
 Use SAM2 or MicroSAM2 for **V** propagation and for the nucleus overview. For
 boxes, see the [section prediction commands](../docs/EMNEURON_INFERENCE.md).
-For a custom decoder, see the [single-window guide](README_saem2.md).
+For a custom decoder, see the [single-window guide](docs/saem2.md).
 
 ## Display and session options
 
@@ -178,7 +178,7 @@ In process windows without a starter session, the initial propagation range exte
 to either side of the current section. Set `--propagate-radius` and
 `--propagate-max-slices` to change it; the
 window browser's maximum defaults to 64. Model settings are described in the
-[runtime guide](README_acceleration.md).
+[runtime guide](docs/acceleration.md).
 
 Windows load on demand and retain separate points, sections, ranges, and objects
 for the lifetime of the server process. Previous/Next wraps at either end.

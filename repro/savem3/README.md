@@ -1,7 +1,8 @@
 # SAvEM³ teacher export, distillation, and postprocessing
 
-Use these standalone entry points for new experiments. See the
-[workflow guide](../../docs/WORKFLOW.md) for training and inference.
+Start with [the pretrained volume example](../../docs/EMNEURON_INFERENCE.md#volume)
+to run SAvEM³ directly. Follow [training and inference](../../docs/WORKFLOW.md)
+to create a student from a trained SAEM² teacher.
 
 | Entry point | Input | Output |
 | --- | --- | --- |
@@ -9,8 +10,8 @@ Use these standalone entry points for new experiments. See the
 | `distill.py train` | Teacher H5 | `last.pt` with model, optimizer, RNG, configuration, and provenance |
 | `distill.py infer` | Student-resolution raw and checkpoint | Boundary-probability H5, `main:ZYX` |
 | `distill_postprocess.py` | Boundary probabilities or affinities | Fragments, affinities, WaterZ/MC instances, and report |
-| `precompute_teacher.py` | Data bank / historical embedding caches | Separate embedding/feature H5 and optional TIFF; no boundary target |
-| `gen_ablation_cfg.py` | Historical YAML | Supported ablations; does not generate the unsupported BDY+DST placeholder |
+| `precompute_teacher.py` | Configured data bank | Separate embedding/feature H5 and optional TIFF; no boundary target |
+| `gen_ablation_cfg.py` | AC4 configuration | Boundary, embedding, feature and flow ablations |
 
 ## Teacher contract
 
@@ -48,6 +49,11 @@ estimator is not automatically equivalent to the paper's dual-scale cross-correl
 
 ## Inference and postprocessing
 
+Pass `--models ../SAvEM3-models` for the verified all-source student or
+`--checkpoint PATH` for a custom fit. For the [five-model release](../../models/README.md),
+the evaluation settings are `--patch 18 144 144 --overlap 6 48 48 --channels-last-3d`.
+The command below uses the student trained in this guide.
+
 ~~~bash
 python repro/savem3/distill.py infer --raw outputs/teacher.h5 --raw-key raw \
   --checkpoint outputs/student/last.pt --output outputs/boundary.h5
@@ -65,5 +71,5 @@ can be passed to `--raw`; the default H5 key is `main`.
 
 Postprocessing always writes `fragments_ws.h5`, `fragments.h5`, and `affinities.h5`
 for reuse and comparison. `--skip-2d-mc` is an explicit ablation; normally both
-3D aggregation branches consume the same 2D MC result. The historical filename
+3D aggregation branches consume the same 2D MC result. The output
 `seg_lmc.hdf` refers here to Kernighan–Lin multicut on a local RAG, without extra lifted edges.

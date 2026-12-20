@@ -7,7 +7,7 @@ Each contains a 512 x 512 x 63 raw
 cutout at 8 x 8 x 30 nm, instance labels, a binary target mask, and a local
 realignment field. Coordinates refer to the cropped, SOFIMA-aligned dataset.
 
-| Neuron | Approximate distance from soma (um) | XYZ voxel offset | Inclusive Z range |
+| Neuron | Approximate distance from soma (µm) | XYZ voxel offset | Inclusive Z range |
 | --- | ---: | --- | --- |
 | 30001 | 11.0 | 6731, 3696, 1117 | 1117-1179 |
 | 30002 | 15.6 | 5827, 4493, 653 | 653-715 |
@@ -17,7 +17,7 @@ realignment field. Coordinates refer to the cropped, SOFIMA-aligned dataset.
 
 All five use the same local alignment method and parameters, with a separate
 field fitted to each region. The fields preserve the whole-volume coordinate
-trend and fix each window's middle section. See [local realignment](../probe-em/README_alignment.md).
+trend and fix each window's middle section. See [local realignment](../probe-em/docs/alignment.md).
 
 `--dataset examples` starts at the bundled lc overview, with neuron meshes and
 the five saved `test_windows` boxes, then offers these five local examples.
@@ -26,3 +26,9 @@ the overview after downloading and extracting the full volumes from Hugging Face
 The [window guide](../probe-em/README_windows.md)
 contains the launch command. The supplied masks are reference annotations;
 interactive predictions are saved separately.
+
+
+The [prediction example](EMNEURON_INFERENCE.md#example-inputs) extracts
+the first section of window 30001 and a 30-section crop. These five windows
+are useful for review. The [model comparison](../models/README.md#zebrafish)
+uses a separate depth sample with spatial exclusions.

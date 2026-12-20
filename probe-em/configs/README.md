@@ -1,7 +1,9 @@
 # Probe-EM configuration
 
-Copy `config.example.json` to your own configuration and edit paths there.
-Machine-specific configurations are local-only and are not rewritten by the demo.
+The [Fish-X viewer](../README_windows.md) runs without a tracing configuration.
+To trace from a seed, copy [config.example.json](config.example.json) to
+`probe-em/configs/config.json`. Set local paths in your copy. The viewer
+leaves this file unchanged.
 
 | Field | Contract |
 | --- | --- |
@@ -24,8 +26,8 @@ Machine-specific configurations are local-only and are not rewritten by the demo
 | `align_z_field` | Explicit cached registration NPZ for tracing; use a new result directory when changing it |
 
 ~~~bash
-python scripts/run_probe_em.py --config configs/my_run.json
-python scripts/run_probe_em.py --config configs/my_run.json --resume
+python probe-em/scripts/run_probe_em.py --config probe-em/configs/config.json
+python probe-em/scripts/run_probe_em.py --config probe-em/configs/config.json --resume
 ~~~
 
 Relative paths resolve from the launch working directory. Use absolute paths after
@@ -36,5 +38,5 @@ copying a configuration to a specific machine to avoid ambiguity. The generated
 and uses different fields. Demo display registration is independently enabled by
 default; it does not change tracing's `align_z` setting.
 
-See the [tracing verification](../README_trace_quality.md) for connection checks and resume. Guarded ASP can extend the five-frame minimum up to 24
+See the [tracing verification](../docs/trace-quality.md) for connection checks and resume. Guarded ASP can extend the five-frame minimum up to 24
 consecutive sections. Model/field content hashes protect matching resumes.

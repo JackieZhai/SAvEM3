@@ -1,7 +1,7 @@
 # SAEM² image backend
 
-For the packaged P2, ZF2 + C1, ZF2 and J4 models, use the
-[Fish-X model selector](README_windows.md#local-saem2-section-models).
+For [P2, ZF2, C1 and J4](../../models/README.md), use the
+[Fish-X model selector](../README_windows.md#local-saem2-section-models).
 For a custom decoder, use the single-window instructions below.
 
 ## Custom weights in a single window
@@ -22,9 +22,9 @@ python probe-em/scripts/demo.py \
 ```
 
 Add **P/N** points and press **I** to predict. This backend produces independent
-image masks. **V** propagation requires SAM2 or MicroSAM2. See [interactive controls](README_interactive.md).
+image masks. **V** propagation requires SAM2 or MicroSAM2. See [interactive controls](../README_interactive.md).
 
 `saem2.predictor.SAEM2Predictor` exposes the SAM + HQ mask and membrane probability
 separately. Its membrane output uses a full-image box. `saem2.membrane.seeded_component`
 extracts a bounded component from a membrane map and an interior point.
-The [training guide](../saem2/README.md) describes decoder training and checkpoints.
+The [training guide](../../saem2/README.md) describes decoder training and checkpoints.

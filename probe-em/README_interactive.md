@@ -61,6 +61,11 @@ and hides the previous final overlay.
 
 ## Image prediction
 
+The [optional SAEM² section models](README_windows.md#local-saem2-section-models)
+use the points on the current section. For a correction session, choose
+`saem2-signed`. ZF2 handles one positive point. C1 handles all points from
+the second click onward. Switch to a video model before pressing **V**.
+
 Add points and press I. Placing a point alone does not run inference. With MicroSAM2 or SAM2,
 the controller checks point agreement and evaluates refinement candidates when
 a prediction includes a negative point or misses a positive point. The toolbar
@@ -114,8 +119,8 @@ python probe-em/scripts/demo.py \
 
 The seed controls navigation through reference labels; it is not a model prompt.
 The cache must contain matching `raw/` and `seg/` precomputed volumes. Use
-`--results-dir` to add a completed trace. See [local realignment](README_alignment.md)
-and [runtime options](README_acceleration.md) for optional settings.
+`--results-dir` to add a completed trace. See [local realignment](docs/alignment.md)
+and [runtime options](docs/acceleration.md) for optional settings.
 
 | Backend | Weights | Actions |
 | --- | --- | --- |

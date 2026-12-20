@@ -1,9 +1,13 @@
 # Fish-X LC-NE Test
 
-Fish-X LC-NE Test is the test dataset supplied with SAEM²-SAEvM³. It contains cropped,
+[Fish-X LC-NE Test](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test) contains cropped,
 SOFIMA-aligned zebrafish EM with normalized raw intensities, corresponding context
 volumes, and selected neuron annotations. The release includes five process
 windows for the [Neuroglancer demo](../probe-em/README_windows.md).
+
+For the bundled data, start with [the viewer](../probe-em/README_windows.md)
+or [extract a section and a volume](EMNEURON_INFERENCE.md#example-inputs).
+Neither example requires a full dataset download.
 
 ## Volumes
 
@@ -59,7 +63,7 @@ Install the [viewer with SAM 2.1](../probe-em/INSTALL.md). The examples need
 no Hugging Face account. The default **MicroSAM2 Tiny** weights download on the
 first prediction. Use the [model selector](../probe-em/README_windows.md#prediction-models)
 in a process window or the nuclei view to switch to **MicroSAM2 EM nuclei (Small)**
-or **SAM2 Tiny**. The [runtime guide](../probe-em/README_acceleration.md) covers
+or **SAM2 Tiny**. The [runtime guide](../probe-em/docs/acceleration.md) covers
 automatic device selection, ONNX Runtime and CPU INT8.
 
 ### 1. Bundled lc overview and five examples
@@ -100,7 +104,7 @@ hf download JackieZhai/Fish-X_LC-NE_Test --repo-type dataset --revision b209e998
 Allow approximately 201 GB for the download and another 201 GB for extracted
 volumes, plus review outputs and caches. Use paths appropriate to your machine.
 On Windows, restore the full volumes into a WSL Linux filesystem and run the
-full viewer there: their legacy mesh filenames contain colons. The bundled
+full viewer there: their mesh filenames contain colons. The bundled
 option, including the lc overview, works on native Windows, macOS, and Linux.
 
 Restore all seven volumes with the release's Python utility, which verifies
@@ -181,3 +185,36 @@ default. **R** toggles that local realignment.
 
 See [test regions](DEMO_REGIONS.md), [interactive controls](../probe-em/README_interactive.md),
 and [window setup](../probe-em/README_windows.md).
+
+## Citation
+
+Li et al., [Multi-level broad-yet-sparse input organization of LC-NE neurons revealed by multiplexed whole-brain EM reconstruction](https://doi.org/10.1101/2025.06.12.659365),
+bioRxiv v4, 2026. This is the [Fish-X authors' recommended citation](https://github.com/MiRA-Han-Lab/Fish-X#citation).
+
+The bundled windows and the full LC evaluation originate from the same
+zebrafish acquisition as vEM2 MiRA-ZF. See [dataset revisions](../models/README.md#data-and-citations)
+and the [overlap exclusion](../models/README.md#zebrafish) before interpreting scores.
+
+<details>
+<summary>BibTeX</summary>
+
+```bibtex
+@article{Li-Fish-X,
+  author = {Li, Fu-Ning and Liu, Jia-Zheng and Shi, Can and Yuan, Jing-Bin and Lv, Ya-Nan and
+            Liu, Jing and Zhang, Li-Na and Li, Lin-Lin and Shen, Li-Jun and Chen, Xi and
+            Zhai, Hao and Zhang, Yan-Chao and Tao, Rong-Kun and Hu, Han-Yang and Zhou, Fang-Xu and
+            Xin, Tong and Chen, Bo-Hao and Chen, Hao-Ran and Chang, Sheng and Ma, Hong-Tu and
+            Yan, Hai-Yang and Zu, Jia-Liang and Guo, Jin-Yue and Fang, Zheng-Huan and
+            Dong, Xiao-Hui and Lin, Li-Mei and Zhao, Xing-Hui and Qian, Chen-Ying and
+            Wang, Yan-Song and Jin, Shi-Rong and Zhang, Chang-Mei and Xiang, Pei-Shan and
+            Yang, Yong-Xin and Qian, Yu and Gong, Yu-Chen and Du, Xu-Fei and Xie, Qi-Wei and
+            Han, Hua and Du, Jiu-Lin},
+  title = {{Multi-level broad-yet-sparse input organization of LC-NE neurons revealed by multiplexed whole-brain EM reconstruction}},
+  journal = {bioRxiv},
+  year = {2026},
+  doi = {10.1101/2025.06.12.659365},
+  url = {https://www.biorxiv.org/content/10.1101/2025.06.12.659365v4}
+}
+```
+
+</details>

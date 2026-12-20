@@ -24,14 +24,16 @@ python repro/data_engine/unify_iter.py --datasets snemi --seg-layer seg \
 ~~~
 
 Refinement explicitly converts CloudVolume XY planes to image YX. Overlaps are
-assigned by prediction confidence; ties preserve the earlier assignment. Unification
-removes the old boundary of replaced labels and protects labels that fail the threshold.
+assigned by prediction confidence. Ties preserve the earlier assignment. Unification
+updates replaced boundaries and protects labels that fail the threshold.
 Masks in a discrete label map do not overlap. NMS on overlapping mask proposals
 belongs in the model-output stage; label-map filtering is not a full SAM AMG NMS implementation.
 
-Historical `precompute_teacher.py` and `make_record2d.py` must use the same `--xy-nm`
-and center-cropped 1024² field of view. The default 4 nm follows the historical cache
-convention. For an 8 nm HQ/SAEM experiment, explicitly pass 8 to both tools and
-provide a sufficiently large physical ROI; small ROIs are not silently stretched.
+## Match the decoder and encoder inputs
+
+Use the same `--xy-nm` for [target preparation](../saem2/README.md) and
+[feature export](../savem3/README.md). Both tools use a centered 1024 × 1024
+field at 4 nm by default. For an 8 nm experiment pass 8 to both commands and
+choose a region large enough to cover that physical field.
 `seg_refine` and `seg_unified` map to sibling layers suffixed `_refine` and `_unified`
 relative to the original segmentation path.
