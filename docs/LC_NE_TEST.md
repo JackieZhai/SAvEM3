@@ -97,7 +97,7 @@ boxes using the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/g
 ```bash
 python -m pip install --upgrade huggingface_hub
 hf auth login
-hf download JackieZhai/Fish-X_LC-NE_Test --repo-type dataset --revision b209e99872579da55d1855422a13bb1affcd2872 --local-dir /data/fish-x-package
+hf download JackieZhai/Fish-X_LC-NE_Test --repo-type dataset --revision c3ff6553e4c97ad6b7adf6741d696d130d819a85 --local-dir /data/fish-x-package
 ```
 
 Allow approximately 142.2 GB for the download and another 142.2 GB for extracted
@@ -144,7 +144,7 @@ Otherwise, [request access and sign in](#2-full-dataset-from-hugging-face),
 then download and restore just the raw volume.
 
 ```bash
-hf download JackieZhai/Fish-X_LC-NE_Test --repo-type dataset --revision b209e99872579da55d1855422a13bb1affcd2872 --local-dir /data/fish-x-package --include "zfishlc_raw/*" --include "restore.py" --include "manifest.json" --include "LICENSE" --include "NOTICE"
+hf download JackieZhai/Fish-X_LC-NE_Test --repo-type dataset --revision c3ff6553e4c97ad6b7adf6741d696d130d819a85 --local-dir /data/fish-x-package --include "zfishlc_raw/*" --include "restore.py" --include "manifest.json" --include "LICENSE" --include "NOTICE"
 python /data/fish-x-package/restore.py restore --package /data/fish-x-package/zfishlc_raw --destination /data/Fish-X-LC-NE-Test
 ```
 

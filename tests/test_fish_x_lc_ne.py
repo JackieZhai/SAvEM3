@@ -2,6 +2,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import shlex
 import sys
 import zipfile
 
@@ -40,6 +41,19 @@ def full_metadata(tmp_path):
         (directory/'info').write_text(json.dumps(dict(
             type='image' if name == 'raw' else 'segmentation', scales=scales)))
     return root
+
+
+def test_documented_fish_x_downloads_match_the_bundled_release():
+    manifest = json.loads((BUNDLE/'manifest.json').read_text(encoding='utf-8'))
+    repository, revision = manifest['source_repository'], manifest['source_revision']
+    guide = (ROOT/'docs/LC_NE_TEST.md').read_text(encoding='utf-8')
+    commands = [shlex.split(line) for line in guide.splitlines() if line.startswith('hf download ')]
+    assert len(commands) == 2
+    for args in commands:
+        assert args[2] == repository
+        assert args[args.index('--revision')+1] == revision
+    models = (ROOT/'models/README.md').read_text(encoding='utf-8')
+    assert f'https://huggingface.co/datasets/{repository}/tree/{revision}' in models
 
 
 def test_bundle_contains_only_the_selected_process_windows():
