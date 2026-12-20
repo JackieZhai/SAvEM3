@@ -148,6 +148,12 @@ and mesh detail as you zoom. The precomputed dataset includes four label
 grids from 32 x 32 x 30 to 256 x 256 x 240 nm. Other jobs keep running.
 Press **C** again to add the next batch or **Confirm** on a queue row to save
 one nucleus.
+
+If a nucleus was split into two saved labels, choose **Merge IDs**. Click
+the center or mask of the ID to keep, then the second nucleus. Check the
+colors, choose **Review merge**, and confirm. Both points stay in
+`nucleus_centers`. The two masks share the first ID and color in `nuclei_saved`.
+
 Use `--nuclei-workers 1` to reduce memory use or
 `--no-nuclei-auto-run` to place a batch and start it with **V**.
 See the [nucleus guide](probe-em/README_nuclei.md) for controls and recovery.
@@ -155,8 +161,8 @@ See the [nucleus guide](probe-em/README_nuclei.md) for controls and recovery.
 In process windows, **P/N** adds positive/negative points, **I** predicts a
 section, and **V** propagates through the range set with **B/E**. **C** saves
 the object and its nonempty point layers, then starts another object in a new
-color. In both workflows, **Y** saves a binary union after two separate
-**Enter** confirmations. Individual masks and points remain available.
+color. **Y** combines the process masks after two separate **Enter**
+confirmations. Individual masks and points remain available.
 **D/F** moves through sections, including while dragging. Use the top-bar
 selector to switch views and **R** to toggle local realignment in process windows.
 See [interactive controls](probe-em/README_interactive.md).

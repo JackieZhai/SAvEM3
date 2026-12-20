@@ -104,7 +104,7 @@ class LabelScale:
         from cloudvolume import chunks
 
         indices = set()
-        for key, low, high in zip(labels.ids, labels.starts, labels.ends):
+        for key, low, high in zip(labels.source_ids, labels.starts, labels.ends):
             if key in ids:
                 indices.update(self._indices(low//self.factor, (high+self.factor-1)//self.factor))
         folder = work/self.directory.name

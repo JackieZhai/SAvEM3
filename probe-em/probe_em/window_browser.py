@@ -115,7 +115,8 @@ class WindowCollection:
         review = {'enabled': session is not None}
         if session is not None:
             with session.lock:
-                review['confirmation_stage'] = session.merge_pending['stage'] if session.merge_pending else None
+                pending = getattr(session, 'merge_pending', None)
+                review['confirmation_stage'] = pending['stage'] if pending else None
                 if hasattr(session, 'review_status'):
                     review.update(session.review_status())
                 else:
@@ -137,6 +138,8 @@ class WindowCollection:
             if self.closed or session is None:
                 raise ValueError('Load an interactive window before reviewing objects')
         if operation in actions:
+            if getattr(session, 'object_label', None) == 'nucleus' and operation != 'new-object':
+                raise ValueError('Use Confirm to save previews or Merge IDs to merge two saved nuclei')
             viewer.actions.invoke(actions[operation], {})
         elif operation.startswith('model-') and self.models is not None:
             session.set_model(self.models.get(operation.removeprefix('model-')))

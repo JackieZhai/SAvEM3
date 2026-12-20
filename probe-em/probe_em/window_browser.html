@@ -12,7 +12,7 @@
   button { cursor:pointer; white-space:nowrap; } button:hover,a:hover { background:#324552; }
   button:disabled { opacity:.55; cursor:default; }
   button[aria-pressed=true] { border-color:#53b99b; background:#174438; color:#aff0d9; }
-  button:focus-visible,select:focus-visible,a:focus-visible { outline:2px solid #7ad6cd; outline-offset:1px; }
+  button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible { outline:2px solid #7ad6cd; outline-offset:1px; }
   select { width:150px; } a { text-decoration:none; white-space:nowrap; }
   #model { width:auto; flex-shrink:0; }
   #status { flex:1 1 155px; min-width:0; min-height:26px; align-self:stretch; text-align:left; border:0; background:transparent; padding:0 0 0 9px; color:#ced9e3; font:11px/13px Arial,sans-serif; }
@@ -21,7 +21,16 @@
   #status-line-2 { color:#aebfcf; }
   #status-detail { position:fixed; z-index:5; right:6px; top:33px; max-width:min(850px,calc(100vw - 28px)); max-height:45vh; overflow:auto; border:1px solid #667789; border-radius:3px; background:#17212b; padding:10px; box-shadow:0 4px 18px #0009; }
   #status-text { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.5 Arial,sans-serif; }
-  #queue-wrap { position:relative; }
+  #queue-wrap,#merge-wrap { position:relative; }
+  #merge-panel { position:absolute; z-index:6; top:calc(100% + 6px); right:0; width:min(314px,calc(100vw - 38px)); max-height:72vh; overflow:auto; background:#151e27; border:1px solid #536775; border-radius:4px; padding:11px; box-shadow:0 6px 22px #000b; }
+  #merge-panel p { margin:7px 0; color:#bbcad5; line-height:1.45; }
+  #merge-panel .merge-row { display:grid; grid-template-columns:65px 12px 1fr auto; align-items:center; gap:7px; margin:7px 0; }
+  #merge-panel input { min-width:0; font:inherit; font-variant-numeric:tabular-nums; background:#10171e; color:inherit; border:1px solid #536775; border-radius:3px; padding:4px 6px; }
+  #merge-panel .swatch { width:11px; height:11px; border-radius:50%; box-shadow:0 0 0 1px #ffffff42; }
+  #merge-panel .actions { display:flex; gap:6px; margin-top:10px; }
+  #merge-panel #merge-message[data-error=true] { color:#ffb5ad; }
+  #merge-submit { margin-left:auto; background:#174438; border-color:#53b99b; color:#aff0d9; }
+  #merge-submit[data-confirm=true] { color:#ffdfaf; background:#503b20; border-color:#ecb668; }
   #queue-panel { position:absolute; z-index:6; top:calc(100% + 6px); right:0; width:min(470px,calc(100vw - 28px)); max-height:65vh; overflow:auto; background:#151e27; border:1px solid #536775; border-radius:4px; box-shadow:0 6px 22px #000b; }
   #queue-head { position:sticky; top:0; background:#202d38; padding:8px 10px; display:flex; align-items:center; gap:8px; }
   #queue-title { flex:1; font-weight:bold; }
@@ -37,7 +46,7 @@
   .job-actions { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
   .job-actions .visibility { min-width:47px; }
   .job-focus { font-variant-numeric:tabular-nums; font-weight:bold; }
-  @media (max-width:1280px) { #queue-panel { position:fixed; left:auto; right:6px; top:60px; } }
+  @media (max-width:1280px) { #queue-panel,#merge-panel { position:fixed; left:auto; right:6px; top:60px; } }
   main { flex:1; position:relative; min-height:0; }
   iframe { border:0; height:100%; width:100%; visibility:hidden; background:#111; }
   #notice { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; padding:24px; text-align:center; }
@@ -63,7 +72,23 @@
     </aside>
   </div>
   <button id="new-object" type="button" title="Save this object and its points, then start another (C)" disabled>New object (C)</button>
-  <button id="accept-objects" type="button" title="Accept and save all objects with two confirmations (Y)" disabled>Accept/save (Y)</button>
+  <div id="merge-wrap" hidden>
+    <button id="merge-ids" type="button" aria-expanded="false" aria-controls="merge-panel" title="Click two saved nuclei to merge them. Pick the ID to keep first.">Merge IDs</button>
+    <aside id="merge-panel" role="dialog" aria-label="Merge saved nuclei" hidden>
+      <strong>Merge saved nuclei</strong>
+      <p>Click the saved nucleus to keep, then the one to merge in. Pick a center point, a labeled region or a 3D mesh. You can also type IDs.</p>
+      <datalist id="saved-ids"></datalist>
+      <div class="merge-row"><label for="merge-keep">Keep ID</label><span class="swatch"></span><input id="merge-keep" inputmode="numeric" list="saved-ids" autocomplete="off" placeholder="First click"><button type="button" aria-label="Locate ID to keep">Locate</button></div>
+      <div class="merge-row"><label for="merge-other">Merge in</label><span class="swatch"></span><input id="merge-other" inputmode="numeric" list="saved-ids" autocomplete="off" placeholder="Second click"><button type="button" aria-label="Locate ID to merge in">Locate</button></div>
+      <p id="merge-message" role="status"></p>
+      <div class="actions">
+        <button type="button" id="merge-swap">Swap</button>
+        <button type="button" id="merge-submit">Review merge</button>
+        <button type="button" id="merge-cancel">Cancel</button>
+      </div>
+    </aside>
+  </div>
+  <button id="accept-objects" type="button" title="Accept and save all objects with two confirmations (Y)" disabled hidden>Accept/save (Y)</button>
   <button id="confirm-review" type="button" hidden>Confirm 1/2</button>
   <button id="cancel-review" type="button" hidden>Cancel</button>
   <button id="status" type="button" aria-label="Show full viewer status" aria-expanded="false" aria-controls="status-detail">
@@ -72,7 +97,7 @@
 </header>
 <aside id="status-detail" hidden><pre id="status-text"></pre></aside>
 <main>
-  <iframe id="viewer" title="Neuroglancer test window" allow="fullscreen"></iframe>
+  <iframe id="viewer" title="Neuroglancer test window" allow="fullscreen" referrerpolicy="origin"></iframe>
   <div id="notice"><span id="message" role="status" aria-live="polite">Loading window list…</span><button id="retry" type="button" hidden>Retry loading</button></div>
 </main>
 <script>
@@ -86,10 +111,152 @@
   const queueJobs=document.querySelector('#queue-jobs'), queueRows=new Map();
   const queueError=document.querySelector('#queue-error');
   const queueVisibility=document.querySelector('#queue-visibility');
+  const mergeWrap=document.querySelector('#merge-wrap'), mergeButton=document.querySelector('#merge-ids');
+  const mergePanel=document.querySelector('#merge-panel'), mergeMessage=document.querySelector('#merge-message');
+  const keepId=document.querySelector('#merge-keep'), otherId=document.querySelector('#merge-other');
+  const swap=document.querySelector('#merge-swap'), submit=document.querySelector('#merge-submit'), cancel=document.querySelector('#merge-cancel');
+  const savedChoices=document.querySelector('#saved-ids');
+  let saved=new Map(), reviewedPair='', mergeError='', merging=false, picking=false, placement=true;
   const model=document.querySelector('#model');
   let windows=[], current=0, generation=0, modelRevision=0, switchingModel=false;
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   function closeQueue(){queuePanel.hidden=queueError.hidden=true;queueButton.setAttribute('aria-expanded','false');}
+  function showPlacement(){
+    const active=!mergePanel.hidden;
+    mergeButton.setAttribute('aria-pressed',String(active));
+    clickCenters.disabled=active;
+    clickCenters.setAttribute('aria-pressed',String(!active&&placement));
+    clickCenters.textContent=active?'Picking IDs':placement?'Click centers: on':'Click centers: off';
+    clickCenters.title=active?'Close Merge IDs to resume your previous click setting.':
+      'Toggle placement with a left click in slice panels. P also adds a center.';
+  }
+  function setPicking(enabled) {
+    picking=false;
+    // Block clicks until the embedded viewer acknowledges the new mode.
+    frame.style.pointerEvents=enabled?'none':'';
+    if(frame.src)frame.contentWindow.postMessage({type:'nucleus-picking',enabled},new URL(frame.src).origin);
+    showPlacement();
+  }
+  function closeMerge(reset=true) {
+    if(!mergePanel.hidden){
+      mergePanel.hidden=true;mergeButton.setAttribute('aria-expanded','false');
+      setPicking(false);
+    }
+    reviewedPair=mergeError='';
+    if(reset)keepId.value=otherId.value='';
+  }
+  function openMerge() {
+    closeDetails();closeQueue();
+    if(mergePanel.hidden){
+      mergePanel.hidden=false;mergeButton.setAttribute('aria-expanded','true');
+      setPicking(true);
+    }
+    renderMerge();
+  }
+  function savedJob(field) {
+    const text=field.value.trim();
+    return /^#?\d+$/.test(text)?saved.get(Number(text.replace('#',''))):undefined;
+  }
+  function renderMerge() {
+    const keep=savedJob(keepId), other=savedJob(otherId);
+    for(const field of [keepId,otherId]){
+      const job=savedJob(field), row=field.parentElement;
+      row.querySelector('.swatch').style.backgroundColor=job?.color||'transparent';
+      row.querySelector('button').disabled=merging||!job;
+      field.disabled=merging;
+    }
+    let error=mergeError;
+    if(saved.size<2)error='Save at least two nuclei with C before merging.';
+    else if((keepId.value&&!keep)||(otherId.value&&!other))error='Use current saved IDs only.';
+    else if(keep&&keep===other)error='Choose two different saved IDs.';
+    const valid=keep&&other&&keep!==other&&!error;
+    const pair=valid?JSON.stringify([keep.id,keep.merged_ids,other.id,other.merged_ids]):'';
+    if(reviewedPair!==pair)reviewedPair='';
+    const confirming=Boolean(reviewedPair);
+    mergeMessage.dataset.error=String(Boolean(error));
+    mergeMessage.textContent=error||(confirming?
+      'Merge #'+other.id+' into #'+keep.id+'? #'+other.id+' will no longer be a separate label. This cannot be undone in the viewer.':
+      !picking?'Connecting to the viewer for click selection…':
+      !keep?'Click the nucleus to keep. Center placement is paused.':
+      !other?'Keeping #'+keep.id+'. Click a second saved nucleus.':
+      'The first ID keeps its color. All center points are retained. Other labels and previews stay separate.');
+    submit.textContent=merging?'Merging…':confirming?'Confirm #'+other.id+' → #'+keep.id:'Review merge';
+    submit.dataset.confirm=String(confirming);
+    submit.disabled=merging||!valid;
+    swap.disabled=merging||(!keepId.value&&!otherId.value);
+    cancel.disabled=mergeButton.disabled=merging;
+    return pair;
+  }
+  function chooseMergeId(id) {
+    if(merging)return;
+    reviewedPair=mergeError='';
+    if(!saved.has(id)){
+      mergeError='No saved nucleus here. Click a saved center or a visible saved label.';
+      openMerge();return;
+    }
+    if(!savedJob(keepId)||(savedJob(otherId)&&savedJob(keepId)!==savedJob(otherId))){
+      keepId.value=id;otherId.value='';
+    }else otherId.value=id;
+    openMerge();
+  }
+  window.addEventListener('message',event=>{
+    if(!frame.src||event.source!==frame.contentWindow||event.origin!==new URL(frame.src).origin)return;
+    const data=event.data;
+    if(data?.type==='nucleus-picking-ready'&&!mergePanel.hidden){
+      if(!data.enabled){setPicking(true);return;}
+      picking=true;frame.style.pointerEvents='';renderMerge();
+    }
+    if(mergeWrap.hidden||merging)return;
+    if(data?.type==='nucleus-pick-cancel')closeMerge();
+    if(data?.type==='nucleus-pick'){
+      const id=data.center?[...saved.values()].find(job=>job.center_ids.includes(data.center))?.id:
+        saved.get(data.id)?.visible?data.id:null;
+      chooseMergeId(id);
+    }
+  });
+  function showMerge(review) {
+    mergeWrap.hidden=!Array.isArray(review.jobs);
+    if(mergeWrap.hidden){
+      merging=false;mergeButton.disabled=false;closeMerge();return;
+    }
+    saved=new Map(review.jobs.filter(job=>job.state==='saved').map(job=>[job.id,job]));
+    const keys=[...saved.keys()].join(',');
+    if(savedChoices.dataset.keys!==keys){
+      savedChoices.replaceChildren(...Array.from(saved.keys(),id=>new Option('',String(id))));
+      savedChoices.dataset.keys=keys;
+    }
+    if(!mergePanel.hidden)renderMerge();
+  }
+  mergeButton.onclick=()=>{if(mergePanel.hidden){openMerge();frame.contentWindow.focus();}else closeMerge();};
+  cancel.onclick=()=>{closeMerge();frame.contentWindow.focus();};
+  swap.onclick=()=>{
+    [keepId.value,otherId.value]=[otherId.value,keepId.value];
+    reviewedPair=mergeError='';renderMerge();
+  };
+  for(const field of [keepId,otherId]){
+    field.oninput=()=>{reviewedPair=mergeError='';renderMerge();};
+    field.parentElement.querySelector('button').onclick=event=>{
+      const job=savedJob(field);
+      if(job)void reviewAction('nucleus-focus-'+job.id,event);
+    };
+  }
+  submit.onclick=async event=>{
+    if(merging||event.detail>1)return;
+    const pair=renderMerge();
+    if(!pair)return;
+    if(!reviewedPair){reviewedPair=pair;mergeError='';renderMerge();return;}
+    const version=generation, keep=savedJob(keepId).id, other=savedJob(otherId).id;
+    merging=true;renderMerge();
+    try {
+      const data=await api('windows/'+current+'/review/nucleus-merge-'+keep+'-'+other,'POST');
+      if(version!==generation)return;
+      merging=false;closeMerge();mergeButton.disabled=false;
+      showStatus(data.messages,data.review);frame.contentWindow.focus();
+    }catch(error){
+      if(version!==generation)return;
+      merging=false;reviewedPair='';mergeError=error.message;renderMerge();
+    }
+  };
   function jobButton(parent,label,operation) {
     const button=document.createElement('button');
     button.type='button';button.textContent=label;button.dataset.operation=operation;
@@ -99,9 +266,7 @@
     const nuclei=Array.isArray(review.jobs);
     clickCenters.hidden=queueWrap.hidden=!nuclei;
     if(!nuclei){closeQueue();queueRows.clear();queueJobs.replaceChildren();return;}
-    clickCenters.setAttribute('aria-pressed',String(review.click_centers));
-    clickCenters.textContent=review.click_centers?'Click centers: on':'Click centers: off';
-    clickCenters.title='Toggle placement with a left click in slice panels. P also adds a center.';
+    placement=review.click_centers;showPlacement();
     const jobs=review.jobs, active=jobs.filter(job=>['running','queued'].includes(job.state)).length;
     const attention=jobs.filter(job=>['partial','failed'].includes(job.state)||job.shared_centers?.length);
     const hide=attention.some(job=>job.visible);
@@ -111,9 +276,10 @@
     queueVisibility.title='Toggle partial and possible duplicate masks, plus center markers for failed jobs.';
     queueButton.textContent='Queue ('+active+')'+(attention.length?' · '+attention.length+' to check':'');
     queueButton.title='Inspect centers, previews and saved nuclei';
-    document.querySelector('#queue-title').textContent='Nuclei · '+jobs.length+' center'+(jobs.length===1?'':'s')+' · '+review.workers+' worker'+(review.workers===1?'':'s');
-    const placement=review.click_centers?'Click or press P':'Press P';
-    document.querySelector('#queue-hint').textContent=placement+(review.auto_run?' to queue each center.':' to mark centers, then press V to start them together.')+
+    const centerCount=jobs.reduce((n,job)=>n+1+(job.merged_ids?.length||0),0);
+    document.querySelector('#queue-title').textContent='Nuclei · '+centerCount+' center'+(centerCount===1?'':'s')+' · '+review.workers+' worker'+(review.workers===1?'':'s');
+    const instruction=review.click_centers?'Click or press P':'Press P';
+    document.querySelector('#queue-hint').textContent=instruction+(review.auto_run?' to queue each center.':' to mark centers, then press V to start them together.')+
       ' Select a number to locate it. Show and Hide toggle the mask and mesh, or the center marker for a failed job. C saves all ready and partial previews, including hidden ones. Confirm saves one nucleus.';
     const ids=new Set(jobs.map(job=>job.id));
     for(const [id,row] of queueRows)if(!ids.has(id)){row.node.remove();queueRows.delete(id);}
@@ -131,7 +297,8 @@
       row.focus.style.color=job.color;row.focus.title='Locate center at '+job.point.map(Math.floor).join(', ');
       const overlap=job.shared_centers?.length?'Check for duplicate centers with '+job.shared_centers.map(id=>'#'+id).join(', ')+'.':'';
       row.node.classList.toggle('shared-centers',Boolean(overlap));
-      row.detail.textContent=[overlap,job.model,job.detail].filter(Boolean).join(' · ');
+      const merged=job.merged_ids?.length?'Includes '+job.merged_ids.map(id=>'#'+id).join(', '):'';
+      row.detail.textContent=[overlap,merged,job.model,job.detail].filter(Boolean).join(' · ');
       row.detail.hidden=!row.detail.textContent;
       row.state.textContent=job.state+' · z='+Math.floor(job.point[2]);
       if(row.node.dataset.state===job.state&&row.visible===job.visible)continue;
@@ -147,6 +314,7 @@
       }
       if(['running','queued'].includes(job.state))jobButton(row.actions,'Stop','stop');
       if(['ready','partial'].includes(job.state))jobButton(row.actions,'Confirm','confirm');
+      if(job.state==='saved')jobButton(row.actions,'Merge','merge');
       if(['waiting','stopped','failed','partial','ready'].includes(job.state))
         jobButton(row.actions,job.state==='waiting'?'Run':'Retry','retry');
       if(job.state!=='saved')jobButton(row.actions,'Remove','remove');
@@ -184,30 +352,32 @@
     const full=[...lines,saving,review.runtime].filter(Boolean).join('\n\n');
     statusText.textContent=full; status.title=full+'\nClick to expand the full status.';
     showQueue(review);
+    showMerge(review);
     showModel(review);
     newObject.disabled=!review.enabled||(nuclei?(!review.confirm_count&&!review.label_error):Boolean(review.busy));
-    acceptObjects.disabled=!review.enabled||(nuclei?!review.can_merge:Boolean(review.busy));
+    acceptObjects.hidden=nuclei||!review.enabled;
+    acceptObjects.disabled=nuclei||!review.enabled||Boolean(review.busy);
     newObject.dataset.operation=nuclei?'nucleus-confirm-all':'new-object';
     const retryLabels=review.label_error&&!review.confirm_count;
     newObject.textContent=nuclei?(retryLabels?'Retry save (C)':'Confirm all (C)'):'New object (C)';
     newObject.title=nuclei?(retryLabels?review.label_error:
       'Save ready and partial previews ('+review.confirm_count+') as separate labels in nuclei_saved. Other jobs keep running.'):
       'Save this object and its points, then start another (C)';
-    acceptObjects.textContent=nuclei?'Save union (Y)':'Accept/save (Y)';
-    acceptObjects.title=nuclei?(review.can_merge?'Save an additional binary union after two confirmations. The labeled layer is retained.':
-      'Finish, retry or remove unresolved centers before saving the binary union.'):'Accept and save all objects with two confirmations (Y)';
     confirmReview.hidden=cancelReview.hidden=!review.confirmation_stage;
     confirmReview.textContent='Confirm '+(review.confirmation_stage||1)+'/2';
   }
   function closeDetails(){details.hidden=true;status.setAttribute('aria-expanded','false');}
-  status.onclick=()=>{closeQueue();details.hidden=!details.hidden;status.setAttribute('aria-expanded',String(!details.hidden));};
+  status.onclick=()=>{closeQueue();closeMerge(false);details.hidden=!details.hidden;status.setAttribute('aria-expanded',String(!details.hidden));};
   queueButton.onclick=()=>{
-    closeDetails();queuePanel.hidden=!queuePanel.hidden;queueButton.setAttribute('aria-expanded',String(!queuePanel.hidden));
+    closeDetails();closeMerge(false);queuePanel.hidden=!queuePanel.hidden;queueButton.setAttribute('aria-expanded',String(!queuePanel.hidden));
     if(!queuePanel.hidden&&queuePanel.scrollTop===0)
       queueJobs.querySelector('.shared-centers,.job[data-state=partial],.job[data-state=failed]')?.scrollIntoView({block:'center'});
   };
   document.querySelector('#queue-close').onclick=()=>{closeQueue();frame.contentWindow.focus();};
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDetails();closeQueue();}});
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){closeDetails();closeQueue();if(!merging)closeMerge();}
+    if(event.key==='Enter'&&event.repeat&&event.target===submit)event.preventDefault();
+  });
   document.addEventListener('click',event=>{
     if(!status.contains(event.target)&&!details.contains(event.target))closeDetails();
     if(!queueWrap.contains(event.target))closeQueue();
@@ -229,7 +399,9 @@
         if(!switchingModel && revision===modelRevision)showStatus(data.messages,data.review);
       } catch(error) {
         if(version!==generation)return;
-        showStatus([{text:'Status connection unavailable: '+error.message},{text:'Reconnecting…'}]);
+        // A temporary connection failure must not turn a pick into a new center.
+        document.querySelector('#status-line-1').textContent='Status unavailable. Reconnecting…';
+        document.querySelector('#status-line-2').textContent=error.message;
       }
       await delay(500);
     }
@@ -296,6 +468,7 @@
     const button=event.target.closest('button[data-operation]');
     if(!button)return;
     const operation=button.dataset.operation, id=button.closest('.job').dataset.id;
+    if(operation==='merge'){chooseMergeId(Number(id));frame.contentWindow.focus();return;}
     if(operation==='focus')closeQueue();
     void reviewAction('nucleus-'+operation+'-'+id,event);
   };

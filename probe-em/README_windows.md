@@ -90,11 +90,13 @@ possible duplicates and failed center markers together.
 including hidden ones, in one `nuclei_saved` layer. Each nucleus keeps its
 queue ID as its segment label. The viewer chooses among four segmentation
 scales and streams mesh detail as you zoom.
-Press **C** again to add later batches.
+Press **C** again to add later batches. To correct a split, open **Merge IDs**,
+click the nucleus to keep, then click the other saved nucleus. Review the
+direction and confirm. Both centers stay in the shared point layer.
 
 Jobs continue while you visit any of the five process windows. See the
 [nucleus guide](README_nuclei.md) for worker limits, manual batch submission
-with **V**, and the two-confirmation union export.
+with **V**, and saved label editing.
 
 ## Prediction models
 

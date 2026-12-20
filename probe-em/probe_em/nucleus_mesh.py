@@ -113,22 +113,63 @@ def _geometry(packet):
     return vertices, faces
 
 
-def provisional_mesh(mask, offset):
+def _compact_parts(parts):
+    """Mesh touching masks together. Keep distant crops separate to bound memory."""
+    compact = []
+    for offset, mask in parts:
+        start = np.asarray(offset, dtype=np.int64)
+        end = start + mask.shape[::-1]
+        i = 0
+        while i < len(compact):
+            other, data = compact[i]
+            stop = other + data.shape[::-1]
+            low, high = np.minimum(start, other), np.maximum(end, stop)
+            if (np.any(start > stop) or np.any(other > end) or np.prod(high-low) > 64*1024**2):
+                i += 1
+                continue
+            # A common binary crop removes the internal surface along a split.
+            combined = np.zeros((high-low)[::-1], bool)
+            for corner, part in ((start, mask), (other, data)):
+                pos = (corner-low)[::-1]
+                combined[tuple(slice(a, a+n) for a, n in zip(pos, part.shape))] |= np.asarray(part)
+            compact.pop(i)
+            start, end, mask = low, high, combined
+            i = 0
+        compact.append((start, mask))
+    return compact
+
+
+def _level_geometry(parts, current, origin, *, simplify, cached=None):
+    """Combine surfaces in one XYZ coordinate system without filling any gaps."""
+    vertices, triangles = [], []
+    count = 0
+    for (offset, full), mask in zip(parts, current):
+        points, faces = _geometry(cached or _surface(mask, simplify=simplify))
+        # Remove the halo and place voxel centers at i+0.5. Coarse grids
+        # span the same physical box even for nondivisible dimensions.
+        scale = np.divide(full.shape[::-1], mask.shape[::-1])
+        vertices.append((points/_DIMENSIONS.scales-.5)*scale + (offset-origin))
+        triangles.append(faces+count if count else faces)
+        count += len(points)
+    if len(vertices) == 1:
+        return vertices[0], triangles[0]
+    return np.concatenate(vertices), np.concatenate(triangles)
+
+
+def _coarser(masks):
+    return [_reduce(mask) if min(mask.shape) >= 6 else mask for mask in masks]
+
+
+def provisional_mesh(parts, offset):
     """Serve a lightweight surface while the precomputed dataset is being published."""
-    shape = np.array(mask.shape[::-1])
-    coarse = np.asarray(mask)
-    for _ in range(2):
-        if min(coarse.shape) < 6:
-            break
-        coarse = _reduce(coarse)
-    packet = bytearray(_surface(coarse, simplify=False))
-    points = _vertices(packet)
-    scales = _DIMENSIONS.scales
-    points[:] = (points-.5*scales)*(shape / coarse.shape[::-1]) + offset*scales
-    return bytes(packet)
+    parts = _compact_parts(parts)
+    current = [np.asarray(mask) for _, mask in parts]
+    points, faces = _level_geometry(parts, _coarser(_coarser(current)), offset, simplify=False)
+    xyz = np.asarray(points*_DIMENSIONS.scales, '<f4')
+    return len(xyz).to_bytes(4, 'little') + xyz.tobytes() + np.asarray(faces, '<u4').tobytes()
 
 
-def write_mesh(directory, key, result, mask):
+def write_mesh(directory, key, result, parts):
     """Write one independently range-addressable Draco fragment per level per nucleus.
 
     A compact nucleus fits inside a single finest octree cell. Coarser levels
@@ -138,41 +179,39 @@ def write_mesh(directory, key, result, mask):
     import DracoPy
     from cloudvolume.datasource.precomputed.mesh.multilod import MultiLevelPrecomputedMeshManifest
 
-    size = np.array(mask.shape[::-1])
+    parts = _compact_parts(parts)
+    origin = np.min([offset for offset, _ in parts], axis=0)
+    size = np.max([offset + mask.shape[::-1] for offset, mask in parts], axis=0) - origin
     # Power-of-two spacing exactly represents the native half-voxel lattice.
     # Leave headroom so the last point cannot round into a neighboring octant.
     spacing = np.exp2(np.ceil(np.log2((size+8)/_MAX_VERTEX)))
     sizes = []
-    current = np.asarray(mask)
+    current = [np.asarray(mask) for _, mask in parts]
+    reusable = len(parts) == 1 and parts[0][1] is result['mask']
     previous_faces = np.inf
     with (directory/str(key)).open('wb') as stream:
         for level in range(4):
-            packet = _cached_packet(result) if level == 0 and mask is result['mask'] else None
-            if packet is None:
-                packet = _surface(current, simplify=level == 0)
-            vertices, faces = _geometry(packet)
+            cached = _cached_packet(result) if level == 0 and reusable else None
+            xyz, faces = _level_geometry(parts, current, origin, simplify=level == 0, cached=cached)
             # A tiny, flat-sided mask can have fewer triangles at its simplified
             # native level than after pooling. Avoid advertising a costlier LOD.
             if len(faces) >= previous_faces:
-                vertices, faces = _geometry(_surface(current))
+                xyz, faces = _level_geometry(parts, current, origin, simplify=True)
                 if len(faces) >= previous_faces:
                     break
             previous_faces = len(faces)
-            # Remove the halo and place voxel centers at i+0.5. Coarse grids
-            # span the same physical box even for nondivisible dimensions.
-            xyz = (vertices/_DIMENSIONS.scales-.5)*(size / current.shape[::-1])
             quantized = np.rint(xyz / (spacing * 2**level))
             if not len(faces) or not np.all((quantized >= 0) & (quantized <= _MAX_VERTEX)):
                 raise ValueError(f'Invalid mesh geometry for nucleus {key}, level {level}')
             data = DracoPy.encode(quantized.astype(np.uint32), faces, compression_level=7)
             stream.write(data)
             sizes.append(len(data))
-            if level == 3 or min(current.shape) < 6:
+            if level == 3 or all(min(mask.shape) < 6 for mask in current):
                 break
-            current = _reduce(current)
+            current = _coarser(current)
     levels = len(sizes)
     manifest = MultiLevelPrecomputedMeshManifest(
-        segment_id=key, chunk_shape=spacing*_MAX_VERTEX, grid_origin=result['offset'],
+        segment_id=key, chunk_shape=spacing*_MAX_VERTEX, grid_origin=origin,
         num_lods=levels, lod_scales=[2**i for i in range(levels)], vertex_offsets=np.zeros((levels, 3)),
         num_fragments_per_lod=[1]*levels, fragment_positions=[[[0, 0, 0]]]*levels,
         fragment_offsets=sizes)

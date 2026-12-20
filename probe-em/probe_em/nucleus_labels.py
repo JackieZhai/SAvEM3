@@ -30,7 +30,8 @@ class NucleusLabels:
 
     Only intersections need a tie-break. Each voxel belongs to the closest
     covering center voxel in physical space. Equal distances favor the lower ID.
-    Original predictions remain available for review and binary union export.
+    Resolve ownership with the original centers before mapping components to
+    merged IDs. A merge must never steal voxels from a third nucleus.
     """
 
     dtype = np.dtype('uint32')
@@ -44,17 +45,29 @@ class NucleusLabels:
         if not self.ids or self.ids[0] < 1 or self.ids[-1] > np.iinfo(self.dtype).max:
             raise ValueError('Saved nuclei require positive uint32 IDs')
         self.objects = {key: objects[key] for key in self.ids}
-        self.masks = {key: obj['mask'] for key, obj in self.objects.items()}
-        self.starts = np.array([obj['offset'] for obj in self.objects.values()], dtype=np.int64)
+        self.sources = self.objects.copy()
+        self.owners = {key: key for key in self.ids}
+        self.groups = {key: [key] for key in self.ids}
+        for key, obj in self.objects.items():
+            for part in obj.get('merged', ()):
+                source = part['object_id']
+                if source in self.sources:
+                    raise ValueError('A saved component cannot belong to multiple labels')
+                self.sources[source] = part
+                self.owners[source] = key
+                self.groups[key].append(source)
+        self.source_ids = tuple(sorted(self.sources))
+        self.masks = {k: self.sources[k]['mask'] for k in self.source_ids}
+        self.starts = np.array([self.sources[k]['offset'] for k in self.source_ids], dtype=np.int64)
         self.ends = self.starts + [mask.shape[::-1] for mask in self.masks.values()]
-        centers = np.floor([obj['center'] for obj in self.objects.values()]).astype(np.int64)
+        centers = np.floor([self.sources[k]['center'] for k in self.source_ids]).astype(np.int64)
         if len(set(map(tuple, centers))) != len(centers):
             raise ValueError('Two nuclei share a center voxel. Move one center before confirming.')
         for i, (start, end) in enumerate(zip(self.starts, self.ends)):
             for j in self._intersections(start, end, i):
                 self._split(j, i, centers)
         for key, mask in self.masks.items():
-            if mask is not self.objects[key]['mask']:
+            if mask is not self.sources[key]['mask']:
                 self.masks[key] = PackedMask(mask)
             elif isinstance(mask, np.ndarray):
                 mask.setflags(write=False)
@@ -70,7 +83,7 @@ class NucleusLabels:
         for z in range(low[2], high[2], depth):
             start, end = low.copy(), high.copy()
             start[2], end[2] = z, min(z + depth, high[2])
-            a, b = (self.masks[self.ids[k]][_zyx(start-self.starts[k], end-self.starts[k])] for k in (i, j))
+            a, b = (self.masks[self.source_ids[k]][_zyx(start-self.starts[k], end-self.starts[k])] for k in (i, j))
             overlap = a & b
             if not overlap.any():
                 continue
@@ -79,8 +92,8 @@ class NucleusLabels:
             for k, remove in ((i, first > second), (j, second >= first)):
                 if not remove.any():
                     continue
-                key = self.ids[k]
-                if self.masks[key] is self.objects[key]['mask']:
+                key = self.source_ids[k]
+                if self.masks[key] is self.sources[key]['mask']:
                     self.masks[key] = self.masks[key].copy()
                 local = xyz[remove] - self.starts[k]
                 self.masks[key][tuple(local.T[::-1])] = False
@@ -94,9 +107,13 @@ class NucleusLabels:
         for i in self._intersections(start, end):
             origin = self.starts[i]
             lo, hi = np.maximum(start, origin), np.minimum(end, self.ends[i])
-            mask = self.masks[self.ids[i]][_zyx(lo-origin, hi-origin)]
-            output[_zyx(lo-start, hi-start)][mask] = self.ids[i]
+            key = self.source_ids[i]
+            mask = self.masks[key][_zyx(lo-origin, hi-origin)]
+            output[_zyx(lo-start, hi-start)][mask] = self.owners[key]
         return output.T
+
+    def mesh_parts(self, key):
+        return [(self.sources[k]['offset'], self.masks[k]) for k in self.groups[key]]
 
     def __getitem__(self, key):
         # LocalVolume requests contiguous boxes and applies downsampling separately.
@@ -118,8 +135,7 @@ class NucleusLabelVolume(neuroglancer.LocalVolume):
         key = int(object_id)
         if key not in self.labels.objects:
             raise InvalidObjectIdForMesh()
-        offset = self.labels.objects[key]['offset'] - self.voxel_offset
-        return provisional_mesh(self.labels.masks[key], offset)
+        return provisional_mesh(self.labels.mesh_parts(key), self.voxel_offset)
 
 
 def _read_info(path):
@@ -133,11 +149,14 @@ def _mesh_plan(labels, directory, previous):
     """Include older labels whose shared boundary changed during this batch."""
     cache = previous.get('nucleus_meshes', {}) if _read_info(directory/'info') == MESH_INFO else {}
     entries, pending = {}, []
-    for key, mask in labels.masks.items():
+    checksums = {k: (labels.sources[k]['mask_sha256'] if mask is labels.sources[k]['mask']
+                     else hashlib.sha256(np.asarray(mask)).hexdigest()) for k, mask in labels.masks.items()}
+    for key, group in labels.groups.items():
         name = str(key)
-        obj = labels.objects[key]
-        checksum = (obj['mask_sha256'] if mask is obj['mask']
-                    else hashlib.sha256(np.asarray(mask)).hexdigest())
+        checksum = checksums[key]
+        if len(group) > 1:
+            parts = [(k, labels.sources[k]['offset'].tolist(), checksums[k]) for k in group]
+            checksum = hashlib.sha256(json.dumps(parts).encode()).hexdigest()
         record = cache.get(name, {})
         try:
             if (record.get('mask_sha256') == checksum
@@ -152,25 +171,53 @@ def _mesh_plan(labels, directory, previous):
     return entries, pending
 
 
+def _label_index(labels):
+    def entry(obj):
+        return dict(color=obj['color'], center_id=obj['center_id'], point_xyz=obj['center'].tolist(),
+                    mask_sha256=obj['mask_sha256'], voxel_offset_xyz=obj['offset'].tolist())
+
+    index = {}
+    for key, group in labels.groups.items():
+        record = entry(labels.objects[key])
+        if len(group) > 1:
+            record['merged'] = {str(k): entry(labels.sources[k]) for k in group[1:]}
+        index[str(key)] = record
+    return index
+
+
+def _sources(index):
+    """Split immutable source metadata from changeable label membership."""
+    records, owners = {}, {}
+    for key, record in index.items():
+        primary = record.copy()
+        parts = primary.pop('merged', {})
+        records[key] = primary
+        records.update(parts)
+        owners[key] = key
+        owners.update({source: key for source in parts})
+    return records, owners
+
+
 def _scale_plan(labels, directory, previous, index):
     """Upgrade single-scale reviews in place and repair an incomplete level independently."""
     existing = previous.get('scales') or []
-    old = previous.get('nucleus_labels', {})
+    old, owners = _sources(previous.get('nucleus_labels', {}))
+    current, targets = _sources(index)
     key = existing[0].get('key', '') if existing else ''
     match = re.fullmatch('32_32_30-([0-9a-f]{32})', key)
-    if (previous.get('format') != _FORMAT or not match or any(index.get(k) != v for k, v in old.items())
+    if (previous.get('format') != _FORMAT or not match or any(current.get(k) != v for k, v in old.items())
             or LabelScale(labels, directory, 1, match[1]).info != existing[0]):
-        previous, existing, old = {}, [], {}
+        previous, existing, owners = {}, [], {}
     revision = match[1] if existing else uuid.uuid4().hex
     scales = [LabelScale(labels, directory, factor, revision) for factor in FACTORS]
     counts = previous.get('nucleus_chunk_counts', [previous.get('nucleus_chunk_count')])
-    all_ids = set(labels.ids)
-    added = all_ids.difference(map(int, old))
+    all_ids = set(labels.source_ids)
+    affected = {int(k) for k, target in targets.items() if owners.get(k) != target}
     changed = []
     for level, scale in enumerate(scales):
         complete = (level < len(existing) and existing[level] == scale.info
                     and level < len(counts) and counts[level] is not None and counts[level] == scale.chunk_count())
-        changed.append(added if complete else all_ids)
+        changed.append(affected if complete else all_ids)
     return scales, changed, previous
 
 
@@ -181,9 +228,7 @@ def write_label_volume(labels, directory):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     path = directory/'info'
-    index = {str(key): dict(color=obj['color'], center_id=obj['center_id'], point_xyz=obj['center'].tolist(),
-                            mask_sha256=obj['mask_sha256'], voxel_offset_xyz=obj['offset'].tolist())
-             for key, obj in labels.objects.items()}
+    index = _label_index(labels)
     scales, changed, previous = _scale_plan(labels, directory, _read_info(path), index)
     mesh = directory/'mesh'
     if mesh.is_symlink():
@@ -198,7 +243,7 @@ def write_label_volume(labels, directory):
         staged.mkdir()
         labels.mesh_progress = (0, len(pending))
         for i, key in enumerate(pending):
-            records[str(key)].update(write_mesh(staged, key, labels.objects[key], labels.masks[key]))
+            records[str(key)].update(write_mesh(staged, key, labels.objects[key], labels.mesh_parts(key)))
             labels.mesh_progress = (i+1, len(pending))
         if pending:
             write_json(staged/'info', MESH_INFO)
@@ -213,6 +258,10 @@ def write_label_volume(labels, directory):
         mesh.mkdir(exist_ok=True)
         for temporary in list(staged.iterdir()):
             temporary.replace(mesh/temporary.name)
+        for key in labels.owners:
+            if labels.owners[key] != key:
+                (mesh/str(key)).unlink(missing_ok=True)
+                (mesh/f'{key}.index').unlink(missing_ok=True)
         counts = [scale.chunk_count() for scale in scales]
         write_json(path, dict(type='segmentation', data_type='uint32', num_channels=1,
                               scales=[s.info for s in scales], nucleus_chunk_counts=counts,

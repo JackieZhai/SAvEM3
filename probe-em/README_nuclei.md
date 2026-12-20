@@ -93,11 +93,12 @@ favor the smaller ID. The original prediction files retain the full masks.
 | **Hide** or **Show** on a row | Toggle the slice mask and 3D mesh of that preview or saved nucleus. Its queue state and center stay unchanged |
 | **Hide flagged** or **Show flagged** | Toggle all results marked **to check** together. This includes partial previews, possible duplicates and the center markers of failed jobs |
 | **Confirm** on a row | Save that preview as a separate label in `nuclei_saved` |
+| **Merge** on a saved row | Pick that label for **Merge IDs** |
 | **Stop** on a row | Cancel that queued or running job and keep its center |
 | **Run** or **Retry** | Start that center again, replacing its unconfirmed preview |
 | **Remove** | Discard that unconfirmed center and its preview, even if a job is still running |
 | **U** | Remove the most recently placed unconfirmed center |
-| **X** | Stop all queued and running jobs and any active union export. Keep the centers and completed predictions |
+| **X** | Stop all queued and running jobs. Keep the centers and completed predictions |
 | **V** | Start all waiting, stopped and failed centers. Existing previews remain available |
 
 A failed job has no mask to display. **Hide** and **Show** toggle just its
@@ -108,15 +109,33 @@ To reposition a point, edit its coordinates in the annotation tab and press
 **V**. The old job or preview for that center is discarded. Confirmed centers
 stay fixed. You can also remove an unconfirmed center and click a new location.
 
-### Save an optional binary union
+### Merge two saved IDs
 
-Finish, retry or remove every unresolved center before using **Save union (Y)**.
-Check partial predictions first. **Y** followed by **Enter** twice confirms
-the remaining previews and exports the binary union of all confirmed masks.
-**Esc** cancels before the second confirmation. Overlap counts once and gaps
-remain empty. The viewer shows `nuclei_final` and hides `nuclei_saved`.
-Toggle their visibility to return to individual labels. New points placed
-during export belong to the next batch.
+Use this tool if two saved labels represent parts of a single nucleus.
+Confirm any previews you want to include first.
+
+1. Select **Merge IDs** in the top bar. While **Picking IDs** is visible,
+   clicks in this tab select saved nuclei. They do not place centers or run
+   the model. You can still pan and use **D/F** between picks.
+2. Click the center point, slice mask or 3D mesh of the nucleus whose ID and
+   color you want to keep. Click the second nucleus to fill **Merge in**.
+   You can also hover and press **M**, type the two IDs, or use **Merge**
+   on saved rows in **Queue**.
+3. Use **Locate** to check either center and **Swap** to reverse the
+   direction. Select **Review merge**. For example, **Confirm #8 → #3**
+   assigns label 8's voxels to label 3 and retains label 3's color.
+   Choose **Cancel** or press **Esc** to leave the labels unchanged.
+4. Confirm the pair. The viewer restores the previous **Click centers**
+   setting and updates `nuclei_saved` at all four scales, including the
+   retained ID's multiresolution mesh. The viewer has no undo for a
+   confirmed merge.
+
+Both original points remain in `nucleus_centers` and select the retained ID.
+The saved row lists the IDs it includes. You can merge that row again.
+Original masks and point coordinates remain on disk. Overlap is resolved
+using the original centers before their IDs are combined. This keeps other
+nuclei's voxels intact and leaves gaps between disconnected parts empty.
+Unconfirmed previews and running jobs stay separate.
 
 ## Propagation and memory
 
@@ -163,7 +182,7 @@ Results are stored in `OUTPUT/nuclei/interactive/`:
 
 | Path | Contents |
 | --- | --- |
-| `nuclei.json` | Nucleus IDs, colors, source geometry, queue states, preview and saved mask references, and the latest union |
+| `nuclei.json` | Current IDs, colors, source geometry, queue states, and prediction references. A merged label retains its original records in `merged` |
 | `nucleus_centers.json` | One Neuroglancer annotation layer containing all centers |
 | `nucleus_*/prediction.npz` | Cropped binary `mask_zyx`, absolute `voxel_offset_xyz`, `frame_z`, center, and resolution |
 | `nucleus_*/metadata.json` | Job status, model settings, block hashes, stopping reasons, and mesh statistics |
@@ -171,11 +190,10 @@ Results are stored in `OUTPUT/nuclei/interactive/`:
 | `nucleus_*/accepted.json` | Confirmation record and nucleus ID |
 | `nuclei_saved/` | Four sparse uint32 segmentation scales. Zero is background. The `nucleus_labels` table in `info` maps segment IDs to centers and colors |
 | `nuclei_saved/mesh/` | Multiresolution Draco meshes. Each label has an `<ID>.index` manifest and an `<ID>` file containing the compressed levels |
-| `union_*/precomputed/` | Sparse, gzip-compressed binary union at 32 x 32 x 30 nm |
 
 Center points use the 32 x 32 x 30 nm grid. Multiply XYZ voxel coordinates by
 `[32, 32, 30]` for absolute nanometers. NPZ files load with `allow_pickle=False`.
-Confirmation saves the review first. A background writer updates the labeled
+Confirmation and merging save the review first. A background writer updates the labeled
 volume and meshes while you keep working. Expand the toolbar status to check
 progress. Reopening the review resumes an interrupted export and fills in
 missing scales and meshes. Later confirmations update the affected chunks

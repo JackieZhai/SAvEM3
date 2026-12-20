@@ -15,6 +15,7 @@
     }
     let dragPointer = null;
     let press = null;
+    let pickingIds = false;
     document.addEventListener('pointerdown', event => {
       if (event.target instanceof Element && event.target.closest('.neuroglancer-rendered-data-panel')) {
         dragPointer = event.pointerId;
@@ -28,7 +29,7 @@
     // Browsers also emit click after a drag. Suppress only the nucleus action
     // so the normal Neuroglancer pan, rotation, and selection gestures survive.
     document.addEventListener('action:nucleus-click', event => {
-      if (press?.dragged || event.detail?.detail > 1) event.stopImmediatePropagation();
+      if (pickingIds || press?.dragged || event.detail?.detail > 1) event.stopImmediatePropagation();
     }, true);
     const finishDrag = event => {
       if (event.pointerId === dragPointer) dragPointer = null;
@@ -50,6 +51,47 @@
     if (config.nucleus_controls) {
       singlePress.add('KeyP');
       singlePress.add('KeyU');
+      if (parent !== window && document.referrer) {
+        // The viewer is shared across tabs. Intercept clicks in just this
+        // iframe so the session's center-placement preference stays intact.
+        const origin = new URL(document.referrer).origin;
+        const send = (type, data = {}) => parent.postMessage({type, ...data}, origin);
+        window.addEventListener('message', event => {
+          if (event.source !== parent || event.origin !== origin || event.data?.type !== 'nucleus-picking') return;
+          pickingIds = event.data.enabled === true;
+          document.documentElement.classList.toggle('picking-nucleus-ids', pickingIds);
+          send('nucleus-picking-ready', {enabled: pickingIds});
+        });
+        const pick = () => {
+          const viewer = window.viewer;
+          const mouse = viewer?.mouseState;
+          mouse?.updateUnconditionally();
+          const values = mouse?.active ? viewer.layerSelectedValues.toJSON() : {};
+          const value = values.nuclei_saved?.value;
+          send('nucleus-pick', {
+            center: values.nucleus_centers?.annotationId,
+            id: Number(value?.value ?? value?.key ?? value ?? 0)
+          });
+        };
+        document.addEventListener('click', event => {
+          if (!pickingIds || event.button !== 0 ||
+              !event.target.closest('.neuroglancer-rendered-data-panel')) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (!press?.dragged && event.detail <= 1) pick();
+        }, true);
+        document.addEventListener('keydown', event => {
+          if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+              event.target.closest?.('input,textarea,select') || event.target.isContentEditable) return;
+          if (event.code !== 'KeyM' && !(pickingIds && event.key === 'Escape')) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (event.repeat) return;
+          if (event.key === 'Escape') send('nucleus-pick-cancel');
+          else pick();
+        }, true);
+        send('nucleus-picking-ready', {enabled: false});
+      }
       // New preview tabs must not move a slice under the user's next click.
       const style = document.createElement('style');
       style.textContent = `
@@ -58,6 +100,7 @@
           scrollbar-width:thin; overscroll-behavior-x:contain;
         }
         .neuroglancer-layer-panel > * { flex-shrink:0; }
+        .picking-nucleus-ids .neuroglancer-rendered-data-panel { cursor:crosshair; }
       `;
       document.head.append(style);
     }

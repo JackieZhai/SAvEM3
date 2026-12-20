@@ -35,11 +35,14 @@ or **Hide** to inspect individual predictions. **Confirm all (C)** saves all
 ready and partial previews, including hidden ones, as separate labels in one
 `nuclei_saved` layer. Neuroglancer loads the appropriate label grid and
 mesh detail at each zoom. Use **Confirm** on a queue row to save a single
-nucleus. See the [saved results](README_nuclei.md#saved-results) for the
+nucleus. To [merge two saved IDs](README_nuclei.md#merge-two-saved-ids),
+open **Merge IDs** and click their center points, masks or meshes. The first
+ID and its color are retained. Both points remain available.
+See the [saved results](README_nuclei.md#saved-results) for the
 four segmentation scales and a CloudVolume example.
 
 In process windows, **C** saves the current object and starts another in a new
-color. In both workflows, **Y** saves a binary union after two confirmations
+color. **Y** saves a binary union of the process masks after two confirmations
 and retains the individual masks and annotations.
 
 | Guide | Contents |

@@ -165,6 +165,10 @@ grids as the overview from 32 x 32 x 30 through 256 x 256 x 240 nm.
 Neuroglancer selects label and mesh detail as you zoom. This mode uses the
 released alignment. Restore the 32 nm raw scale first. Other full volumes
 are optional.
+
+To correct a split, open **Merge IDs** and click two saved centers, masks or
+meshes. The first click selects the ID to keep. Choose **Review merge** and
+confirm the direction. The two original points stay in `nucleus_centers`.
 See [nucleus controls, limits, and saved files](../probe-em/README_nuclei.md).
 
 ## Demo views

@@ -17,7 +17,7 @@ Starter-session checks cover native mask integrity, aligned/native point mapping
 continued tracing, and protection of existing review outputs.
 Nucleus checks cover rapid positive clicks, bounded parallel prediction,
 out-of-order completion, cancellation and retry, shared annotations, automatic
-meshes, restart recovery, bidirectional stopping conditions, and sparse unions.
+meshes, restart recovery, bidirectional stopping conditions, and pairwise merges.
 Full-volume setup tests use metadata fixtures; they do not download the full release.
 
 ## Optional model tests
@@ -47,7 +47,7 @@ Use the supplied [Fish-X LC-NE Test windows](DEMO_REGIONS.md) to check rendering
 interaction: switch windows, move through Z with D/F during dragging, toggle R,
 add positive and negative points, run I, set B/E, run V, and save an object with C.
 Create another object and check its new color and retained per-object point layers.
-Use Y and both confirmations to save the final union; verify cancellation as well.
+Use Y and both confirmations to save the final process mask. Verify cancellation as well.
 Verify annotation persistence and overlays on prompted and unprompted sections.
 
 In the [nucleus overview](../probe-em/README_nuclei.md), place three centers
@@ -59,11 +59,16 @@ stays hidden until you click **Show**. Confirm a later result from its queue
 row and verify that it joins the same layer. After the write finishes, check
 the four segmentation scales in `nuclei_saved/info`. Zoom out to check
 coarser label requests, then zoom in and check for byte-range requests to
-`mesh/<ID>`. Verify that each mesh
-matches its colored slice overlay, that stopping or
-removing one job leaves the others intact, and that **Y** stays unavailable
-until all remaining centers have predictions. Reopen the output directory to
-check that unconfirmed previews and saved labels remain distinct.
+`mesh/<ID>`. Verify that each mesh matches its colored slice overlay and that
+stopping or removing one job leaves the others intact.
+
+On a copy of the review, open **Merge IDs** and click a saved center and a
+second saved mask. Check that dragging and clicking background add no points.
+Use **Swap**, review the direction and cancel. Check that the labels are
+unchanged. Repeat and confirm the merge. Verify that both points select the
+retained ID, its mesh covers both regions and the other labels keep their
+colors. Reopen the output directory and check the queue, the four label
+levels and any remaining previews.
 
 Keep new review outputs, browser captures, and performance measurements outside
 source control. The bundled starter reviews are versioned demo examples.

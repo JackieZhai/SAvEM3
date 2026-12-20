@@ -11,17 +11,17 @@
 | `nucleus_pyramid.py` | Downsample instance IDs on the overview grids and update affected segmentation chunks |
 | `nucleus_mesh.py` | Read preview surfaces on demand and encode multiresolution Draco meshes for confirmed nuclei |
 | `nucleus_workers.py` | Independent SAM2 processes, cancellation, idle shutdown, and cached 3D meshes |
-| `nucleus_review.py` | Stable nucleus IDs, saved previews, queue recovery, and sparse binary union export |
+| `nucleus_review.py` | Stable nucleus IDs, saved previews, queue recovery, and original centers and masks for merged labels |
 | `point_refinement.py` | SAM2 candidate selection and mask refinement using positive/negative points |
 | `model_catalog.py` | Three model presets, checkpoint verification, shared predictors and per-model ONNX directories |
 | `microsam2.py` | Per-channel microscopy contrast, aspect-preserving image and video geometry, and lazy frame transforms |
 | `prompt_models.py` | SAM, HQ-SAM, SAEM², SAM2 and MicroSAM2 adapters and corrected-mask video initialization |
 | `propagation.py` | Video input grids, frame encoding, and native-coordinate output mapping |
-| `window_browser.py` | Persistent per-window sessions and selector service |
+| `window_browser.py`, `window_browser.html` | Persistent sessions, window selector, review queue, and confirmation of pairwise merges |
 | `fish_x_lc_ne.py` | Bundled lc/box extraction, full-dataset validation, and stable per-neuron review folders |
 | `overview.py` | Multiscale image/label layers and process-window boxes |
 | `precomputed_files.py` | Scoped volume serving, portable mesh filenames, and disk chunk cache |
-| `viewer_navigation.py`, `viewer_navigation.js` | D/F navigation during mouse dragging |
+| `viewer_navigation.py`, `viewer_navigation.js` | D/F navigation during dragging and tab-specific selection of saved centers, masks and meshes |
 | `viewer_status.py` | Live toolbar messages |
 | `sam2_acceleration.py` | Reuse of position grids, MPS mixed precision, feature storage and ONNX Runtime I/O binding |
 | `mps_patch.py` | Real-valued rotary encoding with broadcast memory grids on Apple MPS |

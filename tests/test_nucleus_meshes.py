@@ -32,6 +32,26 @@ def labels():
     return NucleusLabels({65539: obj}, [152, 100, 91], [13, 52, 4])
 
 
+def test_distant_merged_components_keep_the_gap_empty_at_all_mesh_levels(labels, tmp_path):
+    obj = labels.objects[65539]
+    shift = np.array([10000, 8000, 9000])
+    part = dict(obj, object_id=27, center_id='second', center=obj['center']+shift, offset=obj['offset']+shift)
+    combined = NucleusLabels({65539: dict(obj, merged=(part,))}, labels.shape+shift, labels.offset)
+    write_label_volume(combined, tmp_path)
+    disk = CloudVolume(tmp_path.as_uri(), fill_missing=True, progress=False)
+    assert set(disk.info['nucleus_meshes']) == {'65539'}
+    assert disk.info['nucleus_chunk_count'] <= 16
+    for mip in range(4):
+        disk.mip = mip
+        for point, expected in [(obj['center'], 65539), (part['center'], 65539), (obj['center']+shift//2, 0)]:
+            assert disk[tuple(slice(x, x+1) for x in point//(2**mip))].item() == expected
+    for lod in range(disk.mesh.get_manifest(65539).num_lods):
+        mesh = disk.mesh.get(65539, lod=lod)[65539]
+        x = mesh.vertices[:, 0]/RESOLUTION[0]
+        assert np.isfinite(x).all() and x.min() < 150 and x.max() > 10000
+        assert np.ptp(x[mesh.faces], axis=1).max() < 60
+
+
 def test_packed_rows_and_preview_slices_preserve_the_native_halo(labels, tmp_path):
     import neuroglancer
     obj = labels.objects[65539]

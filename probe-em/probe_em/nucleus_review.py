@@ -1,9 +1,7 @@
-"""Persist the nucleus queue, cropped masks and sparse binary unions."""
+"""Persist nucleus centers, cropped predictions and saved label membership."""
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-import gzip
 import hashlib
-import itertools
 import json
 from pathlib import Path
 import uuid
@@ -12,7 +10,6 @@ import numpy as np
 
 from probe_em.model_catalog import prediction_label
 from probe_em.nuclei import RESOLUTION
-from probe_em.propagation import check_cancelled
 from probe_em.review_objects import object_color, write_json
 
 
@@ -64,6 +61,7 @@ class Nucleus:
     state: str = 'waiting'
     result: dict | None = None
     detail: str = ''
+    merged: tuple = ()
 
     @property
     def center(self):
@@ -79,6 +77,8 @@ class Nucleus:
         if self.result is not None:
             record.update(prediction_dir=self.result['folder'].name,
                           mask_sha256=self.result['mask_sha256'])
+        if self.merged:
+            record['merged'] = [item.record() for item in self.merged]
         return record
 
 
@@ -91,21 +91,31 @@ class NucleusReview:
         self.path = self.output/'nuclei.json'
         self.context = dict(source=str(source), shape_xyz=list(map(int, raw.shape)),
                             voxel_offset_xyz=list(map(int, raw.offset)), resolution_xyz_nm=RESOLUTION)
-        self.items, self.next_id, self.final = {}, 1, None
+        self.items, self.next_id = {}, 1
         if not self.path.is_file():
             return
         data = json.loads(self.path.read_text())
         version = data.get('schema_version')
-        if version not in (1, 2) or data.get('context') != self.context:
+        if version not in (1, 2, 3) or data.get('context') != self.context:
             raise ValueError('Saved nuclei belong to another dataset or voxel grid. Use a new output directory.')
-        self.next_id, self.final = data['next_object_id'], data.get('final')
+        # Older binary exports are independent of the authoritative instance masks.
+        self.next_id = data['next_object_id']
         records = [dict(record, state='saved') for record in data['objects']]
+        members = {}
+        for record in list(records):
+            for part in record.get('merged', ()):
+                if version < 3 or part.get('state') != 'saved' or part.get('merged'):
+                    raise ValueError('Invalid merged nucleus record')
+                members.setdefault(record['object_id'], []).append(part['object_id'])
+                records.append(part)
         if version == 1 and data.get('active') is not None:
             # One-center reviews had no durable reference to an unconfirmed mask.
             records.append(dict(object_id=self.next_id, center=data['active'],
                                 color=object_color(self.next_id), state='waiting'))
             self.next_id += 1
-        if version == 2:
+        if version >= 2:
+            if any(row.get('merged') or row.get('state') == 'saved' for row in data['pending']):
+                raise ValueError('Pending centers cannot contain saved nuclei')
             records.extend(data['pending'])
         center_ids = set()
         for record in records:
@@ -138,22 +148,43 @@ class NucleusReview:
         self.items = dict(sorted(self.items.items()))
         if type(self.next_id) is not int or self.next_id <= max(self.items, default=0):
             raise ValueError('Invalid next nucleus ID')
-        if self.final is not None:
-            folder = (self.output/self.final['path']).resolve()
-            if (folder.parent != self.output or not (folder/'accepted.json').is_file()
-                    or not (folder/'precomputed/info').is_file()
-                    or not set(self.final['parents']) <= self.objects.keys()):
-                raise ValueError('Invalid saved nuclei union')
+        for key, ids in members.items():
+            self.items[key] = replace(self.items[key], merged=tuple(self.items.pop(k) for k in ids))
+
+    def centers(self):
+        """Yield the owning label and each original center, including absorbed IDs."""
+        for key, item in self.items.items():
+            yield key, item
+            for part in item.merged:
+                yield key, part
+
+    def merged_items(self, keep, other):
+        """Prepare a pair without changing the queue until its labels are validated."""
+        if keep == other:
+            raise ValueError('Choose two different saved IDs')
+        if any(type(k) is not int or k not in self.items or self.items[k].state != 'saved' for k in (keep, other)):
+            raise ValueError('Both IDs must be current saved nuclei')
+        items = self.items.copy()
+        target, source = items[keep], items.pop(other)
+        parts = target.merged + (replace(source, merged=()),) + source.merged
+        items[keep] = replace(target, merged=parts)
+        return items
+
+    @staticmethod
+    def saved_objects(items):
+        return {key: (dict(item.result, merged=tuple(p.result for p in item.merged)) if item.merged else item.result)
+                for key, item in items.items() if item.state == 'saved'}
 
     @property
     def objects(self):
-        return {key: item.result for key, item in self.items.items() if item.state == 'saved'}
+        return self.saved_objects(self.items)
 
     def shared_centers(self):
         """Flag previews when both predictions contain both centers, without merging IDs."""
         if not any(item.ready for item in self.items.values()):
             return {}
-        predictions = {k: item.result for k, item in self.items.items() if item.result is not None}
+        owners = {item.object_id: key for key, item in self.centers()}
+        predictions = {item.object_id: item.result for _, item in self.centers() if item.result is not None}
         keys = list(predictions)
         centers = np.floor([obj['center'] for obj in predictions.values()]).astype(np.int64)
         covered = {}
@@ -163,8 +194,8 @@ class NucleusReview:
             inside = np.all((local >= 0) & (local < mask.shape[::-1]), axis=1)
             covered[key] = {keys[i] for i in np.flatnonzero(inside)
                             if keys[i] != key and mask[tuple(local[i, ::-1])]}
-        return {key: sorted(other for other in others if key in covered[other])
-                for key, others in covered.items() if others and self.items[key].ready}
+        return {key: sorted({owners[other] for other in others if key in covered[other]})
+                for key, others in covered.items() if others and self.items[owners[key]].ready}
 
     def validate_center(self, center):
         center = np.asarray(center, float)
@@ -206,16 +237,15 @@ class NucleusReview:
         result['mask'] = PackedMask(result['mask'])
         return result
 
-    def save(self, *, items=None, next_id=None, final=...):
+    def save(self, *, items=None, next_id=None):
         items = self.items if items is None else items
         next_id = self.next_id if next_id is None else next_id
-        final = self.final if final is ... else final
         objects, pending = [], []
         for item in items.values():
             (objects if item.state == 'saved' else pending).append(item.record())
-        write_json(self.path, dict(schema_version=2, context=self.context, objects=objects,
-            next_object_id=next_id, pending=pending, final=final, updated_at=timestamp()))
-        self.items, self.next_id, self.final = items, next_id, final
+        write_json(self.path, dict(schema_version=3, context=self.context, objects=objects,
+            next_object_id=next_id, pending=pending, updated_at=timestamp()))
+        self.items, self.next_id = items, next_id
 
     def add(self, point, state):
         self.validate_center(point)
@@ -256,51 +286,3 @@ class NucleusReview:
             for path in created:
                 path.unlink(missing_ok=True)
             raise
-
-
-def export_union(objects, folder, cancel, progress):
-    """Write sparse gzip-compressed precomputed chunks, using binary union semantics."""
-    folder = Path(folder)
-    root = folder/'precomputed'
-    scale_key = '32_32_30'
-    (root/scale_key).mkdir(parents=True, exist_ok=False)
-    values = list(objects.values())
-    low = np.min([r['offset'] for r in values], axis=0)
-    high = np.max([r['offset']+r['mask'].shape[::-1] for r in values], axis=0)
-    chunk_size = np.array([64, 64, 32])
-    chunks = {}
-    for result in values:
-        check_cancelled(cancel)
-        start = (result['offset']-low)//chunk_size
-        end = (result['offset']+result['mask'].shape[::-1]-1-low)//chunk_size
-        for chunk in itertools.product(*(range(int(a), int(b)+1) for a, b in zip(start, end))):
-            chunks.setdefault(chunk, []).append(result)
-    files = []
-    voxels = 0
-    for index, chunk in enumerate(sorted(chunks)):
-        check_cancelled(cancel)
-        first = low+np.array(chunk)*chunk_size
-        last = np.minimum(high, first+chunk_size)
-        merged = np.zeros(last-first, dtype=np.uint8)
-        for result in chunks[chunk]:
-            begin, end = np.maximum(first, result['offset']), np.minimum(last, result['offset']+result['mask'].shape[::-1])
-            if np.any(begin >= end):
-                continue
-            target = tuple(slice(a, b) for a, b in zip(begin-first, end-first))
-            source = tuple(slice(a, b) for a, b in zip(begin-result['offset'], end-result['offset']))
-            merged[target] |= result['mask'][source[::-1]].transpose(2, 1, 0)
-        if merged.any():
-            name = '_'.join(f'{a}-{b}' for a, b in zip(first, last))+'.gz'
-            content = gzip.compress(merged.tobytes(order='F'), mtime=0)
-            (root/scale_key/name).write_bytes(content)
-            files.append(dict(file=name, sha256=hashlib.sha256(content).hexdigest()))
-            voxels += int(merged.sum())
-        progress(f'Saving nucleus union: {index+1}/{len(chunks)} chunks.')
-    check_cancelled(cancel)
-    write_json(root/'info', dict(type='segmentation', data_type='uint8', num_channels=1,
-        scales=[dict(key=scale_key, resolution=RESOLUTION, voxel_offset=low.tolist(),
-                     size=(high-low).tolist(), chunk_sizes=[chunk_size.tolist()], encoding='raw')]))
-    write_json(folder/'metadata.json', dict(operation='binary_union', parents=list(objects),
-        resolution_xyz_nm=RESOLUTION, missing_chunks='zero', chunks=files, mask_voxels=voxels))
-    write_json(folder/'accepted.json', dict(accepted_at=timestamp(), confirmations=2))
-    return dict(path=folder.name, parents=list(objects))
