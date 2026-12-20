@@ -1,6 +1,6 @@
 """M3: precompute SAM embeddings and HQ-SAM features as H5 and optional section TIFFs.
 
-Follows the feature computation in HQ-SAM/sam-hq/train/train_prep.py:
+Compute the frozen HQ-SAM features for the SAEM2 data bank.
     Input: img sections -> resample to --xy-nm (default 4) -> center crop 1024² -> RGB
     Encode:image_embeddings, interm_embeddings = sam.image_encoder(x)
           vit_features = interm_embeddings[0].permute(0,3,1,2)          # (B,1280,64,64)

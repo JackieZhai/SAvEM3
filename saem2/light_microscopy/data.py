@@ -24,7 +24,7 @@ from torch.utils.data.distributed import DistributedSampler
 def get_im_gt_name_dict(datasets, flag='valid', max_samples=100000):
     print("------------------------------", flag, "--------------------------------")
     name_im_gt_list = []
-    
+
     for i in range(len(datasets)):
         print("--->>>", flag, " dataset ",i,"/",len(datasets)," ",datasets[i]["name"],"<<<---")
         json_file_path = datasets[i]['path']
@@ -71,51 +71,13 @@ def get_im_gt_name_dict(datasets, flag='valid', max_samples=100000):
                                         "part":single_dataset_part_list[:random_num],
                                         "layer":single_dataset_layer_list[:random_num],
                                         "label":single_dataset_label_list[:random_num]})
-            
+
             print(flag, 'dataset_name:', dataset_name, 'sample nums', len(single_dataset_part_list[:random_num]))
 
     return name_im_gt_list
 
 # def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training=False):
-#     gos_dataloaders = []
-#     gos_datasets = []
 
-#     if(len(name_im_gt_list)==0):
-#         return gos_dataloaders, gos_datasets
-
-#     num_workers_ = 1
-#     if(batch_size>1):
-#         num_workers_ = 2
-#     if(batch_size>4):
-#         num_workers_ = 4
-#     if(batch_size>8):
-#         num_workers_ = 8
-
-
-#     if training:
-#         for i in range(len(name_im_gt_list)):   
-#             gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms))
-#             gos_datasets.append(gos_dataset)
-
-#         gos_dataset = ConcatDataset(gos_datasets)
-#         sampler = DistributedSampler(gos_dataset)
-#         batch_sampler_train = torch.utils.data.BatchSampler(
-#             sampler, batch_size, drop_last=True)
-#         dataloader = DataLoader(gos_dataset, batch_sampler=batch_sampler_train, num_workers=num_workers_)
-
-#         gos_dataloaders = dataloader
-#         gos_datasets = gos_dataset
-
-#     else:
-#         for i in range(len(name_im_gt_list)):   
-#             gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms), eval_ori_resolution = True)
-#             sampler = DistributedSampler(gos_dataset, shuffle=False)
-#             dataloader = DataLoader(gos_dataset, batch_size, sampler=sampler, drop_last=False, num_workers=num_workers_)
-
-#             gos_dataloaders.append(dataloader)
-#             gos_datasets.append(gos_dataset)
-
-#     return gos_dataloaders, gos_datasets
 
 def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training=False):
     gos_dataloaders = []
@@ -132,13 +94,12 @@ def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training
         num_workers_ = 8
 
     if training:
-        for i in range(len(name_im_gt_list)):   
+        for i in range(len(name_im_gt_list)):
             gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms))
             gos_datasets.append(gos_dataset)
 
         gos_dataset = ConcatDataset(gos_datasets)
         # sampler = DistributedSampler(gos_dataset)
-        #####guojy
         try:
             # Try DistributedSampler.
             sampler = DistributedSampler(gos_dataset)
@@ -156,12 +117,10 @@ def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training
         gos_datasets = gos_dataset
 
     else:
-        # guojy
         num_workers_ = 0
-        for i in range(len(name_im_gt_list)):   
+        for i in range(len(name_im_gt_list)):
             gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms), eval_ori_resolution = True)
             # sampler = DistributedSampler(gos_dataset, shuffle=False)
-            #####guojy
             try:
                 # Try DistributedSampler.
                 sampler = DistributedSampler(gos_dataset, shuffle=False)
@@ -183,9 +142,10 @@ class OnlineDataset(Dataset):
 
         self.transform = transform
         self.datasets = {}
-        self.embed_root_path = '/home/zhaih/share/SAM/sam-hq-main/train/prepared_embedding/'
-        self.label_root_path = '/home/zhaih/share/SAM/sam-hq-main/train/prepared_segments_mul_2d/'
-        self.mem_root_path = '/home/zhaih/share/SAM/sam-hq-main/train/prepared_segments_mul_mem/'
+        root = os.environ.get("SAVEM3_DATA_ROOT", ".")
+        self.embed_root_path = os.environ.get("SAVEM3_EMBED_ROOT", os.path.join(root, "prepared_embedding"))
+        self.label_root_path = os.environ.get("SAVEM3_LABEL_ROOT", os.path.join(root, "prepared_segments_mul_2d"))
+        self.mem_root_path = os.environ.get("SAVEM3_MEM_ROOT", os.path.join(root, "prepared_segments_mul_mem"))
         dt_name_list = []
         da_part_list = []
         da_layer_list = []
@@ -206,7 +166,7 @@ class OnlineDataset(Dataset):
 
     def __len__(self):
         return len(self.datasets["dataset_name"])
-    
+
     def read_tensor_from_folder(self, folder_path, layer, label, flag='gt'):
         img_c = io.imread(os.path.join(folder_path, layer + '.tif'))
         if flag=='gt':
@@ -231,22 +191,22 @@ class OnlineDataset(Dataset):
         embed_path = sample_info_dataset[:]
         mem_path = sample_info_dataset[:]
         gt_c = \
-            self.read_tensor_from_folder(os.path.join(self.label_root_path, gt_path), 
-                                         layer=sample_info_layer, 
+            self.read_tensor_from_folder(os.path.join(self.label_root_path, gt_path),
+                                         layer=sample_info_layer,
                                          label=sample_info_label, flag='gt')
         mem_c = \
-            self.read_tensor_from_folder(os.path.join(self.mem_root_path, mem_path), 
-                                         layer=sample_info_layer, 
+            self.read_tensor_from_folder(os.path.join(self.mem_root_path, mem_path),
+                                         layer=sample_info_layer,
                                          label=sample_info_label, flag='mem')
 
         embed_c = \
-            self.read_tensor_from_folder(os.path.join(self.embed_root_path, embed_path+'/embed'), 
-                                         layer=sample_info_layer, 
+            self.read_tensor_from_folder(os.path.join(self.embed_root_path, embed_path+'/embed'),
+                                         layer=sample_info_layer,
                                          label=sample_info_label, flag='embed')
-        
+
         embed0_c = \
-            self.read_tensor_from_folder(os.path.join(self.embed_root_path, embed_path+'/embed_interm_0'), 
-                                         layer=sample_info_layer, 
+            self.read_tensor_from_folder(os.path.join(self.embed_root_path, embed_path+'/embed_interm_0'),
+                                         layer=sample_info_layer,
                                          label=sample_info_label, flag='embed')
 
 
@@ -258,7 +218,7 @@ class OnlineDataset(Dataset):
         "embed0_c": embed0_c,
         "shape": torch.tensor(gt_c.shape[-2:]),
         }
-        
+
         if self.transform:
             sample = self.transform(sample)
 

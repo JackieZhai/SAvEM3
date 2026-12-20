@@ -377,11 +377,3 @@ if __name__ == "__main__":
     else:
         pass
     print('***Done***')
-
-
-
-'''
-cd /mnt/WGCJ/SAM/superhuman/scripts
-
-CUDA_VISIBLE_DEVICES=1 /mnt/WGCJ/miniconda4/envs/micro-sam/bin/python main_devoem_sparse_membrane.py -c memc_3ds_t3
-'''

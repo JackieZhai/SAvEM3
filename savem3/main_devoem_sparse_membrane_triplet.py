@@ -447,19 +447,3 @@ if __name__ == "__main__":
     else:
         pass
     print('***Done***')
-
-
-
-'''
-cd /mnt/WGCJ/SAM/superhuman/scripts
-
-CUDA_VISIBLE_DEVICES=0 /mnt/WGCJ/miniconda4/envs/micro-sam/bin/python main_devoem_sparse_membrane_triplet.py -c mem3c_3ds_t3
-
-CUDA_VISIBLE_DEVICES=1 /mnt/WGCJ/miniconda4/envs/micro-sam/bin/python main_devoem_sparse_membrane_triplet.py -c mem3b_3ds_t3
-
-CUDA_VISIBLE_DEVICES=2 /mnt/WGCJ/miniconda4/envs/micro-sam/bin/python main_devoem_sparse_membrane_triplet.py -c mem3e_3ds_t3
-
-CUDA_VISIBLE_DEVICES=3 /mnt/WGCJ/miniconda4/envs/micro-sam/bin/python main_devoem_sparse_membrane_triplet.py -c mem3d_3ds_t3
-
-CUDA_VISIBLE_DEVICES=1 /mnt/WGCJ/miniconda4/envs/micro-sam/bin/python main_devoem_sparse_membrane_triplet.py -c mem3c_3ds_t3_b16
-'''

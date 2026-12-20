@@ -21,37 +21,25 @@ from typing import Dict, List, Tuple
 from segment_anything_training import sam_model_registry_fast_fine
 from segment_anything_training.modeling import TwoWayTransformer, MaskDecoder
 
-from utils.dataloader_isbi_lm_v3 import get_im_gt_name_dict, create_dataloaders
+from .settings import parse_options, records
+from .data import get_im_gt_name_dict, create_dataloaders
 from utils.loss_mask import loss_masks
 import utils.misc as misc
 
-os.environ['CUDA_VISIBLE_DEVICES'] = os.environ.get('CUDA_VISIBLE_DEVICES', '0')
-
 
 def get_args_parser():
-    parser = argparse.ArgumentParser('SAM', add_help=False)
-    # guojy
-    # parser.add_argument("--output", type=str, required=True, 
-    #                     help="Path to the directory where masks and checkpoints will be output")
-    # parser.add_argument("--model-type", type=str, default="vit_l", 
-    #                     help="The type of model to load, in ['vit_h', 'vit_l', 'vit_b']")
-    # parser.add_argument("--checkpoint", type=str, required=True, 
-    #                     help="The path to the SAM checkpoint to use for mask generation.")
-    parser.add_argument("--output", type=str, 
-                        default='work_dirs/hq_sam_h_samfineisbi_weak_v4', 
+    parser = argparse.ArgumentParser('SAM')
+    parser.add_argument("--output", type=str,
+                        default=None,
                         help="Path to the directory where masks and checkpoints will be output")
-    parser.add_argument("--model-type", type=str, default="vit_h", 
+    parser.add_argument("--model-type", type=str, default="vit_h",
                         help="The type of model to load, in ['vit_h', 'vit_l', 'vit_b']")
-    # parser.add_argument("--checkpoint", type=str, 
-    #                     default='pretrained_checkpoint/sam_vit_b_01ec64.pth', 
-    #                     help="The path to the SAM checkpoint to use for mask generation.")
-    parser.add_argument("--checkpoint", type=str, 
-                        default='pretrained_checkpoint/sam_vit_h_4b8939.pth', 
+    parser.add_argument("--checkpoint", type=str,
+                        default='pretrained_checkpoint/sam_vit_h_4b8939.pth',
                         help="The path to the SAM checkpoint to use for mask generation.")
-    parser.add_argument("--device", type=str, default="cuda", 
+    parser.add_argument("--device", type=str, default="cuda",
                         help="The device to run generation on.")
 
-    ##### guojy
     parser.add_argument('--gpu', type=int, default=0, help='GPU device index')
     #####
 
@@ -77,15 +65,8 @@ def get_args_parser():
     parser.add_argument('--visualize', action='store_true')
     parser.add_argument("--restore-model", type=str,
                         help="The path to the hq_decoder training checkpoint for evaluation")
-    # # guojy eval
-    # parser.add_argument('--eval', default=True)
-    # # parser.add_argument('--visualize', default=True)
-    # parser.add_argument('--visualize', default=False)
-    # parser.add_argument("--restore-model", type=str, 
-    #                     default='work_dirs/hq_sam_h_samfineisbi_v4/epoch_7.pth',
-    #                     help="The path to the hq_decoder training checkpoint for evaluation")
 
-    return parser.parse_args()
+    return parse_options(parser, "work_dirs/hq_sam_h_samfineisbi_{dataset}_v4")
 
 def main(train_datasets, valid_datasets, args):
 
@@ -136,7 +117,6 @@ def main(train_datasets, valid_datasets, args):
         train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_scheduler)
     else:
         # sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
-        ##### guojy
 
         #####
         if args.restore_model:
@@ -145,7 +125,7 @@ def main(train_datasets, valid_datasets, args):
                 sam.module.mask_decoder.load_state_dict(torch.load(args.restore_model))
             else:
                 sam.module.mask_decoder.load_state_dict(torch.load(args.restore_model,map_location="cpu"))
-    
+
         evaluate(args, sam, valid_dataloaders, args.visualize)
 
 
@@ -156,11 +136,10 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
     epoch_start = args.start_epoch
     epoch_num = args.max_epoch_num
 
-    for epoch in range(epoch_start,epoch_num): 
+    for epoch in range(epoch_start,epoch_num):
         print("epoch:   ",epoch, "  learning rate:  ", optimizer.param_groups[0]["lr"])
         metric_logger = misc.MetricLogger(delimiter="  ")
         # train_dataloaders.batch_sampler.sampler.set_epoch(epoch)
-        ##### guojy
         try:
             train_dataloaders.batch_sampler.sampler.set_epoch(epoch)
         except:
@@ -176,10 +155,6 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
             # ##### debug gt_c.shape: (4,1,1024,1024); mem_c.shape: (4,1,1024,1024); embed_c.shape: (4, 256, 64, 64); embed0_c.shape: (4, 1280, 64, 64)
             # from skimage import io
             # sample_id = 1
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/gt_c.tif', data['gt_c'].cpu().numpy()[sample_id].astype(np.uint8))
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/mem_c.tif', data['mem_c'].cpu().numpy()[sample_id].astype(np.uint8))
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/embed_c.tif', data['embed_c'].cpu().numpy()[sample_id])
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/embed0_c.tif', data['embed0_c'].cpu().numpy()[sample_id])
             # #####
 
             if torch.cuda.is_available():
@@ -187,7 +162,7 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
                 mem_c = mem_c.cuda()
                 embed_c = embed_c.cuda()
                 embed0_c = embed0_c.cuda()
-            
+
             # input prompt
             input_keys = ['box','point','noise_mask']
             labels_box = misc.masks_to_boxes(gt_c[:,0,:,:])
@@ -202,7 +177,7 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
             batched_input = []
             for b_i in range(len(gt_c)):
                 dict_input = dict()
-                dict_input['image'] = [embed_c, embed0_c] 
+                dict_input['image'] = [embed_c, embed0_c]
                 input_type = random.choice(input_keys)
                 if input_type == 'box':
                     dict_input['boxes'] = labels_box[b_i:b_i+1]
@@ -239,7 +214,7 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
                     dense_prompt_embeddings=dense_embeddings,
                     multimask_output=False
                 )
-                
+
                 masks = sam.module.postprocess_masks(
                     low_res_masks,
                     input_size=image_record["original_size"],
@@ -248,10 +223,10 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
                 # masks = masks > sam.module.mask_threshold
                 mask_outputs.append(masks)
             masks_hq = torch.cat(mask_outputs, 0)
-            
+
             loss_mask, loss_dice = loss_masks(masks_hq, gt_c/255.0, len(masks_hq))
             loss = loss_mask + loss_dice
-            
+
             loss_dict = {"loss_mask": loss_mask, "loss_dice":loss_dice}
 
             # reduce losses over all GPUs for logging purposes
@@ -274,17 +249,17 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
         lr_scheduler.step()
         test_stats = evaluate(args, sam, valid_dataloaders)
         train_stats.update(test_stats)
-        
-        sam.train()  
+
+        sam.train()
 
         if epoch % args.model_save_fre == 0:
             model_name = "/epoch_"+str(epoch)+".pth"
             print('come here save at', args.output + model_name)
             misc.save_on_master(sam.module.mask_decoder.state_dict(), args.output + model_name)
-    
+
     # Finish training
     print("Training Reaches The Maximum Epoch Number")
-    
+
     # merge sam and fine_mask_decoder
     if misc.is_main_process():
         sam_ckpt = torch.load(args.checkpoint)
@@ -293,7 +268,6 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
             sam_ckpt['mask_decoder.'+key] = fine_mask_decoder[key]
         model_name = "/sam_hq_epoch_"+str(epoch)+".pth"
         torch.save(sam_ckpt, args.output + model_name)
-
 
 
 def compute_iou(preds, target):
@@ -337,14 +311,14 @@ def evaluate(args, sam, valid_dataloaders, visualize=False):
                 embed_c_val = embed_c_val.cuda()
                 embed0_c_val = embed0_c_val.cuda()
 
-            
+
             labels_box = misc.masks_to_boxes(gt_c_val[:,0,:,:])
             input_keys = ['box']
             batched_input = []
             for b_i in range(len(gt_c_val)):
                 dict_input = dict()
 
-                dict_input['image'] = [embed_c_val, embed0_c_val]  
+                dict_input['image'] = [embed_c_val, embed0_c_val]
                 input_type = random.choice(input_keys)
                 if input_type == 'box':
                     dict_input['boxes'] = labels_box[b_i:b_i+1]
@@ -381,7 +355,7 @@ def evaluate(args, sam, valid_dataloaders, visualize=False):
                         dense_prompt_embeddings=dense_embeddings,
                         multimask_output=False
                     )
-                    
+
                     masks = sam.module.postprocess_masks(
                         low_res_masks,
                         input_size=image_record["original_size"],
@@ -411,15 +385,7 @@ def evaluate(args, sam, valid_dataloaders, visualize=False):
 
 
 if __name__ == "__main__":
-
-    record_train = {"name": "record_train",
-                    "path": "/home/guojy2/share/guojy/ProjectCodes/BigModel/sam-hq/cell_part_weak_train.json"}
-    record_valid = {"name": "record_valid",
-                    "path": "/home/guojy2/share/guojy/ProjectCodes/BigModel/sam-hq/cell_part_weak_val.json"}
-
-    train_datasets = [record_train,]
-    valid_datasets = [record_valid,] 
-
     args = get_args_parser()
+    train_datasets, valid_datasets = records(args)
 
     main(train_datasets, valid_datasets, args)

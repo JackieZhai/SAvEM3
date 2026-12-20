@@ -20,11 +20,11 @@ from typing import Dict, List, Tuple
 from segment_anything_training import sam_model_registry_fast
 from segment_anything_training.modeling import TwoWayTransformer, MaskDecoder
 
-from utils.dataloader_isbi_lm_v3 import get_im_gt_name_dict, create_dataloaders
+from .settings import parse_options, records
+from .data import get_im_gt_name_dict, create_dataloaders
 from utils.loss_mask import loss_masks
 import utils.misc as misc
 
-os.environ['CUDA_VISIBLE_DEVICES'] = os.environ.get('CUDA_VISIBLE_DEVICES', '0')
 
 class LayerNorm2d(nn.Module):
     def __init__(self, num_channels: int, eps: float = 1e-6) -> None:
@@ -78,10 +78,7 @@ class MaskDecoderHQ(MaskDecoder):
                         iou_head_depth= 3,
                         iou_head_hidden_dim= 256,)
         assert model_type in ["vit_b","vit_l","vit_h"]
-        ##### guojy
         # checkpoint_dict = {"vit_b":'pretrained_checkpoint/sam_vit_b_maskdecoder.pth',
-        #                    "vit_l":'pretrained_checkpoint/sam_vit_l_maskdecoder.pth',
-        #                    'vit_h':'pretrained_checkpoint/sam_vit_h_maskdecoder.pth'}
         checkpoint_dict = {"vit_b":'pretrained_checkpoint/sam_vit_b_maskdecoder.pth',
                            "vit_l":'pretrained_checkpoint/sam_vit_l_maskdecoder.pth',
                            'vit_h':'pretrained_checkpoint/sam_vit_h_maskdecoder.pth'}
@@ -107,9 +104,9 @@ class MaskDecoderHQ(MaskDecoder):
         self.compress_vit_feat = nn.Sequential(
                                         nn.ConvTranspose2d(vit_dim, transformer_dim, kernel_size=2, stride=2),
                                         LayerNorm2d(transformer_dim),
-                                        nn.GELU(), 
+                                        nn.GELU(),
                                         nn.ConvTranspose2d(transformer_dim, transformer_dim // 8, kernel_size=2, stride=2))
-        
+
         self.embedding_encoder = nn.Sequential(
                                         nn.ConvTranspose2d(transformer_dim, transformer_dim // 4, kernel_size=2, stride=2),
                                         LayerNorm2d(transformer_dim // 4),
@@ -118,7 +115,7 @@ class MaskDecoderHQ(MaskDecoder):
                                     )
 
         self.embedding_maskfeature = nn.Sequential(
-                                        nn.Conv2d(transformer_dim // 8, transformer_dim // 4, 3, 1, 1), 
+                                        nn.Conv2d(transformer_dim // 8, transformer_dim // 4, 3, 1, 1),
                                         LayerNorm2d(transformer_dim // 4),
                                         nn.GELU(),
                                         nn.Conv2d(transformer_dim // 4, transformer_dim // 8, 3, 1, 1))
@@ -147,7 +144,7 @@ class MaskDecoderHQ(MaskDecoder):
         Returns:
           torch.Tensor: batched predicted hq masks
         """
-        
+
         vit_features = interm_embeddings[0].permute(0, 3, 1, 2) # early-layer ViT feature, after 1st global attention block in ViT
         hq_features = self.embedding_encoder(image_embeddings) + self.compress_vit_feat(vit_features)
 
@@ -199,13 +196,13 @@ class MaskDecoderHQ(MaskDecoder):
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """Predicts masks. See 'forward' for more details."""
         ##### zhaih
-        output_tokens = torch.cat([self.iou_token.weight, self.mask_tokens.weight, 
+        output_tokens = torch.cat([self.iou_token.weight, self.mask_tokens.weight,
                                    self.hf_token.weight, self.mem_token.weight], dim=0)
         output_tokens = output_tokens.unsqueeze(0).expand(sparse_prompt_embeddings.size(0), -1, -1)
         tokens = torch.cat((output_tokens, sparse_prompt_embeddings), dim=1)
 
         # Expand per-image data in batch direction to be per-mask
-        src = torch.repeat_interleave(image_embeddings, tokens.shape[0], dim=0) 
+        src = torch.repeat_interleave(image_embeddings, tokens.shape[0], dim=0)
         src = src + dense_prompt_embeddings
         pos_src = torch.repeat_interleave(image_pe, tokens.shape[0], dim=0)
         b, c, h, w = src.shape
@@ -220,7 +217,7 @@ class MaskDecoderHQ(MaskDecoder):
 
         upscaled_embedding_sam = self.output_upscaling(src)
         upscaled_embedding_ours = self.embedding_maskfeature(upscaled_embedding_sam) + hq_feature
-        
+
         hyper_in_list: List[torch.Tensor] = []
         for i in range(self.num_mask_tokens):
             if i < 4:
@@ -237,11 +234,10 @@ class MaskDecoderHQ(MaskDecoder):
         masks_sam = (hyper_in[:,:4] @ upscaled_embedding_sam.view(b, c, h * w)).view(b, -1, h, w)
         masks_ours = (hyper_in[:,4:] @ upscaled_embedding_ours.view(b, c, h * w)).view(b, -1, h, w)
         masks = torch.cat([masks_sam,masks_ours],dim=1)
-        
+
         iou_pred = self.iou_prediction_head(iou_token_out)
 
         return masks, iou_pred
-
 
 
 def show_anns(masks, input_point, input_box, input_label, filename, image, ious, boundary_ious):
@@ -254,7 +250,7 @@ def show_anns(masks, input_point, input_box, input_label, filename, image, ious,
         show_mask(mask, plt.gca())
         if input_box is not None:
             show_box(input_box, plt.gca())
-        if (input_point is not None) and (input_label is not None): 
+        if (input_point is not None) and (input_label is not None):
             show_points(input_point, input_label, plt.gca())
 
         plt.axis('off')
@@ -269,51 +265,40 @@ def show_mask(mask, ax, random_color=False):
     h, w = mask.shape[-2:]
     mask_image = mask.reshape(h, w, 1) * color.reshape(1, 1, -1)
     ax.imshow(mask_image)
-    
+
 def show_points(coords, labels, ax, marker_size=375):
     pos_points = coords[labels==1]
     neg_points = coords[labels==0]
     ax.scatter(pos_points[:, 0], pos_points[:, 1], color='green', marker='*', s=marker_size, edgecolor='white', linewidth=1.25)
-    ax.scatter(neg_points[:, 0], neg_points[:, 1], color='red', marker='*', s=marker_size, edgecolor='white', linewidth=1.25)   
-    
+    ax.scatter(neg_points[:, 0], neg_points[:, 1], color='red', marker='*', s=marker_size, edgecolor='white', linewidth=1.25)
+
 def show_box(box, ax):
     x0, y0 = box[0], box[1]
     w, h = box[2] - box[0], box[3] - box[1]
-    ax.add_patch(plt.Rectangle((x0, y0), w, h, edgecolor='green', facecolor=(0,0,0,0), lw=2))    
+    ax.add_patch(plt.Rectangle((x0, y0), w, h, edgecolor='green', facecolor=(0,0,0,0), lw=2))
 
 
 def get_args_parser():
-    parser = argparse.ArgumentParser('HQ-SAM', add_help=False)
-    # guojy
-    # parser.add_argument("--output", type=str, required=True, 
-    #                     help="Path to the directory where masks and checkpoints will be output")
-    # parser.add_argument("--model-type", type=str, default="vit_l", 
-    #                     help="The type of model to load, in ['vit_h', 'vit_l', 'vit_b']")
-    # parser.add_argument("--checkpoint", type=str, required=True, 
-    #                     help="The path to the SAM checkpoint to use for mask generation.")
-    parser.add_argument("--output", type=str, 
-                        default='work_dirs/hq_sam_h_memproisbi_elong_v3', 
+    parser = argparse.ArgumentParser('HQ-SAM')
+    parser.add_argument("--output", type=str,
+                        default=None,
                         help="Path to the directory where masks and checkpoints will be output")
-    parser.add_argument("--model-type", type=str, default="vit_h", 
+    parser.add_argument("--model-type", type=str, default="vit_h",
                         help="The type of model to load, in ['vit_h', 'vit_l', 'vit_b']")
-    # parser.add_argument("--checkpoint", type=str, 
-    #                     default='pretrained_checkpoint/sam_vit_b_01ec64.pth', 
-    #                     help="The path to the SAM checkpoint to use for mask generation.")
-    parser.add_argument("--checkpoint", type=str, 
-                        default='pretrained_checkpoint/sam_vit_h_4b8939.pth', 
+    parser.add_argument("--checkpoint", type=str,
+                        default='pretrained_checkpoint/sam_vit_h_4b8939.pth',
                         help="The path to the SAM checkpoint to use for mask generation.")
-    parser.add_argument("--device", type=str, default="cuda", 
+    parser.add_argument("--device", type=str, default="cuda",
                         help="The device to run generation on.")
 
-    ##### guojy
     parser.add_argument('--gpu', type=int, default=0, help='GPU device index')
     #####
 
     parser.add_argument('--seed', default=42, type=int)
     parser.add_argument('--learning_rate', default=1e-3, type=float)
-    parser.add_argument('--start_epoch', default=12, type=int)
+    parser.add_argument('--start_epoch', default=None, type=int)
     parser.add_argument('--lr_drop_epoch', default=10, type=int)
-    parser.add_argument('--max_epoch_num', default=48, type=int)
+    parser.add_argument('--max_epoch_num', default=None, type=int)
     parser.add_argument('--input_size', default=[1024,1024], type=list)
     parser.add_argument('--batch_size_train', default=8, type=int)
     parser.add_argument('--batch_size_valid', default=1, type=int)
@@ -329,17 +314,10 @@ def get_args_parser():
 
     parser.add_argument('--eval', action='store_true')
     parser.add_argument('--visualize', action='store_true')
-    # parser.add_argument("--restore-model", type=str,
-    #                     help="The path to the hq_decoder training checkpoint for evaluation")
-    # # guojy eval
-    # parser.add_argument('--eval', default=True)
-    # # parser.add_argument('--visualize', default=True)
-    # parser.add_argument('--visualize', default=False)
-    parser.add_argument("--restore-model", type=str, 
-                        default='work_dirs/hq_sam_h_memproisbi_elong_v3/epoch_11.pth',
+    parser.add_argument("--restore-model", type=str,
                         help="The path to the hq_decoder training checkpoint for evaluation")
 
-    return parser.parse_args()
+    return parse_options(parser, "work_dirs/hq_sam_h_memproisbi_{dataset}_v3", membrane=True)
 
 
 def main(net, train_datasets, valid_datasets, args):
@@ -379,7 +357,6 @@ def main(net, train_datasets, valid_datasets, args):
     if torch.cuda.is_available():
         net.cuda()
     # net = torch.nn.parallel.DistributedDataParallel(net, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
-    ##### guojy
     try:
         net = torch.nn.parallel.DistributedDataParallel(net, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
     except:
@@ -387,7 +364,7 @@ def main(net, train_datasets, valid_datasets, args):
     #####
     net_without_ddp = net.module
 
- 
+
     ### --- Step 3: Train or Evaluate ---
     if not args.eval:
         print("--- define optimizer ---")
@@ -400,7 +377,6 @@ def main(net, train_datasets, valid_datasets, args):
         sam = sam_model_registry_fast[args.model_type](checkpoint=args.checkpoint)
         _ = sam.to(device=args.device)
         # sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
-        ##### guojy
         try:
             sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
         except:
@@ -412,7 +388,7 @@ def main(net, train_datasets, valid_datasets, args):
                 net_without_ddp.load_state_dict(torch.load(args.restore_model))
             else:
                 net_without_ddp.load_state_dict(torch.load(args.restore_model,map_location="cpu"))
-    
+
         evaluate(args, net, sam, valid_dataloaders, args.visualize)
 
 
@@ -426,22 +402,20 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
 
     net.train()
     _ = net.to(device=args.device)
-    
+
     sam = sam_model_registry_fast[args.model_type](checkpoint=args.checkpoint)
     _ = sam.to(device=args.device)
     # sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
-    ##### guojy
     try:
         sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
     except:
         sam = nn.DataParallel(sam, device_ids=[args.gpu])
     #####
 
-    for epoch in range(epoch_start,epoch_num): 
+    for epoch in range(epoch_start,epoch_num):
         print("epoch:   ",epoch, "  learning rate:  ", optimizer.param_groups[0]["lr"])
         metric_logger = misc.MetricLogger(delimiter="  ")
         # train_dataloaders.batch_sampler.sampler.set_epoch(epoch)
-        ##### guojy
         try:
             train_dataloaders.batch_sampler.sampler.set_epoch(epoch)
         except:
@@ -457,10 +431,6 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
             # ##### debug gt_c.shape: (4,1,1024,1024); mem_c.shape: (4,1,1024,1024); embed_c.shape: (4, 256, 64, 64); embed0_c.shape: (4, 1280, 64, 64)
             # from skimage import io
             # sample_id = 1
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/gt_c.tif', data['gt_c'].cpu().numpy()[sample_id].astype(np.uint8))
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/mem_c.tif', data['mem_c'].cpu().numpy()[sample_id].astype(np.uint8))
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/embed_c.tif', data['embed_c'].cpu().numpy()[sample_id])
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/embed0_c.tif', data['embed0_c'].cpu().numpy()[sample_id])
             # #####
 
             if torch.cuda.is_available():
@@ -468,7 +438,7 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
                 mem_c = mem_c.cuda()
                 embed_c = embed_c.cuda()
                 embed0_c = embed0_c.cuda()
-            
+
             # input prompt
             input_keys = ['box','point','noise_mask']
             labels_box = misc.masks_to_boxes(gt_c[:,0,:,:])
@@ -483,7 +453,7 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
             batched_input = []
             for b_i in range(len(gt_c)):
                 dict_input = dict()
-                dict_input['image'] = [embed_c, embed0_c] 
+                dict_input['image'] = [embed_c, embed0_c]
                 input_type = random.choice(input_keys)
                 if input_type == 'box':
                     dict_input['boxes'] = labels_box[b_i:b_i+1]
@@ -500,7 +470,7 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
 
             with torch.no_grad():
                 batched_output, interm_embeddings = sam(batched_input, multimask_output=False)
-            
+
             batch_len = len(batched_output)
             encoder_embedding = torch.cat([batched_output[i_l]['encoder_embedding'] for i_l in range(batch_len)], dim=0)
             image_pe = [batched_output[i_l]['image_pe'] for i_l in range(batch_len)]
@@ -520,8 +490,8 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
             loss_mask, loss_dice = loss_masks(masks_hq, gt_c/255.0, len(masks_hq))
             loss_mask_mem, loss_dice_mem = loss_masks(mask_mem, mem_c/255.0, len(masks_hq))
             loss = (loss_mask + loss_dice) + (loss_mask_mem + loss_dice_mem)
-            
-            loss_dict = {"loss_mask": loss_mask, "loss_dice":loss_dice, 
+
+            loss_dict = {"loss_mask": loss_mask, "loss_dice":loss_dice,
                          "loss_mask_mem": loss_mask_mem, "loss_dice_mem":loss_dice_mem}
 
             # reduce losses over all GPUs for logging purposes
@@ -544,17 +514,17 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
         lr_scheduler.step()
         test_stats = evaluate(args, net, sam, valid_dataloaders)
         train_stats.update(test_stats)
-        
-        net.train()  
+
+        net.train()
 
         if epoch % args.model_save_fre == 0:
             model_name = "/epoch_"+str(epoch)+".pth"
             print('come here save at', args.output + model_name)
             misc.save_on_master(net.module.state_dict(), args.output + model_name)
-    
+
     # Finish training
     print("Training Reaches The Maximum Epoch Number")
-    
+
     # merge sam and hq_decoder
     if misc.is_main_process():
         sam_ckpt = torch.load(args.checkpoint)
@@ -565,7 +535,6 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
                 sam_ckpt[sam_key] = hq_decoder[key]
         model_name = "/sam_hq_epoch_"+str(epoch)+".pth"
         torch.save(sam_ckpt, args.output + model_name)
-
 
 
 def compute_iou(preds, target):
@@ -609,14 +578,14 @@ def evaluate(args, net, sam, valid_dataloaders, visualize=False):
                 embed_c_val = embed_c_val.cuda()
                 embed0_c_val = embed0_c_val.cuda()
 
-            
+
             labels_box = misc.masks_to_boxes(gt_c_val[:,0,:,:])
             input_keys = ['box']
             batched_input = []
             for b_i in range(len(gt_c_val)):
                 dict_input = dict()
 
-                dict_input['image'] = [embed_c_val, embed0_c_val]  
+                dict_input['image'] = [embed_c_val, embed0_c_val]
                 input_type = random.choice(input_keys)
                 if input_type == 'box':
                     dict_input['boxes'] = labels_box[b_i:b_i+1]
@@ -633,7 +602,7 @@ def evaluate(args, net, sam, valid_dataloaders, visualize=False):
 
             with torch.no_grad():
                 batched_output, interm_embeddings = sam(batched_input, multimask_output=False)
-            
+
             batch_len = len(batched_output)
             encoder_embedding = torch.cat([batched_output[i_l]['encoder_embedding'] for i_l in range(batch_len)], dim=0)
             image_pe = [batched_output[i_l]['image_pe'] for i_l in range(batch_len)]
@@ -650,7 +619,8 @@ def evaluate(args, net, sam, valid_dataloaders, visualize=False):
                 interm_embeddings=interm_embeddings,
             )
 
-            iou = compute_iou(masks_hq + masks_sam, gt_c_val.to(torch.uint8))
+            prediction = masks_hq + masks_sam if args.dataset == "elong" else masks_hq
+            iou = compute_iou(prediction, gt_c_val.to(torch.uint8))
             boundary_iou = compute_boundary_iou(masks_hq, gt_c_val.to(torch.uint8))
 
             loss_dict = {"val_iou_"+str(k): iou, "val_boundary_iou_"+str(k): boundary_iou}
@@ -670,16 +640,8 @@ def evaluate(args, net, sam, valid_dataloaders, visualize=False):
 
 
 if __name__ == "__main__":
-
-    record_train = {"name": "record_train",
-                    "path": "/home/guojy2/share/guojy/ProjectCodes/BigModel/sam-hq/cell_part_elong_train.json"}
-    record_valid = {"name": "record_valid",
-                    "path": "/home/guojy2/share/guojy/ProjectCodes/BigModel/sam-hq/cell_part_elong_val.json"}
-
-    train_datasets = [record_train,]
-    valid_datasets = [record_valid,] 
-
     args = get_args_parser()
-    net = MaskDecoderHQ(args.model_type) 
+    train_datasets, valid_datasets = records(args)
+    net = MaskDecoderHQ(args.model_type)
 
     main(net, train_datasets, valid_datasets, args)

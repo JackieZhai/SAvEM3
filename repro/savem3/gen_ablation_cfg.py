@@ -1,9 +1,9 @@
-"""Generate supported historical ablations with explicit active loss weights.
+"""Generate AC4 ablations with explicit active loss weights.
 
 ab1: boundary; ab3: boundary + embedding; ab4: boundary + embedding + HQ feature;
 ab5: ab4 + motion/smooth (requires AC4_flows.h5). The base YAML has NO secondary
-losses. The old BDY+DST placeholder is deliberately not generated.
-For label-free teacher bundles use distill.py instead of the legacy loader.
+losses.
+For label-free teacher bundles use distill.py instead of the AC4 loader.
 """
 import argparse
 import os
@@ -17,12 +17,6 @@ BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..',
 ABLATIONS = {
     'ab1_bdy_only': {
         'loss_lambda_func': None,      # Disable L_feat/L_embed distillation
-        'loss_motion_func': None,
-        'loss_smooth_func': None,
-    },
-    'ab2_bdy_dst': {
-        # Unsupported DST placeholder: the base model has output_nc=1 (boundary only).
-        'loss_lambda_func': None,
         'loss_motion_func': None,
         'loss_smooth_func': None,
     },
@@ -69,9 +63,6 @@ def main():
     base['TRAIN']['load_path'] = None
 
     for name, overrides in ABLATIONS.items():
-        if name == 'ab2_bdy_dst':
-            print('Skipping unsupported BDY+DST: the historical two-channel placeholder is not an implemented two-head experiment.')
-            continue
         cfg = yaml.safe_load(yaml.safe_dump(base))  # Deep copy
         cfg['NAME'] = name
         if name == 'ab5_bdy_embed_feat_2nd':

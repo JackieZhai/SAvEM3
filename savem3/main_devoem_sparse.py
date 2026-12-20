@@ -381,17 +381,3 @@ if __name__ == "__main__":
     else:
         pass
     print('***Done***')
-
-
-
-'''
-cd /mnt/WGCJ/SAM/superhuman/scripts
-
-CUDA_VISIBLE_DEVICES=2 /mnt/WGCJ/miniconda4/envs/micro-sam/bin/python main_devoem_sparse.py
-
-CUDA_VISIBLE_DEVICES=0 /mnt/WGCJ/miniconda4/envs/micro-sam/bin/python main_devoem_sparse.py -c devo_3ds_t1
-
-CUDA_VISIBLE_DEVICES=1 /mnt/WGCJ/miniconda4/envs/micro-sam/bin/python main_devoem_sparse.py -c devo_3ds_t2
-
-CUDA_VISIBLE_DEVICES=0 /mnt/WGCJ/miniconda4/envs/micro-sam/bin/python main_devoem_sparse.py -c devo_3ds_t3
-'''

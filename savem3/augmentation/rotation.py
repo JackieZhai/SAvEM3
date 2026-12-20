@@ -75,7 +75,11 @@ if __name__ == "__main__":
     import cv2
     import imageio
 
-    stack = imageio.volread('/mnt/WGCJ/SAM/sofima/inputs/SNEMI.tif')
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Preview the transform on an EM stack.")
+    parser.add_argument("volume", help="Path to a grayscale TIFF stack larger than 20 x 240 x 240")
+    stack = imageio.volread(parser.parse_args().volume)
     z_s = np.random.randint(0, stack.shape[0]-20)
     y_s = np.random.randint(0, stack.shape[1]-240)
     x_s = np.random.randint(0, stack.shape[2]-240)
@@ -104,11 +108,3 @@ if __name__ == "__main__":
         ax[i,2].imshow(data_aug['embedding'][0, 10], cmap='gray')
         ax[i,3].imshow(data_aug['flow'][0, 10], cmap='gray')
     plt.savefig('test_rotation.png')
-
-
-
-'''
-change "from .augmentor import DataAugment" to "from augmentor import DataAugment"
-
-/mnt/WGCJ/miniconda4/envs/micro-sam/bin/python rotation.py
-'''

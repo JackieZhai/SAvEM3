@@ -46,7 +46,7 @@ def get_args_parser():
     #                     default='pretrained_checkpoint/sam_vit_b_01ec64.pth', 
     #                     help="The path to the SAM checkpoint to use for mask generation.")
     parser.add_argument("--checkpoint", type=str, 
-                        default="/home/zhaih/share/SAM/sam-hq-main/train/pretrained_checkpoint_micro_sam/vit_h_em.pth", 
+                        default="pretrained_checkpoint_micro_sam/vit_h_em.pth",
                         help="The path to the SAM checkpoint to use for mask generation.")
     parser.add_argument("--device", type=str, default="cuda", 
                         help="The device to run generation on.")
@@ -219,10 +219,6 @@ def train(args, sam, optimizer, train_list_generator, valid_dataloaders, lr_sche
             # ##### debug gt_c.shape: (4,1,1024,1024); mem_c.shape: (4,1,1024,1024); embed_c.shape: (4, 256, 64, 64); embed0_c.shape: (4, 1280, 64, 64)
             # from skimage import io
             # sample_id = 1
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/gt_c.tif', data['gt_c'].cpu().numpy()[sample_id].astype(np.uint8))
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/mem_c.tif', data['mem_c'].cpu().numpy()[sample_id].astype(np.uint8))
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/embed_c.tif', data['embed_c'].cpu().numpy()[sample_id])
-            # io.imsave('/home/guojy2/share/guojy/nnUNetFrame/CHECK_DATA_TEMP/embed0_c.tif', data['embed0_c'].cpu().numpy()[sample_id])
             # #####
 
             if torch.cuda.is_available():
