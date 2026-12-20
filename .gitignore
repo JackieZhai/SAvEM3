@@ -166,6 +166,7 @@ cython_debug/
 .DS_Store
 
 # SAvEM3 large binaries and generated data
+/SAvEM3-models/
 *.pth
 *.pt
 *.ckpt

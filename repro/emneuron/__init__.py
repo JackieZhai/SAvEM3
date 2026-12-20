@@ -1,1 +1,1 @@
-"""Train the existing SAEM² and SAvEM³ models on EMNeuron volumes."""
+"""SAEM² section prediction and SAvEM³ checkpoint verification."""

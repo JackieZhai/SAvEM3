@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SAEM²-SAEvM³</title>
+<title>SAEM² and SAvEM³</title>
 <style>
   :root { color-scheme:dark; font:12px Arial,sans-serif; background:#11151a; color:#edf2f7; }
   body { margin:0; height:100vh; display:flex; flex-direction:column; }
@@ -55,7 +55,7 @@
   @media (max-width:1250px) { #status { padding-left:0; } #status-detail { top:59px; } }
 </style>
 <header>
-  <strong>SAEM²-SAEvM³</strong>
+  <strong>SAEM² and SAvEM³</strong>
   <button id="previous" type="button" aria-label="Previous test window" title="Previous window">Previous</button>
   <select id="window" aria-label="Test window"></select>
   <button id="next" type="button" aria-label="Next test window" title="Next window">Next</button>
@@ -485,7 +485,7 @@
   (async()=>{
     try {
       const data=await api('windows');windows=data.windows;
-      if(data.dataset_name){document.title='SAEM²-SAEvM³ | '+data.dataset_name;select.title=data.dataset_name;}
+      if(data.dataset_name){document.title='SAEM² and SAvEM³ | '+data.dataset_name;select.title=data.dataset_name;}
       for(const item of windows){const option=document.createElement('option');option.value=item.index;option.textContent=item.name;select.append(option);}
       const match=location.hash.match(/^#window=(\d+)$/), index=match?Number(match[1]):data.initial_index;
       await choose(index>=0&&index<windows.length?index:data.initial_index);

@@ -9,9 +9,14 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'probe-em'))
-from probe_em.emneuron_models import DECODERS, ENCODER, IMAGE_PRESETS
+from probe_em.emneuron_models import IMAGE_PRESETS
+from repro.emneuron import weights
+from repro.emneuron.weights import Checkpoints, ENCODER, MODELS, PRESETS as SECTION_PRESETS
 from probe_em.model_catalog import DEFAULT_MODEL, PRESETS, WindowModels, prediction_label
 from probe_em.window_browser import WindowCollection
+
+
+DECODERS = {key: MODELS[key] for key in SECTION_PRESETS.values()}
 
 
 def install(root, *names):
@@ -36,7 +41,6 @@ def test_local_models_require_opt_in_and_matching_weights(tmp_path):
 
 def test_partial_install_is_lazy_and_corrupt_files_never_load(tmp_path, monkeypatch):
     pytest.importorskip('torch')
-    from probe_em import model_catalog
     from saem2 import predictor
 
     root = install(tmp_path / 'emneuron_runs', 'P2')
@@ -53,7 +57,7 @@ def test_partial_install_is_lazy_and_corrupt_files_never_load(tmp_path, monkeypa
         p2.predict_section(raw, [[2, 5]], [0])
     with pytest.raises(ValueError, match='checksum mismatch.*P2'):
         p2.predict_section(raw, [[2, 5]], [1])
-    monkeypatch.setattr(model_catalog, 'file_digest', lambda _: DECODERS['P2'].sha256)
+    monkeypatch.setattr(weights, 'digest', lambda _: DECODERS['P2'].sha256)
     with pytest.raises(ValueError, match='checksum mismatch.*sam_hq'):
         p2.predict_section(raw, [[2, 5]], [1])
     assert not models.images.heads and models.images.predictor is None
@@ -108,14 +112,13 @@ def test_section_and_nucleus_models_stay_distinct(tmp_path):
 
 def test_shared_backbone_and_saved_decoder_identity(tmp_path, monkeypatch):
     pytest.importorskip('torch')
-    from probe_em.emneuron_models import EMNeuronImages
     from repro.savem3 import export_teacher
     from saem2 import predictor
 
     models = WindowModels(emneuron_dir=install(tmp_path, *DECODERS), device='cpu')
     log = []
     paths = {v.path: k for k, v in DECODERS.items()}
-    monkeypatch.setattr(EMNeuronImages, '_checked', lambda self, item: item.path)
+    monkeypatch.setattr(Checkpoints, 'checked', lambda self, key: self.records[key].path)
 
     class Fake:
         def __init__(self, encoder, decoder, kind, device):
@@ -158,16 +161,25 @@ def test_real_fishx_section_matches_all_packaged_decoders():
     folder = Path(os.environ['PROBE_EM_EMNEURON_DIR'])
     models = WindowModels(emneuron_dir=folder, device=os.environ.get('SAVEM3_TEST_DEVICE', 'cpu'))
     assert set(IMAGE_PRESETS).issubset(models.labels)
-    image = np.repeat(np.load(folder / 'section.npy', allow_pickle=False)[..., None], 3, axis=2)
+    from repro.emneuron.example import example
+    image = np.repeat(example()[0][..., None], 3, axis=2)
+    reference = Path(os.environ.get('PROBE_EM_EMNEURON_REFERENCE', folder))
+    # Reference mask areas for the same prompts on neuron 30001 at z = 1117.
+    areas = {'recommended': (982, 13586, 17129), 'profile': (20173, 21632, 21986),
+             'specialist': (992, 12789, 16097), 'signed': (992, 15334, 13581)}
     points = [[346, 98], [339, 170], [386, 65], [401, 202], [261, 94], [241, 113]]
     labels = [1, 1, 1, 0, 0, 0]
     for key in IMAGE_PRESETS:
         model = models.get(key)
-        with np.load(folder / 'metadata' / key.removeprefix('saem2-') / 'reference.npz') as ref:
-            for name, count in [('point', 1), ('positives', 3), ('corrected', 6), ('point', 1)]:
-                mask, meta = model.predict_section(image, points[:count], labels[:count])
-                iou = (mask & ref[name]).sum() / (mask | ref[name]).sum()
-                assert iou > .99, (key, name, iou)
-                if key == 'saem2-signed':
-                    assert meta['active_decoder'] == ('ZF2_contrast' if count == 1 else 'C1')
+        preset = key.removeprefix('saem2-')
+        path = reference / 'metadata' / preset / 'reference.npz'
+        for name, count, index in [('point', 1, 0), ('positives', 3, 1), ('corrected', 6, 2), ('point', 1, 0)]:
+            mask, meta = model.predict_section(image, points[:count], labels[:count])
+            assert mask.sum() == pytest.approx(areas[preset][index], rel=.01), (key, name)
+            if path.exists() or 'PROBE_EM_EMNEURON_REFERENCE' in os.environ:
+                with np.load(path, allow_pickle=False) as ref:
+                    iou = (mask & ref[name]).sum() / (mask | ref[name]).sum()
+                    assert iou > .99, (key, name, iou)
+            if key == 'saem2-signed':
+                assert meta['active_decoder'] == ('ZF2_contrast' if count == 1 else 'C1')
     assert set(models.images.heads) == set(DECODERS)

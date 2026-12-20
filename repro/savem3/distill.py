@@ -211,7 +211,9 @@ def main():
     inference = sub.add_parser('infer')
     inference.add_argument('--raw', required=True)
     inference.add_argument('--raw-key', default='main', help='Use raw for an aligned teacher bundle')
-    inference.add_argument('--checkpoint', required=True)
+    weights = inference.add_mutually_exclusive_group(required=True)
+    weights.add_argument('--checkpoint', help='Custom student checkpoint')
+    weights.add_argument('--models', help='Extracted SAvEM3-models directory for verified EMNeuron inference')
     inference.add_argument('--output', required=True)
     inference.add_argument('--overlap', type=int, nargs=3, default=[4, 32, 32])
     inference.add_argument('--channels-last-3d', action='store_true',
@@ -223,11 +225,20 @@ def main():
     if args.command == 'train':
         train(args)
     else:
+        if args.models:
+            from repro.emneuron.weights import Checkpoints
+
+            if Path(args.output).exists():
+                parser.error('Choose a new output file for EMNeuron inference')
+            try:
+                args.checkpoint = Checkpoints(args.models).checked('SAvEM3')
+            except (ValueError, OSError) as error:
+                parser.error(str(error))
         device = resolve_device(args.device)
         model = build_student().to(device)
         if args.channels_last_3d:
             model.to(memory_format=torch.channels_last_3d)
-        state = torch.load(args.checkpoint, map_location='cpu', weights_only=False)
+        state = torch.load(args.checkpoint, map_location='cpu', weights_only=bool(args.models))
         weights = state.get('model', state.get('model_weights', state))
         model.load_state_dict({key.removeprefix('module.'): value for key, value in weights.items()}, strict=True)
         output = predict_volume(model, load_volume(args.raw, args.raw_key), args.patch, args.overlap, device)

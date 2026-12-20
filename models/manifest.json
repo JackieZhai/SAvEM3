@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "encoder": {
+    "file": "sam_hq_vit_h.pth",
+    "sha256": "a7ac14a085326d9fa6199c8c698c4f0e7280afdbb974d2c4660ec60877b45e35",
+    "bytes": 2570940653
+  },
+  "models": {
+    "J4_refined": {
+      "file": "saem2-j4.pth",
+      "task": "EMNeuron sections",
+      "preset": "recommended",
+      "requires": [
+        "encoder"
+      ],
+      "step": 14792,
+      "bytes": 23322326,
+      "sha256": "78481f2a79b467850bae9c6410ec5600905b80a736e87aecdd7e5cbb340dde11"
+    },
+    "P2": {
+      "file": "saem2-p2.pth",
+      "task": "Fish-X LC profiles",
+      "preset": "profile",
+      "requires": [
+        "encoder"
+      ],
+      "step": 2800,
+      "bytes": 23322134,
+      "sha256": "e6806dda950469c369e30bbae557e9f388767617bf599360dd535e89b3a6dec5"
+    },
+    "ZF2_contrast": {
+      "file": "saem2-zf2.pth",
+      "task": "MiRA-ZF outlines and first prompt in signed mode",
+      "preset": "specialist",
+      "requires": [
+        "encoder"
+      ],
+      "step": 2800,
+      "bytes": 23321750,
+      "sha256": "817fcdee1415574768a22e8423027131835543a4d7899b9e38897287afd98445"
+    },
+    "C1": {
+      "file": "saem2-c1.pth",
+      "task": "Corrections with ZF2",
+      "preset": "signed",
+      "requires": [
+        "encoder",
+        "ZF2_contrast"
+      ],
+      "step": 1400,
+      "bytes": 23322070,
+      "sha256": "88c2326010f1defa22e29a1010e3583e33521f3ad996110f18f5af07c20ad0f9"
+    },
+    "SAvEM3": {
+      "file": "savem3-emneuron.pt",
+      "task": "EMNeuron membrane probabilities",
+      "requires": [],
+      "step": 135000,
+      "bytes": 26967809,
+      "sha256": "2bd81ae0e98f8bc9842019ddec05201e347e3685ddaf5a512c7ab2816a1a191e"
+    }
+  }
+}

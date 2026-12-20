@@ -6,6 +6,7 @@ import sys
 import threading
 import webbrowser
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # Shared SAEM² and SAvEM³ packages
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from probe_em.fish_x_lc_ne import DATASET_NAME, prepare_dataset, review_folder
 from probe_em.emneuron_models import IMAGE_PRESETS
@@ -26,7 +27,7 @@ def main(argv=None):
     parser.add_argument('--model', choices=[*PRESETS, *IMAGE_PRESETS, 'microsam2', 'sam2'],
                         help='Initial prediction model (default: MicroSAM2 Tiny). A checkpoint alone selects local SAM2.')
     parser.add_argument('--emneuron-dir', type=Path,
-                        help='Add local SAEM² section models from EMNeuron-Recommended or emneuron_runs')
+                        help='Enable SAEM² section prediction with the extracted SAvEM3-models directory')
     parser.add_argument('--model-dir', type=Path, help='Model cache (default: ~/.cache/probe-em/models)')
     parser.add_argument('--checkpoint', help='Use a local checkpoint instead of downloading weights')
     parser.add_argument('--model-config', help='Hydra config for a custom SAM2 checkpoint')
@@ -208,7 +209,7 @@ def main(argv=None):
                                   dataset_name=DATASET_NAME if supplied_dataset else None)
     server, url = serve_windows(collection, args.bind, args.port, volumes=volumes)
     (output/'viewer_url.txt').write_text(url+'\n')
-    print(f'SAEM²-SAEvM³ window browser: {url}', flush=True)
+    print(f'SAEM² and SAvEM³ window browser: {url}', flush=True)
     collection.request(initial)
     if args.open:
         webbrowser.open(url)
