@@ -119,7 +119,7 @@ generalization to another animal.
 | [HQ-SAM](https://github.com/SysCV/sam-hq) | Frozen ViT-H encoder for SAEM² | [Ke et al., NeurIPS 2023](../README.md#hq-sam) |
 | [EMNeuron](https://huggingface.co/datasets/yanchaoz/EMNeuron/tree/62df92b933550cc2a5d3849fe8543191c356f2d4) | Labeled and validation volumes, including vEM2 MiRA-ZF | [Zhang et al., MICCAI 2024](../README.md#segneuron-and-emneuron) |
 | [Fish-X LC-NE Test](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test/tree/dc865fafecbe83e28b52932459cc9d3a20c6ddfc) | Evaluation volumes and LC labels | [Li et al., bioRxiv v4](../README.md#fish-x-and-mira-zf) |
-| [Fish-X demo windows](../probe-em/examples/fish_x_lc_ne/manifest.json) | Bundled inference examples | [Dataset revision](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test/tree/c3ff6553e4c97ad6b7adf6741d696d130d819a85) |
+| [Fish-X demo windows](../probe-em/examples/fish_x_lc_ne/manifest.json) | Bundled inference examples | [Dataset revision](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test/tree/da7559487a4161f1e6acdda8998dff56fe280849) |
 
 For the model architecture, cite the [SAvEM³ paper](../README.md#citation).
 The EMNeuron and zebrafish scores on this page describe these trained weights

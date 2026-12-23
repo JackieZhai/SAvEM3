@@ -1,4 +1,4 @@
-# <img src="probe-em/probe_em/saem.svg" width="40" height="40" align="middle" alt="">&nbsp;SAEM² and SAvEM³
+# <img src="probe-em/probe_em/saem.svg" width="38" height="38" align="top" alt="">&nbsp;&thinsp;SAEM² and SAvEM³
 
 Segment neurons in electron microscopy images, predict membranes in 3D volumes
 and review tracing results in Neuroglancer. This repository implements

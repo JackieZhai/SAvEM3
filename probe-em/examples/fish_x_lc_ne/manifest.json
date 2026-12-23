@@ -2,7 +2,7 @@
   "name": "Fish-X LC-NE Test",
   "license": "Apache-2.0",
   "source_repository": "JackieZhai/Fish-X_LC-NE_Test",
-  "source_revision": "c3ff6553e4c97ad6b7adf6741d696d130d819a85",
+  "source_revision": "da7559487a4161f1e6acdda8998dff56fe280849",
   "archives": [
     {
       "file": "neuron_30003.zip",
