@@ -54,7 +54,7 @@ The SAM2 checkpoint must match `sam2_hiera_t.yaml`. Use `cpu`, `mps` or
 | --- | --- |
 | `SAVEM3_SOFIMA_PYTHON` | Run the isolated SOFIMA integration test with this Python executable |
 | `SAVEM3_SECURITY_VALIDATE_RUNTIME=1` | Compare Torch and torchvision with the pinned versions |
-| `PROBE_EM_EMNEURON_REFERENCE` | Compare predicted masks against optional `metadata/<preset>/neuron_30003_z485.npz` files containing `point`, `positives`, `corrected` and `box` masks |
+| `PROBE_EM_EMNEURON_REFERENCE` | Compare predicted masks against optional `metadata/<preset>/neuron_30003_z212.npz` files containing `point`, `positives`, `corrected` and `box` masks |
 
 ELF and WaterZ checks require the [postprocessing environment](../repro/env/README.md).
 See [dependencies](DEPENDENCIES.md) for the optional ONNX and alignment packages.

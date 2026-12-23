@@ -81,7 +81,6 @@ def restore_starter_view(session, saved):
     if saved is None:
         return False
     import neuroglancer
-    from probe_em.interactive import POINT_LAYERS
     session.propagation_range = list(saved['propagation_range'])
     with session.viewer.txn() as state:
         position = saved['position_native_xyz']
@@ -93,12 +92,14 @@ def restore_starter_view(session, saved):
         for key, attribute in properties.items():
             if key in saved['view']:
                 setattr(state, attribute, saved['view'][key])
-        for label, name in POINT_LAYERS.items():
+        for label, name in session.point_layers.items():
             annotations = [a for a in saved['active_annotations'] if a['label'] == label]
+            if not annotations:
+                continue
             points = np.asarray([a['point'] for a in annotations], float).reshape(-1, 3)
-            if len(points) and session.mode['aligned']:
+            if session.mode['aligned']:
                 points = map_points(session.field, points)
-            state.layers[name].annotations = [neuroglancer.PointAnnotation(
+            session.prompt_layer(state, name).annotations = [neuroglancer.PointAnnotation(
                 id=a['id'], point=p, description=a.get('description', '')) for a, p in zip(annotations, points)]
         properties = {'visible': 'visible', 'segments': 'segments', 'segmentColors': 'segment_colors',
                       'selectedAlpha': 'selected_alpha', 'objectAlpha': 'object_alpha',

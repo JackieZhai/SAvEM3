@@ -50,6 +50,54 @@ def test_switching_preserves_state_and_deduplicates_loading_requests():
         release.set(); collection.close()
 
 
+def test_linked_overviews_exchange_only_the_physical_center():
+    ng = pytest.importorskip('neuroglancer')
+    windows = [dict(kind='overview', position_group='lc', name='overview'),
+               dict(kind='roi', name='process'),
+               dict(kind='overview', position_group='lc', name='nuclei', review_mode='nuclei'),
+               dict(kind='overview', position_group='other', name='other')]
+
+    def build(index, item):
+        viewer = ng.Viewer()
+        with viewer.txn() as state:
+            state.dimensions = ng.CoordinateSpace(names=['x', 'y', 'z'], units='nm',
+                                                  scales=[32, 32, 30] if index == 2 else [8, 8, 30])
+            state.position = [6446.5, 622.5, 212.5] if index == 0 else [99, 150, 7]
+            state.cross_section_scale = 1 + index
+            state.projection_scale = 100 + index
+            state.layers['raw'] = ng.ImageLayer(source='precomputed://file:///raw')
+            state.layers['raw'].visible = index != 2
+        return viewer
+
+    collection = WindowCollection(windows, build)
+    try:
+        for index in range(len(windows)):
+            collection.request(index)
+            collection.futures[index].result(timeout=5)
+        assert collection.request(0)['position_group'] == collection.request(2)['position_group'] == 'lc'
+        assert 'position_group' not in collection.request(1)
+        overview, local, nuclei, other = (collection.viewers[i] for i in range(4))
+        before = nuclei.state.to_json()
+        collection.review_action(2, 'sync-position', {'source': 0})
+        assert nuclei.state.to_json() == {**before, 'position': [1611.625, 155.625, 212.5]}
+
+        # A browser can report a newer position than the last uploaded state.
+        before = overview.state.to_json()
+        collection.review_action(0, 'sync-position', {'source': 2, 'position': [750.375, 1366.125, 874.5]})
+        assert overview.state.to_json() == {**before, 'position': [3001.5, 5464.5, 874.5]}
+        for index in (1, 3):
+            with pytest.raises(ValueError, match='share a position'):
+                collection.review_action(index, 'sync-position', {'source': 0})
+        for payload in (None, {'source': False}, {'source': 0}, {'source': 2, 'position': [1, 2]},
+                        {'source': 2, 'position': [1, 2, float('nan')]},
+                        {'source': 2, 'position': [1e38, 2, 3]}):
+            with pytest.raises(ValueError):
+                collection.review_action(0, 'sync-position', payload)
+        assert list(local.state.position) == list(other.state.position) == [99, 150, 7]
+    finally:
+        collection.close()
+
+
 def test_review_buttons_route_to_the_loaded_window_and_require_json():
     invoked = []
     session = SimpleNamespace(lock=threading.RLock(), future=None, merge_pending=None, close=lambda: None)

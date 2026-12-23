@@ -80,9 +80,13 @@ def test_saved_test_windows_must_match_native_roi_geometry(tmp_path):
     windows = [item, dict(name='Neuron A', seed=30003, local_dir=tmp_path/'roi')]
     viewer, _ = build_overview(item, windows, None, info(kind='segmentation'), None, 'lc')
     payload = viewer.state.layers['test_windows'].layer.to_json()
-    payload['annotations'][0]['pointA'][0] += 1
+    payload['annotationColor'] = '#ffcb52'
     path = tmp_path/'boxes.json';path.write_text(json.dumps(payload))
     item['test_windows_path'] = str(path)
+    restored, _ = build_overview(item, windows, None, info(kind='segmentation'), None, 'lc')
+    assert restored.state.layers['test_windows'].annotation_color == '#39f56b'
+    payload['annotations'][0]['pointA'][0] += 1
+    path.write_text(json.dumps(payload))
     with pytest.raises(ValueError, match='do not match'):
         build_overview(item, windows, None, info(kind='segmentation'), None, 'lc')
 

@@ -5,6 +5,7 @@ import numpy as np
 from test_interactive import action, enable_refinement, point, session
 from test_interactive_propagation import video_stub
 from probe_em.demo_alignment import map_points
+from probe_em.interactive import NEGATIVE_POINT_COLOR
 from probe_em.review_objects import ReviewObjects, layer_name
 
 
@@ -27,6 +28,7 @@ def test_new_object_keeps_masks_and_both_point_layers_with_independent_history(s
     original_ids = {a.id for name in ('positive_points', 'negative_points')
                     for a in session.viewer.state.layers[name].annotations}
     first_color = session.viewer.state.layers['sam_preview'].segment_colors['1']
+    assert session.viewer.state.layers['negative_points'].annotation_color == NEGATIVE_POINT_COLOR
     assert status(session).count('Y:') == 1
     action(session, 'prompt-clear')
     assert len(session.review_objects.objects) == 1
@@ -35,8 +37,10 @@ def test_new_object_keeps_masks_and_both_point_layers_with_independent_history(s
     kept_ids = {a.id for name in ('sam_object_001_positive_points', 'sam_object_001_negative_points')
                 for a in state.layers[name].annotations}
     assert kept_ids == original_ids
-    assert not list(state.layers['positive_points'].annotations)
-    assert not list(state.layers['negative_points'].annotations)
+    assert state.layers['sam_object_001_negative_points'].annotation_color == NEGATIVE_POINT_COLOR
+    assert state.layers['sam_object_001_positive_points'].annotation_color == first_color
+    assert 'positive_points' not in state.layers
+    assert 'negative_points' not in state.layers
     assert not session.image_history
     second = predict(session, [112, 210, 301])
     assert inputs[-1] is None and session.model.calls[-1][1].shape == (1, 2)
@@ -116,7 +120,8 @@ def test_final_acceptance_requires_two_confirmations_and_keeps_every_object(sess
         assert 'sam_object_001_positive_points' in viewer.state.layers
         assert 'sam_object_001_negative_points' not in viewer.state.layers
         assert len(viewer.state.layers['sam_object_002_negative_points'].annotations) == 1
-        assert 'negative_points' in viewer.state.layers
+        assert 'negative_points' not in viewer.state.layers
+        assert viewer.state.layers['sam_object_002_negative_points'].annotation_color == NEGATIVE_POINT_COLOR
         np.testing.assert_array_equal(reopened.review_objects.final['mask'], expected)
     finally:
         reopened.close()

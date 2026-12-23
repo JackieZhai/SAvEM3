@@ -139,12 +139,12 @@ python probe-em/scripts/demo_windows.py \
 
 python probe-em/scripts/benchmark_sam2_runtime.py \
   --local-dir .cache/fish-x-review/dataset/process_windows/neuron_30003/cache \
-  --point 7788 4321 516 --model microsam2-tiny --device cpu \
+  --point 6446 622 212 --model microsam2-tiny --device cpu \
   --runtime torch --output-dir .cache/bench-torch
 
 python probe-em/scripts/benchmark_sam2_runtime.py \
   --local-dir .cache/fish-x-review/dataset/process_windows/neuron_30003/cache \
-  --point 7788 4321 516 --model microsam2-tiny --device cpu \
+  --point 6446 622 212 --model microsam2-tiny --device cpu \
   --runtime auto --reference .cache/bench-torch --output-dir .cache/bench-auto
 ```
 

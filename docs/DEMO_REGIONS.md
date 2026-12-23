@@ -1,32 +1,42 @@
 # Fish-X LC-NE Test windows
 
-The three process windows are bundled in
-[`probe-em/examples/fish_x_lc_ne/`](../probe-em/examples/fish_x_lc_ne/README.md)
-and also included in the [Fish-X LC-NE Test release](LC_NE_TEST.md).
-Each contains a 512 x 512 x 63 raw
-cutout at 8 x 8 x 30 nm, instance labels, a binary target mask, and a local
-realignment field. Coordinates refer to the cropped, SOFIMA-aligned dataset.
+Each [bundled window](../probe-em/examples/fish_x_lc_ne/README.md) follows one
+distal LC process through 63 sections. The entire window lies at least 30 µm
+from the corresponding soma center. Start with **window 2** for a gently
+sloping process. **Window 1** is harder because the process bends and
+travels 3.2 µm across the XY plane. **Window 3** shows a broad process
+that crosses the left edge of the crop.
 
-| Neuron | Approximate distance from soma (µm) | XYZ voxel offset | Inclusive Z range |
-| --- | ---: | --- | --- |
-| 30003 | 23.2 | 7532, 4067, 485 | 485-547 |
-| 30004 | 29.9 | 8228, 4873, 149 | 149-211 |
-| 30005 | 38.0 | 4242, 1919, 1045 | 1045-1107 |
+| Window | LC neuron | Native XYZ origin | Z range (inclusive) | Overview box | Box Z | Nearest edge to soma (µm) | Angle to Z |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: |
+| 1 | 30003 | 6124, 400, 181 | 181–243 | 221 | 212 | 39.68 | 66.2° |
+| 2 | 30004 | 1008, 4380, 1032 | 1032–1094 | 460 | 1041 | 34.79 | 18.6° |
+| 3 | 30005 | 4242, 1919, 1045 | 1045–1107 | 575 | 1094 | 35.01 | 42.3° |
 
-All three use the same local alignment method and parameters, with a separate
-field fitted to each region. The fields preserve the whole-volume coordinate
-trend and fix each window's middle section. See [local realignment](../probe-em/docs/alignment.md).
+Coordinates refer to the [Fish-X LC-NE Test](LC_NE_TEST.md) grid at
+8 × 8 × 30 nm. Each window spans 512 × 512 × 63 voxels. Distance is the
+shortest straight-line distance from the soma center to the window. The
+angle uses a linear fit to the XY centroids of the reference mask across
+sections, with all coordinates expressed in nanometres.
 
-`--dataset examples` starts at the bundled lc overview, with neuron meshes and
-one `test_windows` box per process. Select a box by neuron ID in the window selector.
-`--dataset full --data-root PATH` adds whole-volume raw images, `lcpre` and `lcsyn`
-to the overview after downloading and extracting the full volumes from Hugging Face.
-The [window guide](../probe-em/README_windows.md)
-contains the launch command. The supplied masks are reference annotations;
-interactive predictions are saved separately.
+Each window intersects exactly one saved box and no point prompts. The
+overview retains box 575 in full. Its local copy in window 3 starts at
+X = 4242, the left edge of the crop, instead of X = 4097.
 
+## Compare a process with its reference
+
+1. [Open the demo](../probe-em/README_windows.md#start-the-fish-x-lc-ne-test-demo).
+   In the overview, choose **1**, **2** or **3** next to **Locate window**.
+2. Select **Overlay** to compare the prediction with the pink `lc_GT` mask.
+   Use **D/F** to step through adjacent sections and **Fit** to zoom out.
+3. Choose the corresponding **Test window** in the top selector. The saved
+   `sam_object_001` is the native crop of `saem2_prediction`. Its box is
+   in `saem2_boxes`. The binary `ground_truth` layer is the
+   corresponding crop of `lc_GT`.
+4. Press **R** to switch between local realignment and the original overview
+   coordinates. All three windows use the same [local realignment](../probe-em/docs/alignment.md)
+   settings. Each field fixes the middle section and preserves the global trend.
 
 The [prediction example](EMNEURON_INFERENCE.md#example-inputs) extracts
-the first section of window 30003 and a 30-section crop. These three windows
-are useful for review. The [model comparison](../models/README.md#zebrafish)
-uses a separate depth sample with spatial exclusions.
+the section containing box 221 and a 30-section crop. For model comparisons,
+see the [separate evaluation sample](../models/README.md#zebrafish).

@@ -1,9 +1,37 @@
 # Neuroglancer test windows
 
-Use **Previous**, **Next** or the window selector in the **SAEM² and SAvEM³** toolbar
+Use **Previous**, **Next** or the window selector in the top toolbar
 to switch views. In an interactive view, choose the [prediction model](#prediction-models)
 next to **Next**. **Open in tab** opens the current view separately. Click the
 status text on the right to see prediction and local realignment details.
+
+## Inspect the saved overview tracing
+
+**Fish-X LC-NE Test overview** opens with one SAEM² prediction for processes
+at least 30 µm from the soma center of each neuron, IDs 30001–30005. Both
+`examples` and `full` include this tracing. The process windows keep their
+own editable reviews.
+
+| Control | What it shows |
+| --- | --- |
+| **Prediction** | The saved `saem2_prediction` labels and meshes, colored by neuron |
+| **lc_GT** | Ground truth in pink, restricted to the tested processes at least 30 µm from each soma center |
+| **Overlay** | The prediction with translucent `lc_GT` labels |
+| **Full LC** | The five complete `lc` neurons in the prediction colors, including proximal processes |
+| **lcpre** and **lcsyn** | Toggle each label volume and its 3D meshes independently. Both start hidden. |
+| **688 boxes** and **2 points** | Independent visibility controls for the saved annotation layers |
+| **Locate a prompt** | Center the XY section and 3D view on one saved input. Use the arrows to step through prompts and **Fit** to return to the overview. |
+| **Locate window** | Choose **1**, **2** or **3** to center the overview on the saved box that intersects the corresponding green window. |
+
+Choose **Overlay**, then **Locate window** → **1** to compare the
+prediction with `lc_GT` at **LC 30003 · box 221 · z 212**. To inspect the
+same box with local realignment, select **Test window 1 (LC 30003)** in
+the top toolbar. In `examples`, raw EM is available in all three windows.
+The `full` option provides raw EM at every saved prompt.
+The overview keeps the 688 original boxes in `saem2_boxes` and the two
+positive points in `saem2_points`. Each process window opens with one
+`saem2_boxes` annotation. New input has its own layer for the active model.
+The [interactive guide](README_interactive.md) explains how to add corrections.
 
 ## Trace a neuron
 
@@ -42,7 +70,8 @@ starts with MicroSAM2 Tiny.
 The repository includes the full `lc` segmentation and meshes, the three
 `test_windows` bounding boxes, and all three process examples with their labels
 and local fields in [examples/fish_x_lc_ne/](examples/fish_x_lc_ne/). The bundle
-totals about 115.5 MiB. No dataset download or Hugging Face login is needed.
+totals about 156 MiB, including the `lcpre` and `lcsyn` segmentations and
+meshes. No dataset download or Hugging Face login is needed.
 The launcher extracts and caches the data automatically.
 
 ```bash
@@ -52,12 +81,26 @@ python probe-em/scripts/demo_windows.py \
 ```
 
 Omitting `--dataset` also selects `examples`. It starts at
-**Fish-X LC-NE Test overview** with `lc`, `test_windows` and the three
-native raw patches. Only prompts inside one yellow box have raw data in
-this mode. Select a process window for a closer view with local realignment.
+**Fish-X LC-NE Test overview** with the saved tracing, `lc`, `test_windows`
+and three native raw patches. New predictions require a position inside
+one of the three green `test_windows` boxes. Each box has the same name as
+its page in the selector. The saved SAEM² prompt boxes are pale yellow.
 
-Fresh directories load [six P2 traces](examples/fish_x_lc_ne/README.md)
-with 16 points and 7 boxes. **Show nuclei** displays a read-only overlay
+| Process window | Native Z range | Overview box | Opening section |
+| --- | ---: | ---: | ---: |
+| Test window 1 (LC 30003) | 181–243 | 221 | 212 |
+| Test window 2 (LC 30004) | 1032–1094 | 460 | 1041 |
+| Test window 3 (LC 30005) | 1045–1107 | 575 | 1094 |
+
+All three [windows](../docs/DEMO_REGIONS.md) lie more than 30 µm from
+their respective soma centers. Each follows one process through 63 sections.
+A fresh review starts with [one saved object and one box](examples/fish_x_lc_ne/README.md#neuron-traces)
+per window. The prediction and reference come directly from the overview.
+Try window 2 for a gently sloping process and window 1 for a sharper bend.
+In window 3, the local copy of box 575 ends at the left edge of the crop.
+Use **R** to toggle local realignment for the raw image, labels and box together.
+
+**Show nuclei** displays a read-only overlay
 of 600 centers and 599 labels. You can show or hide the overlay while its
 four segmentation scales and multiresolution meshes build locally on first use. Existing reviews take priority.
 Use `--no-starter-session` with a new `--output-dir` to open a blank review.
@@ -74,13 +117,17 @@ python probe-em/scripts/demo_windows.py \
   --output-dir .cache/fish-x-review --open
 ```
 
-This starts at **Fish-X LC-NE Test overview**, followed by the same three bundled
-examples. Keep the Python server running while using any option.
+This opens **Fish-X LC-NE Test overview**. The selector also includes the
+three bundled examples and **Fish-X LC-NE Test nuclei**. Switch between
+overview and nuclei to visit the same physical point. The viewer converts
+XY coordinates between grids and keeps the same section. Each view retains
+its zoom, layer visibility and review. The three process windows keep
+independent positions.
 
-The full overview shows the whole cropped dataset, neuron meshes, and named boxes
-for the three process windows. The `lcpre` and `lcsyn` label layers are
-available only in the full overview and start hidden. Click a layer tab to change its visibility.
-The whole raw volume is available for tracing. The overview saves individual
+The full overview adds whole-volume raw images for tracing. Both neuron
+overviews support `lcpre` and `lcsyn`. Their 29 and 800 segments have meshes
+computed at 32 × 32 × 30 nm. The nucleus view and the local process windows
+omit both layers. The overview saves individual
 crops on the 8 × 8 × 30 nm grid. Each trace uses a 512 × 512 XY crop around
 its prompts. Keep the target and all prompts within that crop. Use separate
 objects for distant regions. **Show nuclei** toggles the bundled example.
@@ -89,11 +136,12 @@ Each process window loads its supplied local field. **R** toggles local
 realignment. **D/F** moves through Z, including while dragging. **P/N** adds
 positive/negative points, **I** predicts a section, and **V** propagates through
 the range set with **B/E**. See [interactive controls](README_interactive.md).
-`ground_truth` uses neutral gray (`#b0b0b0`), distinct from the first five object colors.
+In a process window, `ground_truth` uses neutral gray (`#b0b0b0`), distinct from the first five object colors.
 
 ### 3. Nucleus segmentation on the overview
 
-Use the extracted raw volume with `--dataset nuclei`.
+Select **Fish-X LC-NE Test nuclei** in the full demo. To start directly
+in this view with only the raw volume, use `--dataset nuclei`.
 
 ```bash
 python probe-em/scripts/demo_windows.py \
@@ -235,7 +283,10 @@ confirmed masks. Interrupted jobs restart automatically unless you launch with
 
 Process predictions and acceptance records in all dataset modes are stored under
 `OUTPUT/neuron_30003/interactive/` through `OUTPUT/neuron_30005/interactive/`.
-Reusing the output directory preserves saved process objects when changing modes.
+Reusing the output directory preserves saved objects when changing modes.
+If the directory already holds a different crop of the same neuron, the
+launcher keeps that review and places the new one under
+`OUTPUT/neuron_<ID>/region_<X>_<Y>_<Z>/interactive/`, using the native origin.
 Full and patch-only overview traces use separate review folders under
 `OUTPUT/overview/`. Nucleus reviews use `OUTPUT/nuclei/interactive/`. Bundled data are cached under
 `OUTPUT/dataset/`. To prepare them

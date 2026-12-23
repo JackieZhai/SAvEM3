@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SAEM² and SAvEM³</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="saem.svg?v=3">
 <style>
   :root { color-scheme:dark; font:12px Arial,sans-serif; background:#11151a; color:#edf2f7; }
   body { margin:0; height:100vh; display:flex; flex-direction:column; }
@@ -14,6 +15,17 @@
   button[aria-pressed=true] { border-color:#53b99b; background:#174438; color:#aff0d9; }
   button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible { outline:2px solid #7ad6cd; outline-offset:1px; }
   select { width:150px; } a { text-decoration:none; white-space:nowrap; }
+  #overview-example { display:flex; align-items:center; gap:5px; padding:3px 7px; background:#161f29;
+    border-bottom:1px solid #364451; flex-wrap:wrap; }
+  #overview-example strong { color:#b5c8de; font-weight:normal; }
+  #overview-example button,#overview-example select { height:22px; }
+  #overview-example [data-view="truth"][aria-pressed=true] { border-color:#ed719e; background:#53293f; color:#ffbdd7; }
+  #overview-example .divider { height:15px; border-left:1px solid #455464; margin:0 3px; }
+  #example-prompt { width:211px; }
+  #window-prompts { display:flex; align-items:center; gap:4px; white-space:nowrap; }
+  #window-prompts button { min-width:24px; padding:0 5px; }
+  #example-context { color:#b8c5d6; font-size:11px; }
+  #window { width:auto; max-width:100%; flex:none; }
   #model { width:auto; flex-shrink:0; }
   #neuron-tools { display:flex; gap:4px; }
   #model { max-width:192px; }
@@ -57,7 +69,7 @@
   @media (max-width:1250px) { #status { padding-left:0; } #status-detail { top:59px; } }
 </style>
 <header>
-  <strong>SAEM² and SAvEM³</strong>
+  <img src="saem.svg?v=3" alt="EM² and vEM³" width="24" height="24">
   <button id="previous" type="button" aria-label="Previous test window" title="Previous window">Previous</button>
   <select id="window" aria-label="Test window"></select>
   <button id="next" type="button" aria-label="Next test window" title="Next window">Next</button>
@@ -103,6 +115,25 @@
     <span id="status-line-1">Loading window list…</span><span id="status-line-2">D/F: slices · P/N: points · I: predict · V: propagate</span>
   </button>
 </header>
+<section id="overview-example" aria-label="Saved process tracing" hidden>
+  <strong>SAEM² · distal LC</strong>
+  <button type="button" data-view="prediction">Prediction</button>
+  <button type="button" data-view="truth" title="Ground truth for the tested processes, at least 30 µm from each soma center">lc_GT</button>
+  <button type="button" data-view="overlay" title="Overlay the tested lc_GT segments in pink on the prediction">Overlay</button>
+  <button type="button" data-view="lc" title="Show complete LC neurons, including somata and proximal processes">Full LC</button>
+  <span class="divider"></span>
+  <button type="button" data-context="lcpre" title="Show or hide lcpre labels and meshes" hidden>lcpre</button>
+  <button type="button" data-context="lcsyn" title="Show or hide lcsyn labels and meshes" hidden>lcsyn</button>
+  <button type="button" data-marks="boxes" title="Toggle saved bounding boxes">Boxes</button>
+  <button type="button" data-marks="points" title="Toggle saved positive points">Points</button>
+  <span class="divider"></span>
+  <button type="button" id="example-prev" aria-label="Previous saved prompt">‹</button>
+  <select id="example-prompt" aria-label="Locate a saved prompt"></select>
+  <button type="button" id="example-next" aria-label="Next saved prompt">›</button>
+  <button type="button" id="example-fit" title="Return to the overview">Fit</button>
+  <span id="window-prompts" role="group" aria-label="Locate a test window in the overview" hidden></span>
+  <span id="example-context"></span>
+</section>
 <aside id="status-detail" hidden><pre id="status-text"></pre></aside>
 <main>
   <iframe id="viewer" title="Neuroglancer test window" allow="fullscreen" referrerpolicy="origin"></iframe>
@@ -128,11 +159,74 @@
   const model=document.querySelector('#model');
   const neuronTools=document.querySelector('#neuron-tools');
   const exampleNuclei=document.querySelector('#example-nuclei');
+  const exampleBar=document.querySelector('#overview-example');
+  const promptMenu=document.querySelector('#example-prompt');
+  const windowPrompts=document.querySelector('#window-prompts');
+  function loadExampleMenu(prompts,windows={}) {
+    promptMenu.replaceChildren();
+    windowPrompts.replaceChildren();
+    windowPrompts.hidden=true;
+    if(!prompts)return;
+    promptMenu.add(new Option('Locate a prompt ('+prompts.length+')','0'));
+    prompts.forEach((text,i)=>promptMenu.add(new Option(text,String(i+1))));
+    for(const [index,focus] of Object.entries(windows)){
+      if(windowPrompts.hidden){
+        windowPrompts.hidden=false;
+        windowPrompts.append('Locate window');
+      }
+      const button=document.createElement('button');
+      button.type='button';
+      button.value=String(focus);
+      button.textContent=index;
+      button.title='Locate test window '+index+' in this overview · '+prompts[focus-1];
+      button.setAttribute('aria-label',button.title);
+      button.onclick=()=>updateExample({focus});
+      windowPrompts.append(button);
+    }
+  }
+  function showExample(example) {
+    exampleBar.hidden=!example;
+    if(!example)return;
+    for(const button of exampleBar.querySelectorAll('[data-view]'))
+      button.setAttribute('aria-pressed',String(button.dataset.view===example.view));
+    for(const button of exampleBar.querySelectorAll('[data-context]')){
+      const visible=example.context?.[button.dataset.context];
+      button.hidden=visible===undefined;
+      button.setAttribute('aria-pressed',String(!!visible));
+    }
+    for(const button of exampleBar.querySelectorAll('[data-marks]')){
+      const key=button.dataset.marks;
+      button.setAttribute('aria-pressed',String(example[key]));
+      button.textContent=example.counts[key]+' '+key;
+    }
+    if(Number(promptMenu.value)!==example.focus)promptMenu.value=String(example.focus);
+    for(const button of windowPrompts.querySelectorAll('button'))
+      button.setAttribute('aria-pressed',String(Number(button.value)===example.focus));
+    document.querySelector('#example-context').textContent=example.patch_only?
+      'Raw EM in the three test windows only':'Processes ≥30 µm from each soma';
+  }
+  function updateExample(change) {
+    return reviewAction('overview-example',null,change);
+  }
+  for(const button of exampleBar.querySelectorAll('[data-view]'))
+    button.onclick=()=>updateExample({view:button.dataset.view});
+  for(const button of exampleBar.querySelectorAll('[data-marks],[data-context]'))
+    button.onclick=()=>updateExample({[button.dataset.marks||button.dataset.context]:button.getAttribute('aria-pressed')!=='true'});
+  function stepExample(direction) {
+    const n=promptMenu.options.length-1, i=Number(promptMenu.value);
+    if(n>0)updateExample({focus:i===0?(direction>0?1:n):1+(i-1+direction+n)%n});
+  }
+  promptMenu.onchange=()=>updateExample({focus:Number(promptMenu.value)});
+  document.querySelector('#example-prev').onclick=()=>stepExample(-1);
+  document.querySelector('#example-next').onclick=()=>stepExample(1);
+  document.querySelector('#example-fit').onclick=()=>updateExample({focus:0});
   const modes={point:true,box:false,auto:true,aligned:false};
   let submissions=Promise.resolve();
   function sendModes(){
     if(!neuronTools.hidden&&frame.src&&frame.style.visibility==='visible')
-      frame.contentWindow.postMessage({type:'neuron-modes',...modes},new URL(frame.src).origin);
+      frame.contentWindow.postMessage({type:'neuron-modes',...modes,
+        box:modes.box&&!document.querySelector('#box-mode').hidden,
+        auto:modes.auto&&!document.querySelector('#auto-trace').hidden},new URL(frame.src).origin);
   }
   for(const [key,id,label] of [['point','click-points','Points'],['box','box-mode','Box'],['auto','auto-trace','Auto trace']]){
     const button=document.getElementById(id);
@@ -320,6 +414,8 @@
       exampleNuclei.title=example.error||'Show the saved nucleus centers and labels from the bundled review.';
       exampleNuclei.setAttribute('aria-pressed',String(example.visible));
     }
+    document.querySelector('#box-mode').hidden=review.supports_boxes===false;
+    document.querySelector('#auto-trace').hidden=review.supports_tracing===false;
     modes.aligned=review.aligned;
     sendModes();
     const jobs=review.traces,ready=jobs.filter(j=>j.state==='ready').length;
@@ -367,7 +463,7 @@
     neuronTools.hidden=!neurons;
     document.querySelector('#reset-range').hidden=!neurons||!review.fixed_range;
     clickCenters.hidden=!nuclei;
-    queueWrap.hidden=!nuclei&&!neurons;
+    queueWrap.hidden=!nuclei&&(!neurons||(review.supports_tracing===false&&!review.traces.length));
     if(neurons){showTraces(review);return;}
     if(!nuclei){closeQueue();queueRows.clear();queueJobs.replaceChildren();return;}
     queuePanel.setAttribute('aria-label','Nucleus queue');
@@ -449,6 +545,7 @@
     if(saving)document.querySelector('#status-line-2').textContent=saving+' · '+document.querySelector('#status-line-2').textContent;
     const full=[...lines,saving,review.runtime].filter(Boolean).join('\n\n');
     statusText.textContent=full; status.title=full+'\nClick to expand the full status.';
+    showExample(review.overview_example);
     showQueue(review);
     showMerge(review);
     showModel(review);
@@ -504,12 +601,26 @@
       await delay(500);
     }
   }
+  // Remember the last open view in each linked group within this tab.
+  const lastView=new Map();
+  let displayed=null;
+  function readPosition() {
+    // Read directly from the outgoing frame before a pending pan is sent to Python.
+    const {port1,port2}=new MessageChannel();
+    return new Promise(resolve=>{
+      const finish=value=>{port1.close();resolve(value);};
+      const timeout=setTimeout(()=>finish(null),200);
+      port1.onmessage=event=>{clearTimeout(timeout);finish(event.data);};
+      frame.contentWindow.postMessage({type:'read-position'},new URL(frame.src).origin,[port2]);
+    });
+  }
   async function choose(index,repeat=false) {
     const version=++generation;
     switchingModel=false;
     current=(index+windows.length)%windows.length;
     const chosen=current;
     select.value=String(current);
+    document.title=select.title=frame.title=windows[current].name;
     history.replaceState(null,'','#window='+current);
     closeDetails();frame.style.visibility='hidden';notice.hidden=false;retry.hidden=true;standalone.hidden=true;
     message.textContent='Loading '+windows[current].name+'…';showStatus([{text:message.textContent}]);
@@ -522,7 +633,20 @@
       }
       if(version!==generation) return;
       if(data.state!=='ready') throw new Error(data.error||'Window is unavailable');
-      frame.onload=()=>{if(version===generation){notice.hidden=true;frame.style.visibility='visible';sendModes();frame.contentWindow.focus();}};
+      const group=data.position_group, source=lastView.get(group);
+      if(group&&source!==undefined&&source!==chosen) {
+        const position=displayed===source?await readPosition():null;
+        if(version!==generation)return;
+        await api('windows/'+chosen+'/review/sync-position','POST',{source,position});
+        if(version!==generation)return;
+      }
+      frame.onload=()=>{
+        if(version!==generation)return;
+        displayed=chosen;
+        if(group)lastView.set(group,chosen);
+        notice.hidden=true;frame.style.visibility='visible';sendModes();frame.contentWindow.focus();
+      };
+      loadExampleMenu(data.overview_prompts,data.window_prompts);
       standalone.href=location.href;standalone.hidden=false;
       frame.src=data.url;
       void watchStatus(chosen,version);
@@ -534,12 +658,12 @@
   document.querySelector('#next').onclick=()=>choose(current+1);
   select.onchange=()=>choose(Number(select.value));
   retry.onclick=()=>choose(current,true);
-  async function reviewAction(operation,event) {
-    if(event.detail>1)return;
+  async function reviewAction(operation,event,payload={}) {
+    if(event?.detail>1)return;
     const index=current,version=generation;
     queueError.hidden=true;
     try {
-      const data=await api('windows/'+index+'/review/'+operation,'POST');
+      const data=await api('windows/'+index+'/review/'+operation,'POST',payload);
       if(version!==generation)return;
       showStatus(data.messages,data.review);
       if(data.review.confirmation_stage)confirmReview.focus();
@@ -582,7 +706,6 @@
   (async()=>{
     try {
       const data=await api('windows');windows=data.windows;
-      if(data.dataset_name){document.title='SAEM² and SAvEM³ | '+data.dataset_name;select.title=data.dataset_name;}
       for(const item of windows){const option=document.createElement('option');option.value=item.index;option.textContent=item.name;select.append(option);}
       const match=location.hash.match(/^#window=(\d+)$/), index=match?Number(match[1]):data.initial_index;
       await choose(index>=0&&index<windows.length?index:data.initial_index);

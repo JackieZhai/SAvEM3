@@ -30,12 +30,12 @@
   "windows": [
     {
       "kind": "roi",
-      "name": "Neuron 30003 process (23.2 um from soma)",
+      "name": "Test window 1 (LC 30003)",
       "seed": 30003,
       "position_xyz": [
-        7787.169921875,
-        4320.14892578125,
-        516.5
+        6446.5,
+        622.5,
+        212.5
       ],
       "visible_layers": [
         "ground_truth"
@@ -45,14 +45,14 @@
       },
       "bounds_nm": [
         [
-          60256,
-          32536,
-          14550
+          48992,
+          3200,
+          5430
         ],
         [
-          64352,
-          36632,
-          16440
+          53088,
+          7296,
+          7320
         ]
       ],
       "local_dir": "process_windows/neuron_30003/cache",
@@ -61,16 +61,18 @@
         "ground_truth": "process_windows/neuron_30003/cache/target"
       },
       "image_layers": {},
-      "starter_session": "starter_session/neuron_30003"
+      "starter_session": "starter_session/neuron_30003",
+      "cross_section_scale": 0.95,
+      "projection_scale": 620
     },
     {
       "kind": "roi",
-      "name": "Neuron 30004 process (29.9 um from soma)",
+      "name": "Test window 2 (LC 30004)",
       "seed": 30004,
       "position_xyz": [
-        8478.0693359375,
-        5120.837890625,
-        180.5
+        1131.5,
+        4646.5,
+        1041.5
       ],
       "visible_layers": [
         "ground_truth"
@@ -80,14 +82,14 @@
       },
       "bounds_nm": [
         [
-          65824,
-          38984,
-          4470
+          8064,
+          35040,
+          30960
         ],
         [
-          69920,
-          43080,
-          6360
+          12160,
+          39136,
+          32850
         ]
       ],
       "local_dir": "process_windows/neuron_30004/cache",
@@ -96,16 +98,18 @@
         "ground_truth": "process_windows/neuron_30004/cache/target"
       },
       "image_layers": {},
-      "starter_session": "starter_session/neuron_30004"
+      "starter_session": "starter_session/neuron_30004",
+      "cross_section_scale": 0.53,
+      "projection_scale": 405
     },
     {
       "kind": "roi",
-      "name": "Neuron 30005 process (38.0 um from soma)",
+      "name": "Test window 3 (LC 30005)",
       "seed": 30005,
       "position_xyz": [
-        4475.158203125,
-        2153.130859375,
-        1076.5
+        4415.5,
+        2145.5,
+        1094.5
       ],
       "visible_layers": [
         "ground_truth"
@@ -131,7 +135,9 @@
         "ground_truth": "process_windows/neuron_30005/cache/target"
       },
       "image_layers": {},
-      "starter_session": "starter_session/neuron_30005"
+      "starter_session": "starter_session/neuron_30005",
+      "cross_section_scale": 1.1,
+      "projection_scale": 675
     }
   ],
   "dataset": "Fish-X LC-NE Test"

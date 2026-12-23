@@ -39,6 +39,46 @@ def gesture(session, coords, auto=False, **kwargs):
     session.traces.action('trace-prompt', dict(payload, **kwargs))
 
 
+def test_model_specific_layers_follow_active_prompts_and_undo(session):
+    from test_interactive import FakeModel
+    profile = FakeModel()
+    profile.backend, profile.label = 'saem2', 'P2'
+    profile.predict_section = lambda *args: None
+    profile.supports_box_tracking = True
+    session.set_model(profile)
+    assert session.review_status()['supports_boxes']
+    assert session.review_status()['supports_tracing']
+    assert not any(name in session.viewer.state.layers for name in session.prompt_layers)
+    gesture(session, [107, 202, 116, 210, 301])
+    assert 'saem2_boxes' in session.viewer.state.layers
+    assert 'saem2_points' not in session.viewer.state.layers
+    point(session, [109, 207, 301])
+    point(session, [116, 215, 301], 0)
+    snapshot = session._snapshot()
+    with session.viewer.txn() as state:
+        state.selected_layer.layer = 'saem2_negative_points'
+    video = FakeModel()
+    video.backend, video.label = 'microsam2', 'MicroSAM2 Tiny'
+    session.set_model(video)
+    for suffix in ('points', 'negative_points', 'boxes'):
+        assert 'saem2_'+suffix not in session.viewer.state.layers
+        assert len(session.viewer.state.layers['microsam2_'+suffix].annotations) == 1
+    assert session.viewer.state.selected_layer.layer == 'microsam2_negative_points'
+    action(session, 'toggle-alignment')
+    assert session._same_prompts(session._snapshot(), snapshot)
+    for suffix in ('negative_points', 'points', 'boxes'):
+        action(session, 'prompt-undo')
+        assert 'microsam2_'+suffix not in session.viewer.state.layers
+    assert not session.has_draft and session.viewer.state.selected_layer.layer == 'raw'
+    section_only = FakeModel()
+    section_only.backend, section_only.label = 'saem2', 'Local SAEM²'
+    session.set_model(section_only)
+    assert not session.review_status()['supports_boxes']
+    assert not session.review_status()['supports_tracing']
+    with pytest.raises(ValueError, match='points only'):
+        gesture(session, [107, 202, 116, 210, 301])
+
+
 def test_box_and_signed_points_follow_the_native_section_through_realignment(session):
     model = section_model(session)
     gesture(session, [107, 202, 116, 210, 301])
@@ -266,7 +306,7 @@ def test_overview_clips_to_patch_and_persists_sparse_crops(tmp_path):
     a, b, _ = raw.bounds(anchor, [6, 14], clip_depth=True)
     np.testing.assert_array_equal(a, [6900, 4000, 10])
     np.testing.assert_array_equal(b, [7412, 4512, 15])
-    with pytest.raises(ValueError, match='yellow test window'):
+    with pytest.raises(ValueError, match='green test window'):
         raw.bounds(dict(points=np.array([[400, 450, 13]])), [12, 15])
     full = OverviewRaw(base, shape, source=tmp_path)
     with pytest.raises(ValueError, match='crop'):

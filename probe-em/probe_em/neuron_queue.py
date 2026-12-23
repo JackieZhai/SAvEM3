@@ -220,7 +220,6 @@ class NeuronQueue:
             if 'sam_final' in state.layers:
                 state.layers['sam_final'].visible = False
             self._draw(state, job, job.aligned)
-            state.layers['positive_points'].annotation_color = session.current_color
         self._save()
         job.future = self.pool.submit(self._run, job, model)
         session.status(f'Queued trace {job.key} at z={z}. Click or draw another target.')

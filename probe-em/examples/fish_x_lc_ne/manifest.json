@@ -3,25 +3,36 @@
   "license": "Apache-2.0",
   "source_repository": "JackieZhai/Fish-X_LC-NE_Test",
   "source_revision": "c3ff6553e4c97ad6b7adf6741d696d130d819a85",
-  "source_archive_sha256": "9972769bc96678ef4b9752e65f20d5e0d5b7c64ad3846341134c47b01f21f06e",
   "archives": [
     {
       "file": "neuron_30003.zip",
-      "sha256": "6e1e9e1c58a9ef29c5b21af25fed3779cc2d8ff7877a2c65fabfd0d948860095",
-      "bytes": 16417985,
-      "files": 389
+      "sha256": "a2f0de7a50b9c7fbcf1c1e9a2c8ec6b06cc52e7d8c5aa1c761f0158ec07498c2",
+      "bytes": 16374502,
+      "files": 389,
+      "source_volumes": [
+        "zfishlc_raw",
+        "zfishlc_lc"
+      ]
     },
     {
       "file": "neuron_30004.zip",
-      "sha256": "1749dfa70507245d7552aef70d40cdf89787493e373ec363dfd03b9a0c693aa9",
-      "bytes": 16411793,
-      "files": 389
+      "sha256": "62529944bc9a0e3ca0c7af2d1a2de86f6afe1b9f2434c94a99cfbb5f91a0807f",
+      "bytes": 16367021,
+      "files": 389,
+      "source_volumes": [
+        "zfishlc_raw",
+        "zfishlc_lc"
+      ]
     },
     {
       "file": "neuron_30005.zip",
       "sha256": "476f76d10f8cd0145c2d851ea616815bfc54cce5aad7bc035daf17694399d48e",
       "bytes": 16360632,
-      "files": 389
+      "files": 389,
+      "source_volumes": [
+        "zfishlc_raw",
+        "zfishlc_lc"
+      ]
     },
     {
       "file": "lc.zip",
@@ -29,7 +40,8 @@
       "bytes": 38076671,
       "files": 19456,
       "modes": [
-        "examples"
+        "examples",
+        "nuclei"
       ],
       "source_archive": "zfishlc_lc/zfishlc_lc.zip",
       "source_archive_sha256": "2391ac724fbc78bab32b35674d73ef2e5f88a5477572ec633fae1799a9791372",
@@ -37,47 +49,87 @@
     },
     {
       "file": "starter_session.zip",
-      "bytes": 96922,
-      "sha256": "c6db8cecc8853b00dc333db3e3374aff37ec16f30f0bf681cc52ebd355d5a956",
-      "files": 24
+      "bytes": 67125,
+      "sha256": "9d833eb50262983c0a0f4f848635b3370b28508be11ce723f83fe7c7711c724a",
+      "files": 15
     },
     {
       "file": "nuclei_session.zip",
       "bytes": 33732182,
       "sha256": "020c7044ca48df6b128ae6cb2c6dc2ed7fbde553d9737dede3955faa58a8c661",
       "files": 1801
+    },
+    {
+      "file": "overview_tracing.zip",
+      "bytes": 19205099,
+      "sha256": "0579d880010d39fb3b15b90a9215a4741b39f57d3586797a76132088f97b9575",
+      "files": 37,
+      "modes": [
+        "examples",
+        "full"
+      ]
+    },
+    {
+      "file": "lcpre.zip",
+      "bytes": 21542227,
+      "sha256": "18bb9073615217e7bede81ea655162cc057717d8f6af0a980986567187df527d",
+      "files": 67,
+      "source_archive": "zfishlc_lcpre/zfishlc_lcpre.zip",
+      "source_archive_sha256": "beddb5b3188779e8f709c034a6d7ab4667ad2a45436739b5b6a8ccadfdbda5e5",
+      "modes": [
+        "examples",
+        "full"
+      ]
+    },
+    {
+      "file": "lcsyn.zip",
+      "bytes": 1859886,
+      "sha256": "4aca76ae00e8e00f01561118c1d611753cdc8efe4f41c47455b084eacd64d727",
+      "files": 1609,
+      "source_archive": "zfishlc_lcsyn/zfishlc_lcsyn.zip",
+      "source_archive_sha256": "890d75ad1b5a9efdf02fe1b004305c0947a5d37d36a729753f1adbfc82ee7bb7",
+      "modes": [
+        "examples",
+        "full"
+      ]
     }
   ],
-  "windows_sha256": "5366dfc08adcd6c9e53ea5cb49247b69153a354d0110b0c2f3d1d489d6035557",
-  "test_windows_sha256": "b79e176887aa4a573bb27dff68d6749a472f6e9b323f9b2af8128e84aa7f1a2e",
+  "windows_sha256": "79a654c318607329e8f957ca69d722057b89d76998fcefeab3dc9bee9306fe7f",
+  "test_windows_sha256": "a991c1bbf0b0c114811ad2860fe887bbbdb47f3d67f80229d422091a5bc27e51",
   "starter_session": {
     "windows": [
       {
         "neuron": 30003,
-        "objects": 2,
-        "positive": 2,
+        "objects": 1,
+        "positive": 0,
         "negative": 0,
-        "boxes": 2
+        "boxes": 1,
+        "source_box_id": 221,
+        "box_clipped_to_window": false
       },
       {
         "neuron": 30004,
-        "objects": 2,
-        "positive": 2,
+        "objects": 1,
+        "positive": 0,
         "negative": 0,
-        "boxes": 2
+        "boxes": 1,
+        "source_box_id": 460,
+        "box_clipped_to_window": false
       },
       {
         "neuron": 30005,
-        "objects": 2,
-        "positive": 7,
-        "negative": 5,
-        "boxes": 3
+        "objects": 1,
+        "positive": 0,
+        "negative": 0,
+        "boxes": 1,
+        "source_box_id": 575,
+        "box_clipped_to_window": true
       }
     ],
     "model": "saem2-profile",
     "decoder": "P2",
-    "box_tracker": "sam2-tiny",
-    "method": "saem2_video_boxes"
+    "source_layer": "saem2_prediction",
+    "method": "overview_crop"
   },
   "nuclei_session": {
     "centers": 600,
@@ -92,6 +144,45 @@
       "475": [
         388
       ]
+    }
+  },
+  "overview_tracing": {
+    "neurons": [
+      30001,
+      30002,
+      30003,
+      30004,
+      30005
+    ],
+    "boxes": 688,
+    "points": 2,
+    "resolution_xyz_nm": [
+      8,
+      8,
+      30
+    ],
+    "minimum_soma_distance_um": 30,
+    "ground_truth_archive": "zfishlc_lc_GT/zfishlc_lc_GT.zip",
+    "ground_truth_archive_sha256": "7dd5cbabf6a020f5ce0d70ca9b99afb7e33ea2da8ba45108cb679dd523e2b8ea"
+  },
+  "context_labels": {
+    "lcpre": {
+      "segments": 29,
+      "mesh_resolution_nm": [
+        32,
+        32,
+        30
+      ],
+      "max_lods": 4
+    },
+    "lcsyn": {
+      "segments": 800,
+      "mesh_resolution_nm": [
+        32,
+        32,
+        30
+      ],
+      "max_lods": 2
     }
   }
 }

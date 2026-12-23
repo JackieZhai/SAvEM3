@@ -210,11 +210,12 @@ repro/record2d_train_local.json
 repro/sampling_manifest_local.json
 
 # Published Fish-X LC-NE Test examples bundled with the viewer
-!probe-em/examples/fish_x_lc_ne/neuron_30001.zip
-!probe-em/examples/fish_x_lc_ne/neuron_30002.zip
 !probe-em/examples/fish_x_lc_ne/neuron_30003.zip
 !probe-em/examples/fish_x_lc_ne/neuron_30004.zip
 !probe-em/examples/fish_x_lc_ne/neuron_30005.zip
 !probe-em/examples/fish_x_lc_ne/lc.zip
+!probe-em/examples/fish_x_lc_ne/lcpre.zip
+!probe-em/examples/fish_x_lc_ne/lcsyn.zip
 !probe-em/examples/fish_x_lc_ne/starter_session.zip
 !probe-em/examples/fish_x_lc_ne/nuclei_session.zip
+!probe-em/examples/fish_x_lc_ne/overview_tracing.zip

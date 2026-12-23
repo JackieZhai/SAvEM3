@@ -1,4 +1,4 @@
-# SAEM² and SAvEM³
+# <img src="probe-em/probe_em/saem.svg" width="40" height="40" align="middle" alt="">&nbsp;SAEM² and SAvEM³
 
 Segment neurons in electron microscopy images, predict membranes in 3D volumes
 and review tracing results in Neuroglancer. This repository implements
@@ -50,10 +50,21 @@ to turn membrane probabilities into neuron instances.
 ## Explore Fish-X in Neuroglancer
 
 Follow [Probe-EM installation](probe-em/INSTALL.md) in a separate environment.
+The [Fish-X LC-NE Test overview](probe-em/README_windows.md#inspect-the-saved-overview-tracing)
+shows the saved SAEM² tracing of five neurons, its 688 box prompts and two
+positive points. Select **lc_GT** to see ground truth for the tested
+processes, or **Overlay** to compare it with the prediction.
+Use **lcpre** and **lcsyn** to show the matching labels and 3D meshes.
+
 The three [process windows](docs/DEMO_REGIONS.md) cover neurons **30003, 30004 and 30005**.
-They include six **SAEM² P2** traces, 16 point prompts and 7 boxes.
-**Show nuclei** displays 600 centers and 599
-saved labels in the overview. Two centers share one label after a merge.
+Window 1 follows a sharp bend. Window 2 has a gentler slope. Window 3
+shows a broad process at the crop boundary. Each opens on one box, with
+the overview prediction and reference across all 63 sections.
+Use **Locate window** to inspect the original box in the overview.
+**Show nuclei** displays 600 centers and 599 saved labels in the overview.
+Two centers share one label after a merge. With the [full dataset](docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face),
+switch between **Fish-X LC-NE Test overview** and **Fish-X LC-NE Test nuclei**
+to inspect the same location in either view.
 
 ~~~bash
 python probe-em/scripts/demo_windows.py --dataset examples \
@@ -69,7 +80,7 @@ rectangle. Each gesture queues a separate object. Turn **Auto trace** off
 to combine a box with positive (**P**) and negative (**N**) points. Press
 **I** for a section or **V** for a volume. **C** saves completed previews.
 
-To run the same model as the saved traces, [install the local SAEM²
+To trace new objects with P2, [install the local SAEM²
 weights](probe-em/README_windows.md#local-saem2-section-models) and add
 `--emneuron-dir ../SAvEM3-models`. P2 predicts the profiles and SAM2 Tiny
 proposes boxes across sections. Without the local weights, new predictions

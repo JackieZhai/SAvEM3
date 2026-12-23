@@ -72,9 +72,14 @@ class ReviewObjects:
                         mask = saved['mask_yx'].copy()
                     else:
                         raise ValueError('Unknown review object scope')
+                accepted = json.loads((folder/'accepted.json').read_text())
                 result = dict(mask=mask, folder=folder, object_id=object_id, color=record['color'],
                               snapshot=dict(scope=record['scope'], z=record['z_start']), z_start=record['z_start'],
-                              annotations=json.loads((folder/'accepted.json').read_text()).get('annotations_native', []))
+                              annotations=accepted.get('annotations_native', []))
+                if object_id == 1 and accepted.get('status') == 'example_prediction':
+                    metadata = json.loads((folder/'metadata.json').read_text())
+                    if metadata.get('method') == 'overview_crop' and metadata.get('source_layer') == 'saem2_prediction':
+                        result['overview_example'] = True
                 if 'xy_offset' in record:
                     result['xy_offset'] = record['xy_offset']
                 self._validate(result)

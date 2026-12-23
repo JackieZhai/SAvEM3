@@ -59,6 +59,7 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
         raise ValueError('Raw and segmentation must have identical shape, resolution and voxel offset')
     if seg.dtype.kind not in 'ui' or np.any(seg < 0):
         raise ValueError('Segmentation must contain nonnegative integer labels')
+    graph_review = interactive is None or bool(traced_ids) or bool(comparison_ids)
     available = {int(value) for value in np.unique(seg)}
     missing = set(traced_ids) - available
     if seed not in available:
@@ -89,7 +90,7 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
         return (neuroglancer.LocalVolume(raw_array, dimensions=dimensions, voxel_offset=offset),
                 MeshVolume(seg_array, dimensions=dimensions, voxel_offset=offset,
                            mesh_isotropic=mesh_isotropic, mesh_target_nm=mesh_target_nm,
-                           mesh_cache=mesh_cache))
+                           mesh_cache=mesh_cache) if graph_review else None)
 
     original_sources = sources(raw, seg, seg_offset)
     registered_sources = sources(aligned_raw, aligned_seg, aligned_offset) if field is not None else None
@@ -98,10 +99,15 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
     from probe_em.alignment_field import warp_field_slice
     extra_sources, extra_ids, extra_paths = {False: {}, True: {}}, {}, {}
     reserved = {'raw', 'input_segments', 'probe_trace', 'manual_correction', 'skeletons',
-                'positive_points', 'negative_points', 'sam_preview', 'sam_accepted', 'sam_final', *(comparison_ids or {})}
+                'positive_points', 'negative_points', 'boxes', 'sam_preview', 'sam_accepted', 'sam_final'}
+    if interactive is not None:
+        from probe_em.interactive import PROMPT_MODELS
+        reserved.update(f'{prefix}_{kind}' for prefix in (*PROMPT_MODELS, 'saem2_draft')
+                        for kind in ('points', 'negative_points', 'boxes'))
     for is_label, paths in ((False, image_layers), (True, label_layers)):
         for name, path in (paths or {}).items():
-            if not name or name in reserved or name in extra_paths or name.startswith('sam_object_'):
+            if (not name or name in reserved or name in (comparison_ids or {}) or name in extra_paths
+                    or name.startswith(('sam_object_', 'sam_trace_'))):
                 raise ValueError(f'Reserved or duplicate auxiliary layer name: {name}')
             data, resolution, offset = load_local(path, max_voxels)
             if data.shape != raw.shape or not np.array_equal(resolution, raw_res) or not np.array_equal(offset, raw_offset):
@@ -125,16 +131,17 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
                 else:
                     extra_sources[aligned][name] = neuroglancer.LocalVolume(shown, dimensions=dimensions, voxel_offset=origin)
     present = sorted(set(traced_ids) & available)
-    meshes = {'policy': 'near_isotropic' if mesh_isotropic else 'native',
-              'original': original_sources[1].precompute_meshes(present)}
-    if registered_sources is not None:
+    meshes = {'policy': 'near_isotropic' if mesh_isotropic else 'native'}
+    if graph_review:
+        meshes['original'] = original_sources[1].precompute_meshes(present)
+    if graph_review and registered_sources is not None:
         meshes['registered'] = registered_sources[1].precompute_meshes(sorted(set(present) & aligned_ids))
     print('[demo meshes] ' + json.dumps({
         space: {key: report[key] for key in ('downsample_xyz', 'mesh_resolution_xyz_nm', 'cache_directory')}
         for space, report in meshes.items() if isinstance(report, dict)}), flush=True)
     skeleton_layers = {}
     cache = Path(local_dir) / 'traced_skeletons.json'
-    if cache.is_file():
+    if graph_review and cache.is_file():
         skeletons = json.loads(cache.read_text())
         for registered in ([False, True] if field is not None else [False]):
             annotations = []
@@ -155,16 +162,16 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
         state.dimensions = dimensions
         raw_source, seg_source = registered_sources if mode['aligned'] else original_sources
         state.layers['raw'] = neuroglancer.ImageLayer(source=raw_source)
-        state.layers['input_segments'] = neuroglancer.SegmentationLayer(source=seg_source)
-        state.layers['input_segments'].visible = False
-        state.layers['probe_trace'] = neuroglancer.SegmentationLayer(
-            source=seg_source, segments=present, hover_highlight=False, pick=False)
-        state.layers['manual_correction'] = neuroglancer.SegmentationLayer(
-            source=seg_source, segments=present, hover_highlight=False, pick=True)
-        state.layers['manual_correction'].visible = False
+        if graph_review:
+            state.layers['input_segments'] = neuroglancer.SegmentationLayer(source=seg_source)
+            state.layers['input_segments'].visible = False
+            state.layers['probe_trace'] = neuroglancer.SegmentationLayer(
+                source=seg_source, segments=present, hover_highlight=False, pick=False)
+            state.layers['manual_correction'] = neuroglancer.SegmentationLayer(
+                source=seg_source, segments=present, hover_highlight=False, pick=True)
+            state.layers['manual_correction'].visible = False
         for name, ids in (comparison_ids or {}).items():
-            if name in ('raw', 'input_segments', 'probe_trace', 'manual_correction', 'skeletons',
-                        'positive_points', 'negative_points', 'sam_preview', 'sam_accepted', 'sam_final') or name.startswith('sam_object_'):
+            if name in reserved or name.startswith(('sam_object_', 'sam_trace_')):
                 raise ValueError(f'Reserved comparison layer name: {name}')
             state.layers[name] = neuroglancer.SegmentationLayer(
                 source=seg_source, segments=sorted(set(map(int, ids)) & available),
@@ -185,7 +192,7 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
         points = np.argwhere(seg == seed)
         position = (points[len(points) // 2] + seg_offset).astype(float)
         state.position = map_points(field, [position])[0] if mode['aligned'] else position
-        state.selected_layer.layer = 'manual_correction'
+        state.selected_layer.layer = 'manual_correction' if graph_review else 'raw'
 
     def status(message):
         from probe_em.viewer_status import set_status
@@ -201,6 +208,9 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
             elif field_info.get('quality_summary', {}).get('preserve_global_trend'):
                 backend += '; global trend preserved'
             suffix += f' [{backend}]'
+        if not graph_review:
+            status(f'Local realignment (R) {suffix}.')
+            return
         mesh_resolution = meshes['original']['mesh_resolution_xyz_nm']
         mesh_scale = 'x'.join(f'{value:g}' for value in mesh_resolution)
         status(f'Seed {seed}: {len(present)} segments. Local realignment: {suffix}. '
@@ -222,8 +232,9 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
             state.position = map_points(field, [state.position], inverse=not new_mode)[0]
             raw_source, seg_source = registered_sources if new_mode else original_sources
             state.layers['raw'].layer.source = raw_source
-            for name in ('input_segments', 'probe_trace', 'manual_correction', *(comparison_ids or {})):
-                state.layers[name].layer.source = seg_source
+            if graph_review:
+                for name in ('input_segments', 'probe_trace', 'manual_correction', *(comparison_ids or {})):
+                    state.layers[name].layer.source = seg_source
             for name, source in extra_sources[new_mode].items():
                 state.layers[name].layer.source = source
             if skeleton_layers:
@@ -271,15 +282,17 @@ def build_viewer(local_dir, traced_ids, seed, correction_dir, max_voxels=128_000
         status(f'Saved review: {path}')
 
     viewer.actions.add('toggle-alignment', toggle_alignment)
-    viewer.actions.add('restore-trace', restore)
-    viewer.actions.add('restore-result', restore_result)
-    viewer.actions.add('save-review', save)
+    if graph_review:
+        viewer.actions.add('restore-trace', restore)
+        viewer.actions.add('restore-result', restore_result)
+        viewer.actions.add('save-review', save)
     with viewer.config_state.txn() as state:
         for bindings in (state.input_event_bindings.viewer, state.input_event_bindings.slice_view):
             bindings['keyr'] = 'toggle-alignment'
-            bindings['shift+keyr'] = 'restore-result'
-            bindings['keyq'] = 'restore-trace'
-            bindings['keyg'] = 'save-review'
+            if graph_review:
+                bindings['shift+keyr'] = 'restore-result'
+                bindings['keyq'] = 'restore-trace'
+                bindings['keyg'] = 'save-review'
     mode_status()
     if interactive is not None:
         from probe_em.interactive import InteractiveSession
@@ -444,8 +457,9 @@ def main():
     url = viewer.get_viewer_url()
     (output / 'viewer_url.txt').write_text(url + '\n', encoding='utf-8')
     print(f'Neuroglancer demo: {url}', flush=True)
-    print('Keep this process running. R: toggle local realignment; Shift+R: restore result; '
-          'enable manual_correction to edit; q restores review, g saves.', flush=True)
+    print('Keep this process running. R: toggle local realignment.', flush=True)
+    if 'manual_correction' in report['layers']:
+        print('Shift+R: restore result. Enable manual_correction to edit. Q restores review. G saves.', flush=True)
     if args.interactive:
         from probe_em.interactive import HELP
         print('Interactive image/video prediction: ' + HELP, flush=True)

@@ -14,9 +14,9 @@ and metadata; opening the demo does not require re-estimating them.
 ## Viewer controls
 
 Local realignment starts enabled. Press **R** to toggle it. Raw, labels, meshes,
-points, and the navigation position transform together. **Shift+R** restores
-reference result selections. The overview uses the dataset geometry without
-additional local realignment.
+points, boxes and the navigation position transform together. In graph
+review, **Shift+R** restores the reference segment selection. The overview
+uses the dataset geometry without additional local realignment.
 
 ## Other local data
 

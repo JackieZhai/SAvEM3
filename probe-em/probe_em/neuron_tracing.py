@@ -99,7 +99,7 @@ class OverviewRaw:
                     low, high, source = origin, origin+size, path
                     break
             else:
-                raise ValueError('Place the prompts inside one yellow test window. Full tracing requires the full raw volume.')
+                raise ValueError('Place the prompts inside one green test window. Full tracing requires the full raw volume.')
         start, end = map(int, z_range)
         if clip_depth:
             start, end = max(start, int(low[2])), min(end, int(high[2])-1)

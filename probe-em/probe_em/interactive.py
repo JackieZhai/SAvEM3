@@ -29,8 +29,8 @@ from probe_em.review_objects import ReviewObjects, layer_name, object_color
 
 
 POINT_LAYERS = {1: 'positive_points', 0: 'negative_points'}
-BOX_LAYER = 'boxes'
-LAYER_NAMES = (*POINT_LAYERS.values(), BOX_LAYER, 'sam_preview', 'sam_accepted', 'sam_final')
+NEGATIVE_POINT_COLOR = '#406aff'
+PROMPT_MODELS = ('saem2', 'sam', 'hq_sam', *SAM2_BACKENDS)
 SECTION_HELP = 'P/N: points; I: current slice; D/F: previous/next slice; '
 SAVE_HELP = 'U: undo; C: save object and start next; Y: accept/save all objects (two confirmations). '
 HELP = SECTION_HELP + 'B/E: range start/end; V: propagate; X: stop; ' + SAVE_HELP
@@ -54,6 +54,7 @@ class InteractiveSession:
         self.source = str(Path(source).resolve()) if source else None
         self.mesh_options = dict(mesh_isotropic=mesh_isotropic, mesh_target_nm=mesh_target_nm)
         self.review_objects = ReviewObjects(self.output, raw.shape, self.offset, self.resolution, self.source)
+        self.point_layers, self.box_layer = self._prompt_names(self.model)
         self.lock = threading.RLock()
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='probe-em-prompt')
         self.future = None
@@ -74,13 +75,9 @@ class InteractiveSession:
         self.propagation_range = list(self.trace_range([initial_z]))
         self.cancel_event = threading.Event()
         with viewer.txn() as state:
-            for label, name in POINT_LAYERS.items():
-                state.layers[name] = neuroglancer.LocalAnnotationLayer(
-                    dimensions=state.dimensions, annotation_color=self.review_objects.color if label else '#ff4060')
-            # Interactive review starts with raw visible through the new mask overlay.
             if 'probe_trace' in state.layers:
                 state.layers['probe_trace'].visible = False
-            state.selected_layer.layer = POINT_LAYERS[1]
+            state.selected_layer.layer = 'raw'
             self._center_section(state, int(np.floor(state.position[2])))
             for object_id, result in self.review_objects.objects.items():
                 self._render_mask(state, layer_name(object_id), result, self.mode['aligned'])
@@ -143,15 +140,54 @@ class InteractiveSession:
     def current_color(self):
         return object_color(self.current_id)
 
+    def _prompt_names(self, model):
+        """Keep editable input separate from the saved SAEM² overview annotations."""
+        backend = model.backend
+        if backend not in PROMPT_MODELS:
+            return POINT_LAYERS.copy(), 'boxes'
+        prefix = backend + '_draft' if backend == 'saem2' and self.overview else backend
+        box_prefix = prefix
+        if backend == 'saem2' and self.review_objects.objects.get(1, {}).get('overview_example'):
+            box_prefix = 'saem2_draft'
+        return {1: prefix+'_points', 0: prefix+'_negative_points'}, box_prefix+'_boxes'
+
+    @property
+    def prompt_layers(self):
+        return (*self.point_layers.values(), self.box_layer)
+
+    def prompt_layer(self, state, name):
+        """Create a draft layer only on the first input of that type."""
+        if name not in state.layers:
+            state.layers[name] = neuroglancer.LocalAnnotationLayer(
+                dimensions=state.dimensions,
+                annotation_color=NEGATIVE_POINT_COLOR if name == self.point_layers[0] else self.current_color)
+        return state.layers[name]
+
+    @staticmethod
+    def _drop_layer(state, name):
+        if name in state.layers:
+            if state.selected_layer.layer == name:
+                state.selected_layer.layer = 'raw'
+            del state.layers[name]
+
     @property
     def has_draft(self):
         layers = self.viewer.state.layers
         return self.preview is not None or any(
-            name in layers and len(layers[name].annotations) for name in (*POINT_LAYERS.values(), BOX_LAYER))
+            name in layers and len(layers[name].annotations) for name in self.prompt_layers)
+
+    @property
+    def supports_boxes(self):
+        return self.model.backend in SAM2_BACKENDS or hasattr(self.model, 'predict_section')
+
+    @property
+    def supports_tracing(self):
+        return self.model.backend in SAM2_BACKENDS or bool(getattr(self.model, 'supports_box_tracking', False))
 
     def review_status(self):
         return dict(busy=self.future is not None and not self.future.done(), aligned=bool(self.mode['aligned']),
                     nuclei_example=self.nuclei_example.status() if self.nuclei_example else None,
+                    supports_boxes=self.supports_boxes, supports_tracing=self.supports_tracing,
                     overview=self.overview, box_tracking=bool(getattr(self.model, 'supports_box_tracking', False)),
                     trace_busy=self.traces.busy, traces=[job.status() for job in self.traces.jobs.values()],
                     saved_count=len(self.review_objects.objects), draft=self.has_draft,
@@ -159,7 +195,7 @@ class InteractiveSession:
 
     def status(self, message, *, controls=True):
         context = f'Object {self.current_id}; {len(self.review_objects.objects)} saved. '
-        if self.model.backend == 'saem2' and not getattr(self.model, 'supports_box_tracking', False):
+        if not self.supports_tracing:
             keys = SECTION_HELP + SAVE_HELP
         else:
             keys = HELP
@@ -178,11 +214,25 @@ class InteractiveSession:
                 raise ValueError('Finish the current prediction or confirmation before switching models')
             if self.model is model:
                 return
+            points, boxes = self._prompt_names(model)
+            rename = {old: new for old, new in zip(self.prompt_layers, (*points.values(), boxes)) if old != new}
+            if rename:
+                with self.viewer.txn() as state:
+                    for old, new in rename.items():
+                        if old not in state.layers:
+                            continue
+                        if new in state.layers:
+                            raise ValueError(f'Another layer already uses the name {new}')
+                        state.layers[old].name = new
+                        if state.selected_layer.layer == old:
+                            state.selected_layer.layer = new
+                self.edit_history = [(rename.get(name, name), key) for name, key in self.edit_history]
+                self.point_layers, self.box_layer = points, boxes
             self.model = model
             # Keep the displayed result available to save. Never pass another
             # checkpoint's logits or conditioning masks to the next prediction.
             self.image_history.clear()
-            keys = 'I or V' if model.backend in SAM2_BACKENDS or getattr(model, 'supports_box_tracking', False) else 'I'
+            keys = 'I or V' if self.supports_tracing else 'I'
             self.status(f'{model.label} selected. Existing results are unchanged. Press {keys} to rerun.')
 
     def _current_z(self, action=None):
@@ -254,9 +304,9 @@ class InteractiveSession:
         return box
 
     def _box_records(self, state):
-        if BOX_LAYER not in state.layers:
+        if self.box_layer not in state.layers:
             return
-        for item in state.layers[BOX_LAYER].annotations:
+        for item in state.layers[self.box_layer].annotations:
             if item.type != 'axis_aligned_bounding_box':
                 raise ValueError('Only one-section XY boxes are supported')
             a, b = np.minimum(item.point_a, item.point_b), np.maximum(item.point_a, item.point_b)
@@ -288,6 +338,8 @@ class InteractiveSession:
             raise ValueError('Invalid XY prompt coordinates')
         record = dict(id=uuid.uuid4().hex)
         if kind == 'box':
+            if not self.supports_boxes:
+                raise ValueError('This model accepts points only')
             native = self._native_box(coords)
             record.update(box=native.tolist(), description='box')
         else:
@@ -306,17 +358,14 @@ class InteractiveSession:
             if 'sam_final' in state.layers:
                 state.layers['sam_final'].visible = False
             if kind == 'point':
-                name = POINT_LAYERS[label]
+                name = self.point_layers[label]
                 annotation = neuroglancer.PointAnnotation(id=record['id'], point=[*coords[:2], z],
                                                            description=record['description'])
             else:
-                name = BOX_LAYER
-                if name not in state.layers:
-                    state.layers[name] = neuroglancer.LocalAnnotationLayer(
-                        dimensions=state.dimensions, annotation_color=self.current_color)
+                name = self.box_layer
                 self.native_boxes[record['id']] = native
                 annotation = self._box_annotation(record, self.mode['aligned'])
-            state.layers[name].annotations.append(annotation)
+            self.prompt_layer(state, name).annotations.append(annotation)
             self._center_section(state, z)
         self.edit_history.append((name, record['id']))
         self._invalidate()
@@ -326,7 +375,9 @@ class InteractiveSession:
         state = self.viewer.state if state is None else state
         z = self._current_z() if z is None and not all_sections else z
         records = []
-        for label, name in POINT_LAYERS.items():
+        for label, name in self.point_layers.items():
+            if name not in state.layers:
+                continue
             for annotation in state.layers[name].annotations:
                 if annotation.type != 'point':
                     raise ValueError('Only point annotations are supported')
@@ -376,7 +427,7 @@ class InteractiveSession:
             return False
 
     def _check_client_prompts(self, action, snapshot):
-        if action is not None and all(name in action.viewer_state.layers for name in POINT_LAYERS.values()):
+        if action is not None and len(action.viewer_state.layers):
             if not self._same_prompts(self._snapshot(action.viewer_state, z=snapshot['z'],
                                                      all_sections=snapshot['scope'] == 'volume'), snapshot):
                 raise ValueError('Annotation edits are still synchronizing; wait and retry')
@@ -403,11 +454,11 @@ class InteractiveSession:
         with self.viewer.txn() as state:
             if 'sam_final' in state.layers:
                 state.layers['sam_final'].visible = False
-            state.layers[POINT_LAYERS[label]].annotations.append(
+            self.prompt_layer(state, self.point_layers[label]).annotations.append(
                 neuroglancer.PointAnnotation(id=annotation_id, point=point,
                                             description='positive' if label else 'negative'))
             self._center_section(state, int(native[2]))
-        self.edit_history.append((POINT_LAYERS[label], annotation_id))
+        self.edit_history.append((self.point_layers[label], annotation_id))
         self._invalidate()
         self.status(f'Added {"positive" if label else "negative"} point at z={int(native[2])}; other slices retained.')
 
@@ -427,8 +478,8 @@ class InteractiveSession:
             with self.viewer.txn() as state:
                 if name in state.layers:
                     state.layers[name].annotations = [a for a in state.layers[name].annotations if a.id != annotation_id]
-                    if name == BOX_LAYER and not state.layers[name].annotations:
-                        del state.layers[name]
+                    if not state.layers[name].annotations:
+                        self._drop_layer(state, name)
             self.native_boxes.pop(annotation_id, None)
             self._invalidate()
         elif self.traces.jobs:
@@ -441,6 +492,8 @@ class InteractiveSession:
             return
         snapshot = self._snapshot(z=self._current_z(action))
         self._check_client_prompts(action, snapshot)
+        if len(snapshot['boxes']) and not self.supports_boxes:
+            raise ValueError('Choose a model that supports boxes or undo the box')
         if self.overview:
             self._start_trace(snapshot, (snapshot['z'], snapshot['z']))
             return
@@ -782,14 +835,14 @@ class InteractiveSession:
 
     def transform_layers(self, state, aligned):
         """Called in the viewer's alignment transaction, with self.lock held."""
-        if BOX_LAYER in state.layers:
+        if self.box_layer in state.layers:
             records = list(self._box_records(state))
             self.native_boxes = {r['id']: np.asarray(r['box']) for r in records}
-            state.layers[BOX_LAYER].annotations = [self._box_annotation(r, aligned) for r in records]
-        names = list(POINT_LAYERS.values())
+            state.layers[self.box_layer].annotations = [self._box_annotation(r, aligned) for r in records]
+        names = list(self.point_layers.values())
         for object_id, result in self.review_objects.objects.items():
             names.extend(f'{layer_name(object_id)}_{name}' for name in POINT_LAYERS.values())
-            box_layer = layer_name(object_id)+'_boxes'
+            box_layer = self._saved_box_layer(result, layer_name(object_id))
             if box_layer in state.layers:
                 state.layers[box_layer].annotations = [self._box_annotation(r, aligned)
                                                        for r in result['annotations'] if 'box' in r]
@@ -808,21 +861,28 @@ class InteractiveSession:
 
     def _object_annotations(self):
         records = []
-        for label, name in POINT_LAYERS.items():
-            for annotation in self.viewer.state.layers[name].annotations:
+        state = self.viewer.state
+        for label, name in self.point_layers.items():
+            if name not in state.layers:
+                continue
+            for annotation in state.layers[name].annotations:
                 if annotation.type != 'point':
                     raise ValueError('Only point annotations are supported')
                 records.append(dict(id=annotation.id, label=label,
                                     point=self._native([annotation.point])[0].tolist(),
                                     description=annotation.description))
-        records.extend(self._box_records(self.viewer.state))
+        records.extend(self._box_records(state))
         return records
+
+    @staticmethod
+    def _saved_box_layer(result, prefix):
+        return 'saem2_boxes' if result.get('overview_example') else prefix+'_boxes'
 
     def _render_object_points(self, state, result, aligned, *, prefix=None):
         prefix = prefix or layer_name(result['object_id'])
         boxes = [r for r in result.get('annotations', []) if 'box' in r]
         if boxes:
-            state.layers[prefix+'_boxes'] = neuroglancer.LocalAnnotationLayer(
+            state.layers[self._saved_box_layer(result, prefix)] = neuroglancer.LocalAnnotationLayer(
                 dimensions=state.dimensions, annotation_color=result['color'],
                 annotations=[self._box_annotation(r, aligned) for r in boxes])
         for label, name in POINT_LAYERS.items():
@@ -839,7 +899,7 @@ class InteractiveSession:
                             description=record.get('description') or ('positive' if label else 'negative'))
                            for record, point in zip(records, points)]
             state.layers[saved_name] = neuroglancer.LocalAnnotationLayer(
-                dimensions=state.dimensions, annotation_color=result['color'] if label else '#ff4060',
+                dimensions=state.dimensions, annotation_color=result['color'] if label else NEGATIVE_POINT_COLOR,
                 annotations=annotations)
 
     def _check_preview(self, action=None):
@@ -864,12 +924,8 @@ class InteractiveSession:
             self._render_mask(state, layer_name(self.accepted['object_id']), self.accepted, self.mode['aligned'])
             self._render_object_points(state, self.accepted, self.mode['aligned'])
             del state.layers['sam_preview']
-            if BOX_LAYER in state.layers:
-                del state.layers[BOX_LAYER]
-            for label, name in POINT_LAYERS.items():
-                state.layers[name] = neuroglancer.LocalAnnotationLayer(dimensions=state.dimensions,
-                    annotation_color=self.review_objects.color if label else '#ff4060')
-            state.selected_layer.layer = POINT_LAYERS[1]
+            for name in self.prompt_layers:
+                self._drop_layer(state, name)
             if 'sam_final' in state.layers:
                 state.layers['sam_final'].visible = False
         self.preview = None
@@ -887,10 +943,10 @@ class InteractiveSession:
         if self.future is not None and not self.future.done():
             raise ValueError('Wait for the current prediction before merging')
         states = [self.viewer.state]
-        if action is not None and all(name in action.viewer_state.layers for name in POINT_LAYERS.values()):
+        if action is not None and len(action.viewer_state.layers):
             states.append(action.viewer_state)
         has_points = any(name in state.layers and len(state.layers[name].annotations)
-                         for state in states for name in (*POINT_LAYERS.values(), BOX_LAYER))
+                         for state in states for name in self.prompt_layers)
         if self.preview is not None or has_points:
             self._check_preview(action)
         if not self.review_objects.objects and self.preview is None:

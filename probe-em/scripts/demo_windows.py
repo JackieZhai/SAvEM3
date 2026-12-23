@@ -18,7 +18,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--dataset', choices=['examples', 'full', 'nuclei'],
-                        help='Fish-X LC-NE Test: bundled examples (default), full overview, or 32 nm nucleus review')
+                        help='Fish-X LC-NE Test: bundled examples (default), linked overview and nuclei, or raw-only nucleus review')
     source.add_argument('--windows', type=Path, help='Custom local window manifest JSON')
     parser.add_argument('--data-root', type=Path, help='Extracted full dataset directory containing zfishlc_*')
     parser.add_argument('--prepare-only', action='store_true', help='Prepare and validate data without starting the viewer')
@@ -163,6 +163,10 @@ def main(argv=None):
                 session = attach_overview_tracing(viewer, report, model, review_dir,
                     raw_path=item.get('raw_path'), raw_url=sources.get('raw'), patches=patches,
                     propagation_radius=args.propagate_radius, propagation_max_slices=args.propagate_max_slices)
+                if item.get('overview_tracing') and not args.no_starter_session:
+                    from probe_em.overview_example import OverviewExample
+                    viewer.probe_em_overview_example = OverviewExample(
+                        viewer, report, item['overview_tracing'], lambda path: volumes.publish(url, path))
                 if item.get('nuclei_starter') and not args.no_starter_session:
                     from probe_em.nucleus_example import NucleiExample
                     session.nuclei_example = NucleiExample(session, item['nuclei_starter'],
@@ -181,6 +185,7 @@ def main(argv=None):
         session = viewer.probe_em_interactive
         try:
             with viewer.txn() as state:
+                state.title = item['name']
                 position = np.asarray(item.get('position_xyz', state.position), float)
                 if 'position_xyz' in item:
                     if position.shape != (3,) or not np.isfinite(position).all():
@@ -195,8 +200,8 @@ def main(argv=None):
                 z = int(np.floor(position[2]))
                 session.propagation_range = [max(int(session.offset[2]), z-args.propagate_radius),
                                               min(int(session.offset[2])+session.raw.shape[2]-1, z+args.propagate_radius)]
-                state.cross_section_scale = max(session.raw.shape[:2])/470
-                state.projection_scale = max(session.raw.shape[:2])*1.6
+                state.cross_section_scale = item.get('cross_section_scale', max(session.raw.shape[:2])/470)
+                state.projection_scale = item.get('projection_scale', max(session.raw.shape[:2])*1.6)
                 state.projection_orientation = [.2, .3, 0, .9327379053088815]
                 state.show_axis_lines = True
                 state.show_default_annotations = False

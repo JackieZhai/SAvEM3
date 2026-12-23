@@ -99,14 +99,52 @@ def _full_overview(data_root):
                 visible_layers=[])
 
 
+def _nuclei_overview(raw, seg):
+    return dict(kind='overview', name=f'{DATASET_NAME} nuclei', review_mode='nuclei',
+                raw_path=str(raw), seg_path=str(seg), raw_resolution=[32, 32, 30],
+                image_layers={}, label_layers={}, visible_layers=[])
+
+
+def _window_origin(item):
+    return [int(value // spacing) for value, spacing in zip(item['bounds_nm'][0], RESOLUTIONS[0])]
+
+
+def _region_name(origin):
+    return 'region_' + '_'.join(map(str, origin))
+
+
+def _process_cache(cache, window):
+    """Leave a different crop of the same neuron available to its original review."""
+    origin = _window_origin(window)
+    region = _region_name(origin)
+    previous = cache / window['local_dir'] / 'raw/info'
+    if not (cache/region).exists():
+        if not previous.is_file():
+            return cache
+        try:
+            stored = json.loads(previous.read_text(encoding='utf-8'))['scales'][0]['voxel_offset']
+        except (ValueError, KeyError, TypeError, IndexError):
+            return cache  # Archive verification repairs an incomplete header.
+        if stored == origin:
+            return cache
+
+    for key in ('local_dir', 'align_field'):
+        window[key] = f'{region}/{window[key]}'
+    for key in ('image_layers', 'label_layers'):
+        window[key] = {name: f'{region}/{path}' for name, path in window[key].items()}
+    return cache/region
+
+
 def prepare_dataset(mode, cache, data_root=None, *, bundle=BUNDLE):
     """Return a local manifest; full-volume downloading is a separate setup step."""
     if mode not in ('examples', 'full', 'nuclei'):
         raise ValueError('Dataset option must be examples, full, or nuclei')
     if mode == 'examples' and data_root is not None:
         raise ValueError('--data-root is only used with --dataset full or nuclei')
-    overview = _full_overview(data_root) if mode == 'full' else None
-    if mode == 'nuclei':
+    bundle, cache = Path(bundle).resolve(), Path(cache).expanduser().resolve()
+    if mode == 'full':
+        overview = _full_overview(data_root)
+    elif mode == 'nuclei':
         if data_root is None:
             raise ValueError('--dataset nuclei requires --data-root containing zfishlc_raw at 32 x 32 x 30 nm')
         raw = Path(data_root).expanduser().resolve()/'zfishlc_raw'
@@ -120,10 +158,11 @@ def prepare_dataset(mode, cache, data_root=None, *, bundle=BUNDLE):
         folder = raw/scales[0]['key']
         if not folder.is_dir() or not any(p.is_file() for p in folder.iterdir()):
             raise ValueError('No extracted 32 x 32 x 30 nm raw chunks')
-        overview = dict(kind='overview', name=f'{DATASET_NAME} nuclei (32 x 32 x 30 nm)',
-                        raw_path=str(raw), review_mode='nuclei', raw_resolution=[32, 32, 30],
+        overview = _nuclei_overview(raw, cache/'zfishlc_lc')
+    else:
+        overview = dict(kind='overview', name=f'{DATASET_NAME} overview',
+                        seg_path=str(cache/'zfishlc_lc'),
                         image_layers={}, label_layers={}, visible_layers=[])
-    bundle, cache = Path(bundle).resolve(), Path(cache).expanduser().resolve()
     release = json.loads((bundle/'manifest.json').read_text(encoding='utf-8'))
     if sha256(bundle/'windows.json') != release['windows_sha256']:
         raise ValueError('Bundled window manifest checksum mismatch')
@@ -132,25 +171,44 @@ def prepare_dataset(mode, cache, data_root=None, *, bundle=BUNDLE):
     if sha256(annotation_path) != release['test_windows_sha256']:
         raise ValueError('Bundled test_windows annotation checksum mismatch')
     cache.mkdir(parents=True, exist_ok=True)
+    process_caches = {f'neuron_{item["seed"]}.zip': _process_cache(cache, item)
+                      for item in manifest['windows']}
     for record in release['archives']:
-        if ('examples' if mode == 'nuclei' else mode) not in record.get('modes', ['examples', 'full']):
+        if mode not in record.get('modes', ('examples', 'full', 'nuclei')):
             continue
         filename = record['file']
         if Path(filename).name != filename:
             raise ValueError('Archive names must be immediate files')
-        _extract(bundle/filename, cache, record)
-    if overview is None:
-        overview = dict(kind='overview', name=f'{DATASET_NAME} overview',
-                        seg_path=str(cache/'zfishlc_lc'),
-                        image_layers={}, label_layers={}, visible_layers=[])
-    if mode == 'nuclei':
-        overview['seg_path'] = str(cache/'zfishlc_lc')
-    else:
+        name = Path(filename).stem
+        if name in release.get('context_labels', {}):
+            supplied = overview['label_layers'].get(name)
+            if supplied:
+                header = Path(supplied)/'mesh/info'
+                # The earlier Fish-X release used legacy meshes. Its voxel
+                # labels match this bundle, so the rebuilt surfaces also fit.
+                if (header.is_file() and
+                        json.loads(header.read_text(encoding='utf-8')).get('@type') == 'neuroglancer_multilod_draco'):
+                    continue
+            overview['label_layers'][name] = str(cache/f'zfishlc_{name}')
+        _extract(bundle/filename, process_caches.get(filename, cache), record)
+    if mode != 'nuclei':
         overview['test_windows_path'] = str(annotation_path)
-    if release.get('nuclei_session'):
-        overview['nuclei_starter'] = str(cache/'nuclei_session')
-    overview['segments'] = [window['seed'] for window in manifest['windows']]
-    manifest['windows'].insert(0, overview)
+        if release.get('overview_tracing'):
+            overview['overview_tracing'] = str(cache/'overview_tracing')
+    windows = manifest['windows']
+    segments = [window['seed'] for window in windows]
+    windows.insert(0, overview)
+    if mode == 'full':
+        # Keep the three process windows at the same indices in every mode.
+        windows.append(_nuclei_overview(overview['raw_path'], overview['seg_path']))
+    for item in windows:
+        if item['kind'] != 'overview':
+            continue
+        item['segments'] = segments
+        if mode == 'full':
+            item['position_group'] = 'fish-x-lc-ne'
+        if release.get('nuclei_session'):
+            item['nuclei_starter'] = str(cache/'nuclei_session')
     manifest.update(dataset=DATASET_NAME, dataset_option=mode, initial_index=0)
     # Each mode has a separate manifest and shares the cached process windows.
     path = cache/f'windows.{mode}.json'
@@ -171,9 +229,24 @@ def prepare_dataset(mode, cache, data_root=None, *, bundle=BUNDLE):
 
 
 def review_folder(output, item, index, *, supplied_dataset):
-    """Keep each neuron's saved objects stable when the overview is added."""
-    if supplied_dataset:
-        if item.get('review_mode') == 'nuclei':
-            return Path(output)/'nuclei'
-        return Path(output)/('overview' if item['kind'] == 'overview' else f'neuron_{item["seed"]}')
-    return Path(output)/f'window_{index:03d}'
+    """Share a review across modes only for the same native process window."""
+    if not supplied_dataset:
+        return Path(output)/f'window_{index:03d}'
+    if item.get('review_mode') == 'nuclei':
+        return Path(output)/'nuclei'
+    if item['kind'] == 'overview':
+        return Path(output)/'overview'
+    folder = Path(output)/f'neuron_{item["seed"]}'
+    origin = _window_origin(item)
+    region = folder/_region_name(origin)
+    if region.exists():
+        return region
+    saved = folder/'interactive/review_objects.json'
+    if saved.is_file():
+        try:
+            stored = json.loads(saved.read_text(encoding='utf-8'))['context']['voxel_offset_xyz']
+        except (ValueError, KeyError, TypeError):
+            return folder  # Let the review loader report an invalid manifest.
+        if stored != origin:
+            return region
+    return folder

@@ -32,7 +32,8 @@ def example():
                 name = f"{x0+x}-{x0+x+dx}_{y0+y}-{y0+y+dy}_{z0}-{z0+dz}.gz"
                 data = gzip.decompress(archive.read(prefix + scale["key"] + "/" + name))
                 slab[:, y:y+dy, x:x+dx] = np.frombuffer(data, np.uint8).reshape(dz, dy, dx)
-    return slab[0].copy(), slab[:30, 192:432, 224:464].copy()
+    # Box 221 sits at native Z = 212. The 3D crop follows the earlier part of the bend.
+    return slab[31].copy(), slab[:30, 48:288, 176:416].copy()
 
 
 def main():

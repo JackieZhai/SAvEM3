@@ -1,6 +1,6 @@
 # Nucleus segmentation on the overview
 
-Option 3 uses **Fish-X LC-NE Test** raw images at **32 x 32 x 30 nm**. Click
+The nucleus view uses **Fish-X LC-NE Test** raw images at **32 x 32 x 30 nm**. Click
 successive nucleus centers while earlier predictions run in the background.
 Each completed prediction appears automatically as a colored mask in the
 slices and a mesh in the 3D panel. All positive points share one
@@ -8,7 +8,12 @@ slices and a mesh in the 3D panel. All positive points share one
 
 ## Start
 
-Install [Probe-EM with SAM 2.1](INSTALL.md) and follow the
+In the [full demo](../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face),
+choose **Fish-X LC-NE Test nuclei** from the top selector. Switching back
+to **Fish-X LC-NE Test overview** keeps the same physical location. Both
+directions preserve each view's zoom and layers.
+
+To start with only the raw volume, install [Probe-EM with SAM 2.1](INSTALL.md) and follow the
 [raw-only download instructions](../docs/LC_NE_TEST.md#3-nucleus-segmentation-on-the-32-nm-overview).
 `--data-root` contains `zfishlc_raw/info` and its `32_32_30` chunks. Coarser scales
 are used for overview navigation when available. This mode uses the bundled
@@ -22,9 +27,9 @@ python probe-em/scripts/demo_windows.py \
   --output-dir .cache/fish-x-review --open
 ```
 
-The first view is the nucleus overview. The three process examples are also
-available in the selector. The overview's lc and test-window layers start hidden.
-The raw layer starts at 32 nm in XY; inference always reads that exact scale,
+This opens **Fish-X LC-NE Test nuclei**. The selector also includes the three
+process windows. The `lc` and `test_windows` layers start hidden.
+The raw layer starts at 32 nm in XY. Inference always reads that exact scale,
 regardless of the display zoom. It uses the released dataset's alignment without
 an additional local realignment. The [viewer defaults](README_windows.md#display-and-session-options)
 include orthographic `4panel-alt`, visible axes, hidden 3D slice planes and

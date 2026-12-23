@@ -164,16 +164,16 @@ def test_real_fishx_section_matches_all_packaged_decoders():
     from repro.emneuron.example import example
     image = np.repeat(example()[0][..., None], 3, axis=2)
     reference = Path(os.environ.get('PROBE_EM_EMNEURON_REFERENCE', folder))
-    # Mask areas for neuron 30003 on native section 485.
-    areas = {'recommended': (1528, 3699, 3441, 6617), 'profile': (6523, 7009, 7200, 7766),
-             'specialist': (5485, 6020, 5889, 6652), 'signed': (5485, 6086, 5556, 6652)}
-    points = [[386, 325], [342, 321], [434, 335], [464, 349], [363, 280], [337, 354]]
-    box = [317, 294, 485, 366]
+    # Mask areas for neuron 30003 on native section 212.
+    areas = {'recommended': (781, 6013, 4845, 6671), 'profile': (4786, 7764, 7865, 9100),
+             'specialist': (2081, 4791, 5251, 6847), 'signed': (2081, 6573, 6013, 6847)}
+    points = [[322, 222], [324, 163], [258, 310], [279, 211], [346, 183], [283, 329]]
+    box = [214, 121, 349, 370]
     labels = [1, 1, 1, 0, 0, 0]
     for key in IMAGE_PRESETS:
         model = models.get(key)
         preset = key.removeprefix('saem2-')
-        path = reference / 'metadata' / preset / 'neuron_30003_z485.npz'
+        path = reference / 'metadata' / preset / 'neuron_30003_z212.npz'
         prompts = [('point', 1, 0), ('positives', 3, 1), ('corrected', 6, 2), ('box', 0, 3), ('point', 1, 0)]
         for name, count, index in prompts:
             mask, meta = model.predict_section(image, points[:count], labels[:count], box if name == 'box' else None)

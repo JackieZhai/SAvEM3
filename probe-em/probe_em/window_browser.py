@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 from pathlib import Path
 import secrets
 import threading
@@ -25,9 +26,11 @@ def read_windows(path):
 
         kind = entry.setdefault('kind', 'roi')
         if kind == 'overview':
+            if 'position_group' in entry and not isinstance(entry['position_group'], str):
+                raise ValueError('An overview position group must be a string')
             if not entry.get('seg_path'):
                 raise ValueError('An overview needs a seg_path precomputed directory')
-            for key in ('raw_path', 'seg_path', 'test_windows_path', 'nuclei_starter'):
+            for key in ('raw_path', 'seg_path', 'test_windows_path', 'nuclei_starter', 'overview_tracing'):
                 if entry.get(key):
                     entry[key] = local(entry[key])
         elif kind == 'roi':
@@ -90,7 +93,17 @@ class WindowCollection:
             error = future.exception()
             if error is not None:
                 return {'state': 'failed', 'index': index, 'error': f'{type(error).__name__}: {error}'}
-            return {'state': 'ready', 'index': index, 'url': future.result().get_viewer_url()}
+            viewer = future.result()
+            ready = {'state': 'ready', 'index': index, 'url': viewer.get_viewer_url()}
+            item = self.windows[index]
+            if item.get('kind') == 'overview' and item.get('position_group'):
+                ready['position_group'] = item['position_group']
+            example = getattr(viewer, 'probe_em_overview_example', None)
+            if example is not None:
+                # Send the prompt menu once when opening a view, outside the status poll.
+                ready['overview_prompts'] = example.menu
+                ready['window_prompts'] = example.window_prompts
+            return ready
 
     def close(self):
         with self.lock:
@@ -110,6 +123,9 @@ class WindowCollection:
             feed = getattr(viewer, 'probe_em_toolbar_status', None)
             session = getattr(viewer, 'probe_em_interactive', None)
         review = {'enabled': session is not None}
+        example = getattr(viewer, 'probe_em_overview_example', None)
+        if example is not None:
+            review['overview_example'] = example.status()
         if session is not None:
             with session.lock:
                 pending = getattr(session, 'merge_pending', None)
@@ -129,7 +145,47 @@ class WindowCollection:
                         review['image_only'] = True
         return {'index': index, 'messages': feed.snapshot() if feed is not None else [], 'review': review}
 
+    def _sync_position(self, index, payload):
+        """Transfer only the center between overviews of the same physical volume."""
+        import numpy as np
+
+        source = payload.get('source') if isinstance(payload, dict) else None
+        with self.lock:
+            if (self.closed or type(source) is not int or source == index
+                    or source not in self.viewers or index not in self.viewers):
+                raise ValueError('Both linked views must be loaded')
+            start, end = self.windows[source], self.windows[index]
+            if (start.get('kind') != 'overview' or end.get('kind') != 'overview'
+                    or not start.get('position_group') or start['position_group'] != end.get('position_group')):
+                raise ValueError('These views do not share a position')
+            previous, viewer = self.viewers[source].state, self.viewers[index]
+
+        # A just-completed pan may still be waiting for Neuroglancer's state upload.
+        xyz = payload.get('position')
+        if xyz is None and previous.position is not None:
+            xyz = previous.position.tolist()
+        limit = float(np.finfo(np.float32).max)
+        if (not isinstance(xyz, list) or len(xyz) != 3
+                or any(type(v) not in (int, float) or not -limit <= v <= limit for v in xyz)):
+            raise ValueError('The position must contain three finite coordinates')
+
+        def move(state):
+            origin, target = previous.dimensions, state.dimensions
+            if (origin.names != target.names or origin.units != target.units or len(origin.names) != 3
+                    or any(not math.isfinite(s) or s <= 0 for d in (origin, target) for s in d.scales)):
+                raise ValueError('Linked views need compatible physical dimensions')
+            # Positions are absolute voxel coordinates, including the precomputed offset.
+            center = np.asarray(xyz, dtype=float) * (origin.scales / target.scales)
+            if not np.all(np.abs(center) <= limit):
+                raise ValueError('The position exceeds the target coordinate range')
+            state.position = center
+
+        viewer.retry_txn(move)
+
     def review_action(self, index, operation, payload=None):
+        if operation == 'sync-position':
+            self._sync_position(index, payload)
+            return {'index': index}
         actions = {'new-object': 'prompt-clear', 'accept': 'prompt-accept',
                    'confirm': 'prompt-merge-confirm', 'cancel': 'prompt-merge-cancel'}
         with self.lock:
@@ -150,6 +206,9 @@ class WindowCollection:
             session.queue_action(operation)
         elif operation.startswith('trace-') and hasattr(session, 'traces'):
             session.traces.action(operation, payload)
+        elif operation == 'overview-example' and getattr(viewer, 'probe_em_overview_example', None):
+            with session.lock:
+                viewer.probe_em_overview_example.update(payload)
         elif operation == 'example-nuclei' and getattr(session, 'nuclei_example', None):
             session.nuclei_example.toggle()
         else:
@@ -180,6 +239,8 @@ def serve_windows(collection, bind='127.0.0.1', port=0, volumes=None):
             path = urlsplit(self.path).path.rstrip('/')
             if path == prefix:
                 self.respond(200, html, 'text/html; charset=utf-8')
+            elif path in (prefix+'/saem.svg', '/saem.svg'):
+                self.respond(200, Path(__file__).with_name('saem.svg').read_bytes(), 'image/svg+xml')
             elif path == prefix+'/api/windows':
                 self.respond(200, {'initial_index': collection.initial, 'dataset_name': collection.dataset_name, 'windows': [
                     {'index': i, 'name': item['name'], 'kind': item.get('kind', 'roi')}

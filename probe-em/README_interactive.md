@@ -7,7 +7,8 @@ neurons in the overview or any of the three process windows. The
 ## Trace with a point or a box
 
 Zoom in on the XY panel. In the bundled overview, work inside one of the
-three yellow boxes. The full overview has raw data throughout the volume.
+three green `test_windows` boxes. Pale yellow boxes show saved tracing
+prompts. The full overview has raw data throughout the volume.
 
 1. With **Points** on, click inside a profile. With **Box** on, press at
    one corner, drag across the profile and release at the opposite corner.
@@ -42,13 +43,13 @@ a positive point or a box. Use at most one box per object on a section.
 | Undo the last manual prompt, or remove the latest queued object when no manual edits remain | **U** |
 | Keep ready objects and a valid manual preview as separate objects | **C** |
 | Toggle local realignment in a process window | **R** |
-| Restore reference result selections in a process window | **Shift+R** |
 | Combine saved objects in a process window | **Y**, then **Enter** twice |
 
 Hover over the target in the XY panel when pressing **P/N**. Letter keys
 use no modifier unless shown. The active object's color identifies its
-positive points and boxes. Negative points are red. Moving between sections
-keeps manual prompts together. Press **C** after **I** or **V** to retain
+positive points and boxes. Negative points stay royal blue for every object,
+including after saving. Moving between sections keeps manual prompts
+together. Press **C** after **I** or **V** to retain
 the result and start another manual object.
 
 ## Volume propagation
@@ -83,9 +84,22 @@ Changing the [prediction model](README_windows.md#prediction-models)
 keeps the prompts and existing results. Each queued job uses the model
 selected at submission.
 
+## Prompt layers
+
+The overview keeps the saved `saem2_points` and `saem2_boxes` visible by
+default. Each process example has one saved box in `saem2_boxes`. **P**
+and **N** add manual corrections to the active object. A point or box
+layer appears on first use and disappears when you undo its last prompt.
+
+Draft layers use the selected model's name, for example `microsam2_points`.
+When a saved SAEM² layer already occupies a name, the editable layer uses
+`saem2_draft_points` or `saem2_draft_boxes`. Changing models preserves
+the annotations. Graph review layers and their selection tools appear
+when reviewing a segment trace.
+
 ## Multiple objects and final acceptance
 
-Each saved object has its own mask, for example `sam_object_001`. Its
+Each object you save has its own mask, for example `sam_object_002`. Its
 nonempty annotation layers have suffixes `_positive_points`,
 `_negative_points` and `_boxes`. **C** preserves the prompts. A trace
 without negative points has no saved negative-point layer.

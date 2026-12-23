@@ -11,17 +11,34 @@ python probe-em/scripts/demo_windows.py --dataset examples \
   --output-dir .cache/fish-x-review --open
 ~~~
 
+The [overview](README_windows.md#inspect-the-saved-overview-tracing) opens with the
+saved SAEM² prediction for neurons 30001–30005. Select **lc_GT** to see
+ground truth for the tested processes, or **Overlay** to compare it with
+the prediction. **Locate a prompt** centers the view on any of the 688 boxes
+and two positive points. **lcpre** and **lcsyn** independently toggle the
+labels and meshes of 29 and 800 segments, respectively. Both start hidden.
+
 Trace in the XY panel of the overview or a process window. **Points**
 enables click prompts. Enable **Box**, drag over a profile and release.
 Each gesture queues a separate trace. Turn **Auto trace** off to combine
 a box with **P/N** points, then press **I** for this section or **V** for
-the volume. **C** saves ready objects and their prompts.
+the volume. **C** saves ready objects and their prompts. The viewer adds
+a draft layer when you use that prompt type. Saved SAEM² prompts remain
+separate from new input.
 
-The windows for **30003, 30004 and 30005** include six P2 objects,
-16 points and 7 boxes in a fresh review.
+The three [test windows](../docs/DEMO_REGIONS.md) each open on one
+overview box. Each fresh review contains one saved SAEM² object and
+its matching `lc_GT` reference across all 63 sections. Use **Locate window**
+in the overview to compare the same process before local realignment.
+Window 1 follows a bend, window 2 follows a gently sloping process and
+window 3 shows a box clipped to the edge of the image.
 **Show nuclei** displays the optional example with 600 centers and
 599 labels. To start blank, use `--no-starter-session` with a new output
 directory. Existing reviews take priority.
+
+With `--dataset full`, the selector includes **Fish-X LC-NE Test overview**
+and **Fish-X LC-NE Test nuclei**. Switching between them keeps the same
+physical location. Each view retains its own zoom, layers and review.
 
 | Option | What to provide |
 | --- | --- |

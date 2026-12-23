@@ -75,7 +75,9 @@ def session(tmp_path, monkeypatch):
     assert 'keyj' not in bindings.viewer and 'keyk' not in bindings.viewer
     assert viewer.probe_em_section_bounds == (300, 302)
     assert viewer.state.position[2] % 1 == .5
-    assert not viewer.state.layers['probe_trace'].visible
+    unused = {'probe_trace', 'manual_correction', 'input_segments', 'positive_points', 'negative_points', 'boxes'}
+    assert unused.isdisjoint(layer.name for layer in viewer.state.layers)
+    assert viewer.state.selected_layer.layer == 'raw'
     yield controller
     if controller.model.release is not None:
         controller.model.release.set()
@@ -138,7 +140,7 @@ def test_bad_prompts_and_undo_do_not_call_model(session):
     action(session, 'prompt-run')
     assert session.future is None
     action(session, 'prompt-undo')
-    assert len(session.viewer.state.layers['positive_points'].annotations) == 0
+    assert 'positive_points' not in session.viewer.state.layers
     point(session, [106, 207, 302])  # Other-section points are retained independently.
     assert len(session.viewer.state.layers['positive_points'].annotations) == 1
     point(session, [99, 205, 301])  # Padding maps outside original data.
@@ -268,8 +270,10 @@ def test_model_change_keeps_preview_and_points_but_starts_fresh_refinement(sessi
     assert first is not None and 301 in session.image_history
     session.set_model(replacement)
     assert session.preview is first and not session.image_history
-    assert len(session.viewer.state.layers['positive_points'].annotations) == 1
+    assert 'positive_points' not in session.viewer.state.layers
+    assert len(session.viewer.state.layers['microsam2_points'].annotations) == 1
     point(session, [114, 214, 301], 0)
+    assert 'microsam2_negative_points' in session.viewer.state.layers
     action(session, 'prompt-run')
     session.future.result(timeout=15)
     assert len(replacement.calls) == 1 and session.preview is not first
@@ -356,7 +360,7 @@ def test_stale_client_frame_and_unsynchronized_annotations_are_rejected(session)
     old_frame = session.viewer.state.to_json()
     action(session, 'toggle-alignment')
     session.viewer.actions.invoke('prompt-positive', {'mousePosition': [106, 207, 301], 'viewerState': old_frame})
-    assert len(session.viewer.state.layers['positive_points'].annotations) == 0
+    assert 'positive_points' not in session.viewer.state.layers
     assert 'coordinates changed' in session.viewer.config_state.state.status_messages['probe-em-interactive']
     point(session, [106, 207, 301])
     edited_client = json.loads(json.dumps(session.viewer.state.to_json()))

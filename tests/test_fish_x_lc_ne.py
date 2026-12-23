@@ -72,7 +72,11 @@ def test_bundled_boxes_have_native_geometry_labels_and_matching_local_fields(pre
     assert initial == 0 and len(windows) == 4
     assert windows[0]['segments'] == [30003, 30004, 30005]
     assert windows[0]['kind'] == 'overview' and 'raw_path' not in windows[0]
+    assert set(windows[0]['label_layers']) == {'lcpre', 'lcsyn'}
+    assert not windows[0]['visible_layers']
     assert [entry['seed'] for entry in windows[1:]] == [30003, 30004, 30005]
+    assert [entry['name'] for entry in windows[1:]] == [
+        'Test window 1 (LC 30003)', 'Test window 2 (LC 30004)', 'Test window 3 (LC 30005)']
     assert json.loads(path.read_text())['dataset'] == DATASET_NAME
     for entry in windows[1:]:
         assert entry['kind'] == 'roi' and entry['image_layers'] == {}
@@ -93,10 +97,19 @@ def test_full_option_starts_at_overview_and_keeps_identical_boxes_and_review_pat
     root, examples_path = prepared
     examples, _ = read_windows(examples_path)
     full, initial = read_windows(prepare_dataset('full', root/'dataset', full_metadata))
-    assert initial == 0 and len(full) == 4
+    assert initial == 0 and len(full) == 5
     assert full[0]['segments'] == examples[0]['segments']
-    assert full[1:] == examples[1:]
+    assert full[1:4] == examples[1:]
+    nuclei = full[4]
+    assert nuclei['name'] == 'Fish-X LC-NE Test nuclei'
+    assert nuclei['review_mode'] == 'nuclei' and nuclei['raw_resolution'] == [32, 32, 30]
+    assert nuclei['label_layers'] == {}
+    for key in ('raw_path', 'seg_path', 'position_group', 'nuclei_starter', 'segments'):
+        assert nuclei[key] == full[0][key]
+    assert review_folder(root, nuclei, 4, supplied_dataset=True) == root/'nuclei'
+    assert all('position_group' not in w for w in full[1:4])
     assert full[0]['name'] == 'Fish-X LC-NE Test overview'
+    assert full[0]['overview_tracing'] == examples[0]['overview_tracing']
     assert full[0]['image_layers'] == {}
     assert set(full[0]['label_layers']) == {'lcpre', 'lcsyn'}
     assert full[0]['visible_layers'] == []
@@ -130,6 +143,31 @@ def test_extraction_reuses_good_files_and_repairs_damaged_or_missing_cache(prepa
     prepare_dataset('examples', root/'dataset')
     assert chunk.read_bytes() == original and sha256(missing) == expected
     assert saved.read_text() == 'saved objects'
+
+
+def test_moved_process_window_keeps_the_previous_raw_data_and_review(tmp_path):
+    root, cache = tmp_path, tmp_path/'dataset'
+    previous = cache/'process_windows/neuron_30003/cache/raw/info'
+    previous.parent.mkdir(parents=True)
+    old_origin = [7532, 4067, 485]
+    header = json.dumps({'scales': [{'voxel_offset': old_origin}]})
+    previous.write_text(header)
+    saved = root/'neuron_30003/interactive/review_objects.json'
+    saved.parent.mkdir(parents=True)
+    review = json.dumps({'context': {'voxel_offset_xyz': old_origin}, 'objects': []})
+    saved.write_text(review)
+
+    path = prepare_dataset('examples', cache)
+    windows, _ = read_windows(path)
+    item = windows[1]
+    raw = Path(item['local_dir'])/'raw/info'
+    assert json.loads(raw.read_text())['scales'][0]['voxel_offset'] == [6124, 400, 181]
+    assert Path(item['align_field']).is_file()
+    assert (Path(item['label_layers']['ground_truth'])/'info').is_file()
+    output = review_folder(root, item, 1, supplied_dataset=True)
+    assert output == root/'neuron_30003/region_6124_400_181'
+    assert previous.read_text() == header and saved.read_text() == review
+    assert review_folder(root, windows[3], 3, supplied_dataset=True) == root/'neuron_30005'
 
 
 def test_full_option_requires_extracted_volumes_before_creating_cache(tmp_path):
@@ -182,7 +220,7 @@ def test_cli_prepares_default_and_full_options_without_model_or_server(prepared,
     assert 'Window manifest:' in output
     script.main(['--dataset', 'full', '--data-root', str(full_metadata),
                  '--prepare-only', '--output-dir', str(root)])
-    assert 'Fish-X LC-NE Test: full; 4 views' in capsys.readouterr().out
+    assert 'Fish-X LC-NE Test: full; 5 views' in capsys.readouterr().out
     with pytest.raises(SystemExit) as error:
         script.main(['--dataset', 'full', '--windows', 'custom.json', '--prepare-only', '--output-dir', str(root)])
     assert error.value.code == 2
@@ -202,6 +240,9 @@ def test_bundled_lc_overview_loads_all_scales_meshes_and_saved_boxes(prepared, t
     viewer, report = build_overview(item, windows, None, info, None, 'precomputed://http://localhost/lc')
     assert {layer.name for layer in viewer.state.layers} == {'lc', 'test_windows'}
     assert report['raw_source'] is None and report['alignment'] == {'enabled': False}
+    assert viewer.state.title == 'Fish-X LC-NE Test overview'
+    assert viewer.state.layers['test_windows'].annotation_color == '#39f56b'
+    assert json.loads((BUNDLE/'test_windows.json').read_text())['annotationColor'] == '#39f56b'
     annotations = viewer.state.layers['test_windows'].annotations
     assert [a.id for a in annotations] == ['window_1', 'window_2', 'window_3']
     assert [a.description for a in annotations] == [w['name'] for w in windows[1:]]
@@ -229,50 +270,207 @@ def test_bundled_lc_overview_loads_all_scales_meshes_and_saved_boxes(prepared, t
     assert 'bundled lc labels' in status[0]['text'] and 'full raw' not in status[0]['text']
 
 
-def test_full_mode_does_not_extract_an_extra_bundled_lc_copy(full_metadata, tmp_path):
+def test_full_mode_reuses_available_meshes_and_upgrades_legacy_labels(full_metadata, tmp_path):
+    for name, encoding in [('lcpre', 'neuroglancer_multilod_draco'), ('lcsyn', 'neuroglancer_legacy_mesh')]:
+        mesh = full_metadata/f'zfishlc_{name}'/'mesh'
+        mesh.mkdir()
+        (mesh/'info').write_text(json.dumps({'@type': encoding}))
     path = prepare_dataset('full', tmp_path/'full-cache', full_metadata)
     windows, _ = read_windows(path)
     assert windows[0]['seg_path'] == str(full_metadata/'zfishlc_lc')
     assert not (path.parent/'zfishlc_lc').exists()
+    assert not (path.parent/'zfishlc_lcpre').exists()
+    assert windows[0]['label_layers'] == {'lcpre': str(full_metadata/'zfishlc_lcpre'),
+                                          'lcsyn': str(path.parent/'zfishlc_lcsyn')}
+    assert len(list((path.parent/'zfishlc_lcsyn/mesh').glob('*.index'))) == 800
+    assert (path.parent/'overview_tracing/prompts.json').is_file()
+
+
+def test_saved_overview_prediction_reference_and_prompts_share_one_native_grid(prepared, tmp_path):
+    from probe_em.overview import build_overview
+    from probe_em.overview_example import OverviewExample
+    from probe_em.precomputed_files import PrecomputedFiles
+
+    _, path = prepared
+    windows, _ = read_windows(path)
+    item = windows[0]
+    source = Path(item['overview_tracing'])
+    expected = json.loads((BUNDLE/'manifest.json').read_text())['overview_tracing']
+    info = json.loads((Path(item['seg_path'])/'info').read_text())
+    labels = {name: (json.loads((Path(folder)/'info').read_text()), f'precomputed://http://localhost/{name}')
+              for name, folder in item['label_layers'].items()}
+    viewer, report = build_overview(item, windows, None, info, None, 'precomputed://http://localhost/lc',
+                                    label_sources=labels)
+    volumes = PrecomputedFiles(tmp_path/'volume-cache')
+    report['interactive'] = {'raw_patches': len(report['boxes'])}
+    example = OverviewExample(viewer, report, source, lambda p: volumes.publish('http://localhost/', p))
+    assert expected['neurons'] == list(range(30001, 30006))
+    assert example.status()['context'] == {'lcpre': False, 'lcsyn': False}
+    for name, count in [('lcpre', 29), ('lcsyn', 800)]:
+        root = Path(item['label_layers'][name])
+        meta = labels[name][0]
+        assert [s['resolution'] for s in meta['scales']] == RESOLUTIONS
+        for scale in meta['scales']:
+            assert scale['sharding']['@type'] == 'neuroglancer_uint64_sharded_v1'
+            assert (root/scale['key']/'0.shard').stat().st_size
+        mesh = root/meta['mesh']
+        header = json.loads((mesh/'info').read_text())
+        assert header['@type'] == 'neuroglancer_multilod_draco'
+        assert header['transform'][::5] == [32, 32, 30]
+        ids = {int(p.stem) for p in mesh.glob('*.index')}
+        assert len(ids) == count and ids == set(viewer.state.layers[name].segments)
+        assert all((mesh/str(i)).stat().st_size and (mesh/f'{i}.index').stat().st_size for i in ids)
+        with viewer.txn() as state:
+            state.layers[name].segments = []
+        example.update({name: True})
+        assert viewer.state.layers[name].visible and set(viewer.state.layers[name].segments) == ids
+        assert example.status()['context'][name] and example.status()['view'] == 'prediction'
+        example.update({name: False})
+        assert not viewer.state.layers[name].visible
+    for label, folder in [('saem2_prediction', 'prediction'), ('lc_GT', 'ground_truth')]:
+        assert sorted(viewer.state.layers[label].segments) == expected['neurons']
+        volume = source/folder
+        meta = json.loads((volume/'info').read_text())
+        assert [s['resolution'] for s in meta['scales']] == RESOLUTIONS
+        for scale in meta['scales']:
+            assert scale['sharding']['@type'] == 'neuroglancer_uint64_sharded_v1'
+            assert (volume/scale['key']/'0.shard').stat().st_size > 0
+        mesh = volume/meta['mesh']
+        assert json.loads((mesh/'info').read_text())['transform'][::5] == [32, 32, 30]
+        for neuron in expected['neurons']:
+            assert (mesh/str(neuron)).stat().st_size and (mesh/f'{neuron}.index').stat().st_size
+    layers = viewer.state.layers
+    boxes, points = layers['saem2_boxes'].annotations, layers['saem2_points'].annotations
+    assert len(boxes) == expected['boxes'] == 688
+    assert len(points) == expected['points'] == 2
+    assert all(a.point_b[2]-a.point_a[2] == 1 for a in boxes)
+    assert len(example.menu) == 690
+    assert example.status()['view'] == 'prediction'
+    assert len(layers['test_windows'].annotations) == 3
+    assert layers['test_windows'].annotation_color != layers['saem2_boxes'].annotation_color
+    home = list(viewer.state.position)
+    example.update({'view': 'truth'})
+    assert example.status()['view'] == 'truth'
+    assert viewer.state.layers['lc_GT'].visible and not viewer.state.layers['lc'].visible
+    assert not viewer.state.layers['saem2_prediction'].visible
+    assert viewer.state.layers['lc_GT'].source[0].url != viewer.state.layers['lc'].source[0].url
+    example.update({'view': 'overlay'})
+    assert viewer.state.layers['lc_GT'].visible and viewer.state.layers['saem2_prediction'].visible
+    assert not viewer.state.layers['lc'].visible
+    example.update({'boxes': False})
+    assert not example.status()['boxes'] and example.status()['points']
+    assert example.window_prompts == {1: 221, 2: 460, 3: 575}
+    for box, z in zip(report['boxes'], (212, 1041, 1094)):
+        index = example.window_prompts[box['window_index']]
+        example.update({'focus': index})
+        assert viewer.state.position[2] == z+.5
+        assert all(lo <= p < hi for lo, p, hi in zip(box['point_a'], viewer.state.position, box['point_b']))
+    example.update({'boxes': False})
+    example.update({'focus': 1})
+    assert example.status()['boxes'] and viewer.state.position[2] == boxes[0].point_a[2]+.5
+    example.update({'focus': 690})
+    assert list(viewer.state.position) == list(points[-1].point)
+    example.update({'focus': 0})
+    assert list(viewer.state.position) == home
+    example.update({'view': 'lc'})
+    assert viewer.state.layers['lc'].visible and not viewer.state.layers['saem2_prediction'].visible
+    assert not viewer.state.layers['lc_GT'].visible
+    assert sorted(viewer.state.layers['lc'].segments) == expected['neurons']
+    assert dict(viewer.state.layers['lc'].segment_colors) == dict(viewer.state.layers['saem2_prediction'].segment_colors)
+    with pytest.raises(ValueError):
+        example.update({'focus': 691})
+
+
+def test_process_windows_match_the_tested_lc_labels_on_every_section(prepared):
+    import numpy as np
+    from cloudvolume import CloudVolume
+
+    _, path = prepared
+    windows, _ = read_windows(path)
+    source = Path(windows[0]['overview_tracing'])/'ground_truth'
+    reference = CloudVolume(source.as_uri(), fill_missing=True, progress=False)
+    for window in windows[1:]:
+        target = CloudVolume(Path(window['label_layers']['ground_truth']).as_uri(), progress=False)
+        truth = np.asarray(target[target.bounds])[..., 0].astype(bool)
+        distal = np.asarray(reference[target.bounds])[..., 0]
+        assert np.all(truth.any(axis=(0, 1)))
+        np.testing.assert_array_equal(truth.astype(np.uint32) * window['seed'], distal)
+
+        # Fit the section centroids in physical units to distinguish the three slopes.
+        x, y, z = np.nonzero(truth)
+        xy = np.column_stack([np.bincount(z, weights=axis) for axis in (x, y)]) / np.bincount(z)[:, None]
+        spacing = np.asarray(target.resolution)
+        depth = np.arange(len(xy)) * spacing[2]
+        slope = np.polyfit(depth, xy * spacing[:2], 1)[0]
+        angle = np.degrees(np.arctan(np.linalg.norm(slope)))
+        assert angle == pytest.approx({30003: 66.2, 30004: 18.6, 30005: 42.3}[window['seed']], abs=.1)
 
 
 def test_bundled_starter_masks_and_annotations_match_all_process_windows(prepared, tmp_path):
+    import numpy as np
+    from cloudvolume import CloudVolume
     from probe_em.review_objects import ReviewObjects
     from probe_em.starter_session import seed_review
+
     spec = importlib.util.spec_from_file_location('bundled_review_demo', ROOT/'probe-em/scripts/demo.py')
     demo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(demo)
     _, path = prepared
     windows, _ = read_windows(path)
-    expected = json.loads((BUNDLE/'manifest.json').read_text())['starter_session']['windows']
-    assert [counts['neuron'] for counts in expected] == [entry['seed'] for entry in windows[1:]]
-    totals = [0, 0, 0]
-    for window, counts in zip(windows[1:], expected):
+    source = Path(windows[0]['overview_tracing'])
+    prediction = CloudVolume((source/'prediction').as_uri(), fill_missing=True, progress=False)
+    prompts = json.loads((source/'prompts.json').read_text())
+    starter = json.loads((BUNDLE/'manifest.json').read_text())['starter_session']
+    assert starter['method'] == 'overview_crop' and starter['source_layer'] == 'saem2_prediction'
+    assert [entry['neuron'] for entry in starter['windows']] == [w['seed'] for w in windows[1:]]
+    for window, counts in zip(windows[1:], starter['windows']):
         raw, resolution, offset = demo.load_local(Path(window['local_dir'])/'raw')
         output = tmp_path/f'neuron_{window["seed"]}'/'interactive'
         saved = seed_review(window['starter_session'], output, raw, offset, resolution, window['local_dir'])
         restored = ReviewObjects(output, raw.shape, offset, resolution, window['local_dir'])
         assert saved['neuron_id'] == counts['neuron'] == window['seed']
-        assert len(restored.objects) == counts['objects']
-        annotations = [a for result in restored.objects.values() for a in result['annotations']]
-        assert sum(a.get('label') == 1 for a in annotations) == counts['positive']
-        assert sum(a.get('label') == 0 for a in annotations) == counts['negative']
-        assert sum('box' in a for a in annotations) == counts['boxes']
-        for result in restored.objects.values():
-            import numpy as np
-            meta = json.loads((result['folder']/'metadata.json').read_text())
-            assert meta['preset'] == 'saem2-profile' and meta['active_decoder'] == 'P2'
-            assert meta['method'] == 'saem2_video_boxes' and meta['tracker']['preset'] == 'sam2-tiny'
-            boxes = [a['box'] for a in result['annotations'] if 'box' in a]
-            with np.load(result['folder']/'prediction.npz', allow_pickle=False) as data:
-                np.testing.assert_array_equal(data['boxes_xyz'], boxes)
-                assert set(data['boxes_xyz'][:, 4]) == set(data['points_xyz'][:, 2])
-                covered = set(data['boxes_xyz'][:, 4]) | {s['z'] for s in meta['steps']}
-                assert covered == set(data['frame_z'][data['mask_zyx'].any((1, 2))])
-        totals[0] += len(restored.objects)
-        totals[1] += sum('point' in a for a in annotations)
-        totals[2] += sum('box' in a for a in annotations)
-    assert totals == [6, 16, 7]
+        assert len(restored.objects) == counts['objects'] == 1
+        assert counts['positive'] == counts['negative'] == 0
+        result = restored.objects[1]
+        assert len(result['annotations']) == counts['boxes'] == 1
+        meta = json.loads((result['folder']/'metadata.json').read_text())
+        assert meta['preset'] == 'saem2-profile' and meta['active_decoder'] == 'P2'
+        assert meta['method'] == starter['method'] and meta['source_layer'] == starter['source_layer']
+        assert meta['source_segment'] == window['seed']
+        assert meta['source_box_ids'] == [counts['source_box_id']]
+        neuron, x, y, z, x2, y2 = prompts['boxes'][counts['source_box_id']-1]
+        assert neuron == window['seed']
+        assert meta['source_boxes_xyxyz'] == [[x, y, x2, y2, z]]
+        end = np.asarray(offset) + raw.shape
+        box = [max(offset[0], x), max(offset[1], y), min(end[0], x2), min(end[1], y2), z]
+        assert result['annotations'][0]['box'] == box
+        assert counts['box_clipped_to_window'] == meta['box_clipped_to_window'] == (neuron == 30005)
+        if neuron == 30005:
+            assert x == 4097 and box == [4242, 2106, 4526, 2213, 1094]
+        assert result['overview_example']
+        assert set(saved['layers']) == {'raw', 'ground_truth', 'sam_object_001', 'saem2_boxes'}
+        assert saved['position_native_xyz'] == window['position_xyz']
+        assert saved['position_native_xyz'][2] == z + .5
+        if neuron == 30003:
+            from repro.emneuron.example import example
+            section, volume = example()
+            np.testing.assert_array_equal(section, raw[:, :, z-offset[2]].T)
+            np.testing.assert_array_equal(volume, raw[176:416, 48:288, :30].T)
+        assert saved['view']['crossSectionScale'] == window['cross_section_scale']
+        assert saved['view']['projectionScale'] == window['projection_scale']
+        target = CloudVolume(Path(window['label_layers']['ground_truth']).as_uri(), progress=False)
+        low, high = map(np.asarray, (target.bounds.minpt, target.bounds.maxpt))
+        inside = [i for i, (_, x0, y0, section, x1, y1) in enumerate(prompts['boxes'], 1)
+                  if np.all([x0, y0, section] < high) and np.all([x1, y1, section+1] > low)]
+        assert inside == meta['source_box_ids']
+        assert not any(np.all(low <= point) and np.all(point < high) for _, *point in prompts['points'])
+        crop = np.asarray(prediction[target.bounds])[..., 0]
+        with np.load(result['folder']/'prediction.npz', allow_pickle=False) as data:
+            np.testing.assert_array_equal(data['boxes_xyz'], [box])
+            assert data['points_xyz'].shape == (0, 3)
+            np.testing.assert_array_equal(data['frame_z'], np.arange(raw.shape[2]) + offset[2])
+            assert data['mask_zyx'].any((1, 2)).all()
+            np.testing.assert_array_equal(data['mask_zyx'].T.astype(np.uint32) * neuron, crop)
 
 
 def test_nucleus_example_round_trip_keeps_merged_center_and_never_replaces_work(prepared, tmp_path):
@@ -365,9 +563,11 @@ def test_nuclei_option_needs_only_32nm_raw_and_keeps_process_reviews_separate(pr
     item = windows[0]
     assert initial == 0 and len(windows) == 4
     assert windows[0]['segments'] == [30003, 30004, 30005]
+    assert item['name'] == 'Fish-X LC-NE Test nuclei'
     assert item['review_mode'] == 'nuclei' and item['raw_resolution'] == [32, 32, 30]
     assert item['seg_path'] == str(path.parent/'zfishlc_lc')
     assert 'test_windows_path' not in item  # Box coordinates are recomputed on the 32 nm grid.
+    assert 'overview_tracing' not in item
     assert item['image_layers'] == {} and item['label_layers'] == {}
     assert review_folder(root, item, 0, supplied_dataset=True) == root/'nuclei'
     assert review_folder(root, windows[1], 1, supplied_dataset=True) == root/'neuron_30003'

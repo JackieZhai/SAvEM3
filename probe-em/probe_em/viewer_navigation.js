@@ -13,6 +13,17 @@
     if (!Number.isInteger(config.min_z) || !Number.isInteger(config.max_z) || config.min_z > config.max_z) {
       throw new Error('Invalid section navigation bounds');
     }
+    if (parent !== window && document.referrer) {
+      const origin = new URL(document.referrer).origin;
+      window.addEventListener('message', event => {
+        if (event.source !== parent || event.origin !== origin || event.data?.type !== 'read-position') return;
+        const position = window.viewer?.navigationState?.position?.value;
+        const port = event.ports[0];
+        if (!port) return;
+        port.postMessage(position?.length === 3 && position.every(Number.isFinite) ? Array.from(position) : null);
+        port.close();
+      });
+    }
     let dragPointer = null;
     let press = null;
     let pickingIds = false;

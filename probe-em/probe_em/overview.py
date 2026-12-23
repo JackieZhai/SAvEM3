@@ -9,6 +9,9 @@ from probe_em.viewer_defaults import apply_viewer_defaults
 from probe_em.viewer_status import set_status
 
 
+TEST_WINDOW_COLOR = '#39f56b'
+
+
 def geometry(info):
     scale = info['scales'][0]
     resolution = np.asarray(scale['resolution'], dtype=float)
@@ -41,6 +44,15 @@ def roi_boxes(windows, overview_info):
     return boxes
 
 
+def context_layer(name, url, path=None):
+    """Select the meshed Fish-X labels so enabling a layer also displays it in 3D."""
+    segments = []
+    if path and name in ('lcpre', 'lcsyn'):
+        mesh = Path(path)/'mesh'
+        segments = sorted(int(p.stem) for p in mesh.glob('*.index') if p.stem.isdecimal() and int(p.stem))
+    return neuroglancer.SegmentationLayer(source=url, segments=segments, hover_highlight=False)
+
+
 def build_overview(item, windows, raw_info, seg_info, raw_url, seg_url,
                    image_sources=None, label_sources=None):
     if (raw_info is None) != (raw_url is None):
@@ -70,16 +82,21 @@ def build_overview(item, windows, raw_info, seg_info, raw_url, seg_url,
                     and np.allclose((context_offset+context_size)*context_resolution, (offset+size)*resolution)):
                 raise ValueError(f'Overview context layer {name!r} must cover the same physical volume as the overview')
     annotations = neuroglancer.LocalAnnotationLayer(
-        dimensions=dimensions, annotation_color='#ffcb52',
+        dimensions=dimensions, annotation_color=TEST_WINDOW_COLOR,
         annotations=[neuroglancer.AxisAlignedBoundingBoxAnnotation(
             id=box['id'], description=box['name'], point_a=box['point_a'], point_b=box['point_b'])
             for box in boxes])
     if item.get('test_windows_path'):
         supplied = json.loads(Path(item['test_windows_path']).read_text(encoding='utf-8'))
+        # Viewer exports include the layer name and can carry an older display color.
+        if isinstance(supplied, dict):
+            if supplied.get('name') == 'test_windows':
+                del supplied['name']
+            supplied['annotationColor'] = TEST_WINDOW_COLOR
         if supplied != annotations.to_json():
             raise ValueError('Saved test_windows annotations do not match the window geometry')
-        annotations = neuroglancer.AnnotationLayer(supplied)
     with viewer.txn() as state:
+        state.title = item['name']
         state.dimensions = dimensions
         if raw_url is not None:
             state.layers['raw'] = neuroglancer.ImageLayer(source=raw_url)
@@ -91,8 +108,7 @@ def build_overview(item, windows, raw_info, seg_info, raw_url, seg_url,
             state.layers[name] = neuroglancer.ImageLayer(source=source)
             state.layers[name].visible = name in item.get('visible_layers', [])
         for name, (_, source) in label_sources.items():
-            state.layers[name] = neuroglancer.SegmentationLayer(source=source,
-                                                              hover_highlight=False)
+            state.layers[name] = context_layer(name, source, item.get('label_layers', {}).get(name))
             state.layers[name].visible = name in item.get('visible_layers', [])
         state.layers['test_windows'] = annotations
         state.position = offset+size/2
@@ -170,5 +186,5 @@ def attach_overview_tracing(viewer, report, model, output, *, raw_path=None, raw
     report['interactive'] = dict(enabled=True, mode='neurons', preset=model.preset,
                                  crop_size_xy=raw.side, raw_patches=len(windows))
     set_status(viewer, 'overview-navigation', 'D/F moves between sections. Trace at native resolution in ' +
-               ('any raw region.' if raw_path else 'a yellow test window.'))
+               ('any raw region.' if raw_path else 'a green test window.'))
     return session
