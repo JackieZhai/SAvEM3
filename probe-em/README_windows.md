@@ -177,7 +177,7 @@ with **V**, and saved label editing.
 
 Use the model selector next to **Next** in any view. Each window keeps
 its own selection. Queued neuron traces keep the model selected when
-they were submitted. The nucleus overview offers the three video models.
+they were submitted. The nucleus view offers the three models below.
 
 | Model | `--model` | Checkpoint file |
 | --- | --- | --- |
@@ -187,9 +187,9 @@ they were submitted. The nucleus overview offers the three video models.
 
 The two [MicroSAM2 checkpoints](https://computational-cell-analytics.github.io/micro-sam/micro_sam.html#finetuned-models)
 cover general microscopy (Tiny) and EM nuclei (Small). SAM2 Tiny uses the
-original Meta SAM2 weights. MicroSAM2 uses per-channel
-2nd and 98th percentiles for contrast, computed over one image or a video
-block. Frames keep their aspect ratio. Predictions return to the native grid.
+original Meta SAM2 weights. MicroSAM2 sets contrast using the 2nd and 98th
+percentiles of each channel, computed over one section or a block of sections.
+Images keep their aspect ratio. Predictions return to the native grid.
 
 Changing models keeps existing points, masks and meshes. Press **I** or **V**
 to run the new model on the current process prompts. In the nuclei view,
@@ -221,14 +221,9 @@ python probe-em/scripts/demo_windows.py --dataset examples \
   --output-dir .cache/fish-x-saem2 --open
 ```
 
-Start with **SAEM² P2** to use the decoder that produced the six saved
-traces. **I** uses all manual prompts on the current section.
-**V** and **Auto trace** use native section predictions as anchors. SAM2
-Tiny propagates these anchors and proposes a box on each additional
-section. SAEM² predicts a native mask for each box. If the outlines
-disagree, the decoder can also use the tracked shape as a dense prompt.
-A large one-sided expansion is clipped to the overlap with the proposal.
-Inspect sections with low overlap or a missing proposal.
+**SAEM² P2** produced the saved Fish-X overview prediction. Each of the
+three test windows shows one crop of that prediction. The four SAEM²
+presets below use the same tracing controls.
 
 | Starting model | Use |
 | --- | --- |
@@ -242,14 +237,32 @@ selects `saem2-profile` for neurons. Only complete local SAEM² presets appear.
 They share a float32 HQ-SAM ViT-H encoder even when SAM2 uses ONNX.
 The loader checks weight hashes before inference. Supply SAEM² weights locally.
 
+### Tracing across EM sections
+
+**I** segments the current XY section from your points or box. **V** and
+**Auto trace** extend the result along Z. SAM2 calls its tracking interface
+a *video predictor*. Here, each frame is one XY section of the EM stack,
+ordered by Z. The viewer reads those sections directly from the volume.
+
+1. SAEM² predicts a mask on each section you mark.
+2. SAM2 Tiny tracks those masks through the unmarked sections in the
+   selected range. The viewer computes a bounding box for each proposed mask.
+3. SAEM² segments each section at native resolution using that box. If
+   the outlines disagree, it can also use the proposed mask as a prompt.
+
+Inspect weak overlaps and gaps, especially near branches. The viewer
+clips large one-sided expansions to the overlap with the proposed mask.
+
 The default `--saem2-tracker auto` uses SAM2 Tiny when available and
-otherwise the selected video backend. SAM2 weights download on first use.
-Choose `--saem2-tracker microsam2-tiny` to use MicroSAM2 for proposals or
-`--saem2-tracker adjacent` to estimate motion and propagate boxes between
-neighboring sections without video weights. The latter stops a direction
-when the profile loses overlap. `--saem2-feature-cache /local/features`
-enables reuse of encoder features across restarts. Allow about 24 MiB per
-distinct crop, roughly 4.4 GiB for all three windows. The cache is optional.
+falls back to the selected SAM2 or MicroSAM2 model. Tracker weights
+download on first use. Choose `--saem2-tracker microsam2-tiny` for MicroSAM2.
+With `--saem2-tracker adjacent`, the viewer estimates motion between adjacent
+sections and shifts the preceding mask to place the next box. Tracking
+stops in that direction if the profile loses overlap.
+
+`--saem2-feature-cache /local/features` reuses encoder features across
+restarts. Allow about 24 MiB per distinct crop, roughly 4.4 GiB for all
+three windows. The cache is optional.
 New cache writes stop below 1 GiB of free disk space.
 
 For a custom decoder, see the [single-window guide](docs/saem2.md).

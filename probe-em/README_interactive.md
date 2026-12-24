@@ -66,15 +66,15 @@ A process window uses its local realignment when enabled. The frame is
 fixed when the job starts. **R** changes the display while the job runs.
 Saved coordinates always refer to the native grid.
 
-- With the [SAEM² models](README_windows.md#local-saem2-section-models),
-  the decoder predicts the prompted sections. By default video memory
-  proposes boxes for other sections. The decoder uses the tracked shape as
-  an additional prompt when needed. Inspect any abrupt narrowing or early
-  stop near a branch.
-  The adjacent-section tracker is available with `--saem2-tracker adjacent`.
-- MicroSAM2 and SAM2 use the prompted masks to initialize video memory.
-  For manual point corrections, inspect **I** and any reported point
-  conflicts. **V** can also compute the conditioning masks directly.
+- With [SAEM²](README_windows.md#tracing-across-em-sections), the
+  decoder segments the sections you mark. By default, SAM2 Tiny follows
+  those masks through the stack. The viewer converts each proposed mask
+  into a box for SAEM² to segment that section. The decoder can also use
+  the proposed mask to refine the outline.
+- With MicroSAM2 or SAM2, the model propagates the masks from the marked
+  sections directly. Use **I** to check manual point corrections and any
+  reported conflicts. **V** can start from your prompts without running
+  **I** first.
 
 Inspect several unprompted sections with **D/F**, especially where a thin
 process branches or touches another profile. A trace can lose the target
@@ -146,9 +146,10 @@ on the first inference action. See [INSTALL.md](INSTALL.md) for dependencies.
 
 ## Saved results
 
-The [six bundled traces](examples/fish_x_lc_ne/README.md) load into
-fresh process reviews. Use `--no-starter-session` with a new output
-directory to start empty. Existing reviews take priority.
+Each of the three process windows opens with
+[one saved trace and its box](examples/fish_x_lc_ne/README.md#neuron-traces)
+in a fresh review. Use `--no-starter-session` with a new output directory
+to start empty. Existing reviews take priority.
 
 | Session | Review path under `OUTPUT/` |
 | --- | --- |
@@ -161,7 +162,7 @@ directory to start empty. Existing reviews take priority.
 | File | Contents |
 | --- | --- |
 | `prediction_*/prediction.npz` | Native `mask_yx` or `mask_zyx`, prompts and crop coordinates for bounded traces |
-| `propagation_*/prediction.npz` | Manual video propagation with `mask_zyx`, `frame_z`, processed flags and points |
+| `propagation_*/prediction.npz` | Manual propagation across sections with `mask_zyx`, `frame_z`, processed flags and points |
 | `metadata.json` in each job | Model, geometry and prediction details |
 | `accepted.json` in each saved job | Object ID, color and native annotations |
 | `review_objects.json` | Saved objects, grid and next ID |

@@ -1,10 +1,11 @@
 # Nucleus segmentation on the overview
 
-The nucleus view uses **Fish-X LC-NE Test** raw images at **32 x 32 x 30 nm**. Click
-successive nucleus centers while earlier predictions run in the background.
-Each completed prediction appears automatically as a colored mask in the
-slices and a mesh in the 3D panel. All positive points share one
-`nucleus_centers` annotation layer.
+The nucleus view uses **Fish-X LC-NE Test** raw images at **32 × 32 × 30 nm**.
+Click once at the center of each nucleus. The model segments that section
+and follows the nucleus in both directions along Z. You can mark more
+centers while earlier traces run in the background. Each result appears
+as a colored mask in the slices and a mesh in the 3D panel. All center
+points share the `nucleus_centers` annotation layer.
 
 ## Start
 
@@ -50,9 +51,6 @@ Opening an existing review restores your own edits. In the `examples` and
 example. Use `--dataset nuclei` to edit your local nucleus review.
 
 ## Choose a model
-
-Nucleus segmentation uses a video model. The [local SAEM² decoders](README_windows.md#local-saem2-section-models)
-are available for neuron tracing in the overview and process windows.
 
 **MicroSAM2 Tiny** is the default. Select **MicroSAM2 EM nuclei (Small)** for
 the model trained on EM nuclei, or add `--model microsam2-em-nuclei` at launch.
@@ -167,16 +165,16 @@ Each worker loads its own model on demand and shuts down after two minutes
 without an inference request. In [automatic mode](docs/acceleration.md),
 MicroSAM2 workers skip the image feature cache during one-pass tracking.
 An explicit `--feature-cache-mb` budget is split across workers. Model
-weights and video memory are separate for each worker. On a
+weights and tracking state are separate for each worker. On a
 memory-constrained machine, set `--nuclei-workers 1` to process the queue
 sequentially while keeping the viewer interactive. Increasing the limit uses
 more memory and may provide little benefit on an already busy GPU.
 
-Only a bounded XY crop is read around each center. Each direction uses short
-video blocks, initialized from the last foreground section of the preceding
-block. Video memory resets between blocks. Raw chunks are cached locally by
-the viewer server; temporary video frames stay inside the review directory and
-are removed after each block.
+The viewer reads a small XY crop around each center. It processes each
+direction in short blocks of consecutive Z sections. At each new block,
+the tracker resets its memory and starts from the last nonempty mask in
+the preceding block. The viewer caches raw chunks locally and removes
+temporary section images from the review directory after each block.
 
 The center-containing mask component initializes the trace. A mask clipped on
 the center section cannot initialize a complete trace. If it reaches the local
@@ -194,7 +192,7 @@ Unavailable raw chunks fail the run instead of being treated as empty tissue.
 | --- | --- | --- |
 | `--nuclei-box-size` | `384` | XY crop width in 32 nm voxels, about 12.3 micrometers |
 | `--nuclei-max-radius` | `256` | Maximum distance in sections on each side of the center |
-| `--nuclei-block-slices` | `16` | New sections per video block, plus its conditioning section |
+| `--nuclei-block-slices` | `16` | New sections per block, plus the starting section |
 | `--nuclei-empty-sections` | `2` | Consecutive empty sections needed to stop |
 | `--nuclei-workers` | `2` | Maximum number of concurrent nucleus predictions, from 1 to 8 |
 | `--nuclei-auto-run` | on | Queue each click or **P** immediately. Use `--no-nuclei-auto-run` for manual batches |

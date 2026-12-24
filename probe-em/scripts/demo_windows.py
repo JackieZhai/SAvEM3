@@ -31,7 +31,8 @@ def main(argv=None):
     parser.add_argument('--saem2-feature-cache', type=Path,
                         help='Optional disk cache for ViT-H features (about 24 MiB per distinct section crop)')
     parser.add_argument('--saem2-tracker', choices=['auto', 'sam2-tiny', 'microsam2-tiny', 'adjacent'], default='auto',
-                        help='Section boxes for SAEM² (default: SAM2 Tiny when available). Use adjacent without video weights.')
+                        help='Track masks across Z to place boxes for SAEM². The default uses SAM2 Tiny when available. '
+                             'Choose adjacent to estimate motion without SAM2 weights.')
     parser.add_argument('--model-dir', type=Path, help='Model cache (default: ~/.cache/probe-em/models)')
     parser.add_argument('--checkpoint', help='Use a local checkpoint instead of downloading weights')
     parser.add_argument('--model-config', help='Hydra config for a custom SAM2 checkpoint')
@@ -47,7 +48,7 @@ def main(argv=None):
     parser.add_argument('--propagate-radius', type=int, default=4)
     parser.add_argument('--nuclei-box-size', type=int, default=384, help='Nucleus XY crop width in 32 nm voxels')
     parser.add_argument('--nuclei-max-radius', type=int, default=256, help='Maximum sections in each direction from a nucleus center')
-    parser.add_argument('--nuclei-block-slices', type=int, default=16, help='New sections per nucleus SAM2 video block')
+    parser.add_argument('--nuclei-block-slices', type=int, default=16, help='New Z sections per block when tracing a nucleus')
     parser.add_argument('--nuclei-empty-sections', type=int, default=2, help='Consecutive empty sections that stop nucleus propagation')
     parser.add_argument('--nuclei-auto-run', action=argparse.BooleanOptionalAction, default=True,
                         help='Queue each click or P immediately. Disable to mark centers first and start with V.')

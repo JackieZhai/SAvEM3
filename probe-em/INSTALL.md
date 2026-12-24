@@ -64,9 +64,10 @@ python probe-em/scripts/demo_windows.py --dataset examples \
   --output-dir .cache/fish-x-review --open
 ~~~
 
-This selects SAEM² P2 for neuron tracing. The default tracker uses
-SAM2 Tiny to propose boxes between prompted sections. Add
-`--saem2-tracker adjacent` for a local tracker without video weights.
+This selects SAEM² P2 for neuron tracing. By default, SAM2 Tiny
+[tracks masks across EM sections](README_windows.md#tracing-across-em-sections)
+to place the next boxes for SAEM². Add `--saem2-tracker adjacent` to estimate
+motion between adjacent sections without downloading SAM2 weights.
 An optional `--saem2-feature-cache PATH` reuses the ViT-H features of
 identical image crops across sessions. Budget about 24 MiB per distinct
 section when enabling this cache. The saved examples are visible without

@@ -49,9 +49,13 @@ physical location. Each view retains its own zoom, layers and review.
 The [model selector](README_windows.md#prediction-models) offers MicroSAM2
 Tiny, MicroSAM2 EM nuclei (Small) and SAM2 Tiny. [Add the four SAEM²
 decoders](README_windows.md#local-saem2-section-models) to use P2 by default
-for neuron tracing. SAM2 Tiny proposes the cross-section boxes for P2.
-Without local SAEM² weights, new objects use MicroSAM2 Tiny by default.
-Nucleus segmentation uses video models.
+for neuron tracing. SAM2 Tiny tracks the process along Z, and the viewer
+[turns each proposed mask into a box for P2](README_windows.md#tracing-across-em-sections).
+Without local SAEM² weights, neuron tracing defaults to MicroSAM2 Tiny.
+
+For [bidirectional nucleus tracing](README_nuclei.md), place one positive
+point at the center of each nucleus. MicroSAM2 or SAM2 follows the nucleus
+from that section toward both lower and higher Z.
 
 ## Guides
 
@@ -77,7 +81,8 @@ python probe-em/scripts/run_probe_em.py --config probe-em/configs/config.json
 ~~~
 
 The tracer searches for neighboring segments at skeleton endpoints. It uses
-image and video predictions to verify candidate connections. Results go to
+predictions on individual and neighboring sections to verify candidate
+connections. Results go to
 `<output_root>/<seed_id>_results_<suffix>/`.
 
 [Script reference](scripts/README.md) · [Modules](probe_em/README.md) · [SAM 2 fine-tuning](finetune_sam2/README.md)
