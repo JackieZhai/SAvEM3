@@ -1,7 +1,7 @@
 # SAvEM³ teacher export, distillation, and postprocessing
 
-Start with [the pretrained volume example](../../docs/EMNEURON_INFERENCE.md#volume)
-to run SAvEM³ directly. Follow [training and inference](../../docs/WORKFLOW.md)
+Start with the [pretrained 3D neuron segmentation example](../../docs/EMNEURON_INFERENCE.md#volume)
+to generate instance labels from a raw EM volume. Follow [training and inference](../../docs/WORKFLOW.md)
 to create a student from a trained SAEM² teacher.
 
 | Entry point | Input | Output |
@@ -58,7 +58,7 @@ The command below uses the student trained in this guide.
 python repro/savem3/distill.py infer --raw outputs/teacher.h5 --raw-key raw \
   --checkpoint outputs/student/last.pt --output outputs/boundary.h5
 ./repro/env/run_postprocess.sh repro/savem3/distill_postprocess.py \
-  --affs outputs/boundary.h5 --out-dir outputs/post --method both
+  --affs outputs/boundary.h5 --input-kind boundary --out-dir outputs/post --method both
 ~~~
 
 Sliding-window inference averages overlaps and pads edges. It accumulates the full
@@ -69,7 +69,29 @@ Reusing teacher raw above checks connectivity of the software pipeline only.
 Use independent student-resolution test ROIs for evaluation. H5/TIFF/NPY inputs
 can be passed to `--raw`; the default H5 key is `main`.
 
-Postprocessing always writes `fragments_ws.h5`, `fragments.h5`, and `affinities.h5`
-for reuse and comparison. `--skip-2d-mc` is an explicit ablation; normally both
-3D aggregation branches consume the same 2D MC result. The output
-`seg_lmc.hdf` refers here to Kernighan–Lin multicut on a local RAG, without extra lifted edges.
+## Segmentation outputs
+
+The script applies watershed within each XY section, then uses a 2D multicut
+to merge fragments within that section. With `--method both`, WaterZ and
+the local 3D multicut independently group the same fragments across Z.
+Each method produces its own instance labels.
+
+| File under `--out-dir` | Contents |
+| --- | --- |
+| `seg_lmc.hdf` | 3D neuron instances from a Kernighan–Lin multicut on the local region adjacency graph |
+| `seg_waterz_t0.3.hdf`, `seg_waterz_t0.4.hdf`, `seg_waterz_t0.5.hdf` | Alternative 3D segmentations at the default WaterZ merge thresholds |
+| `fragments_ws.h5` | Watershed fragments with distinct IDs across sections |
+| `seg_mc2d.hdf` | Fragments after the 2D multicut |
+| `fragments.h5` | Fragments passed to the 3D methods |
+| `affinities.h5` | Neighbor affinities in CZYX order with channels for −Z, −Y and −X |
+| `report.json` | Input, geometry, processing settings and optional metrics from `--gt` |
+
+Read the HDF5 dataset `main` in a 3D segmentation file to obtain a
+`uint64` array in ZYX order. Each positive ID identifies a predicted
+neuron instance within that volume. Zero is reserved for background.
+The historical filename `seg_lmc.hdf` denotes a local multicut without
+lifted edges.
+
+Use `--thresholds` to set the WaterZ thresholds. To skip the 2D multicut,
+pass `--skip-2d-mc`. In that case, `fragments.h5` contains the watershed
+fragments and the script omits `seg_mc2d.hdf`.

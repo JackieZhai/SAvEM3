@@ -1,13 +1,15 @@
-# Predict masks and membranes
+# Predict section masks and segment neurons in 3D
 
-Use [the model guide](../models/README.md) to choose between general EMNeuron
-sections, zebrafish outlines and 3D membranes. All commands start at the
-repository root. Choose fresh output paths to keep earlier predictions.
+Use [the model guide](../models/README.md) to choose a section decoder or
+follow the [3D neuron segmentation example](#volume) to turn a raw volume
+into instance labels. Run all commands from the repository root. Choose
+fresh output paths to keep earlier predictions.
 
 ## Environment
 
-Use Python 3.12. This setup runs the section and volume commands without
-Neuroglancer, SAM 2 or the compiled postprocessing tools.
+Use Python 3.12 for section masks and 3D membrane prediction. To generate
+3D neuron labels, also set up the [native postprocessing environment](../repro/env/README.md#native-postprocessing).
+The launcher selects that environment for the segmentation step.
 
 ~~~bash
 python3.12 -m venv .venvs/inference
@@ -96,9 +98,13 @@ Use SAM 2 or MicroSAM2 for propagation and nuclei.
 
 ## Volume
 
-The all-source SAvEM³ student takes a grayscale uint8 ZYX array. It requires
-neither prompts nor the HQ-SAM encoder. This command uses the evaluation tile
-and overlap sizes, both in ZYX order.
+### Predict membranes
+
+The pretrained SAvEM³ model takes a grayscale uint8 volume in ZYX order
+and runs without prompts or the HQ-SAM encoder. The command below uses
+the evaluation tile and overlap sizes. If you already ran the
+[3D neuron segmentation example](../README.md#3d-neuron-segmentation),
+reuse its `.cache/membranes.h5` file.
 
 ~~~bash
 python repro/savem3/distill.py infer --models ../SAvEM3-models \
@@ -108,13 +114,39 @@ python repro/savem3/distill.py infer --models ../SAvEM3-models \
 
 Inputs may be NPY, TIFF or HDF5. The default HDF5 input key is `main`.
 Use `--raw-key` to change it. The output HDF5 dataset `main` holds a
-float32 membrane probability for each voxel. The [postprocessing guide](../repro/savem3/README.md#inference-and-postprocessing)
-covers conversion to instances. For a separately trained student, use
-`--checkpoint PATH` in place of `--models DIR`.
+float32 membrane probability for each voxel. For a separately trained
+student, use `--checkpoint PATH` in place of `--models DIR`.
 
-Both commands detect the available device. Set `--device cpu`, `--device cuda`
-or `--device mps` to select one explicitly. Floating-point differences near
-a mask threshold can change a few pixels.
+The section and volume predictors detect the available device. Set
+`--device cpu`, `--device cuda` or `--device mps` to select one explicitly.
+Floating-point differences near a mask threshold can change a few pixels.
+
+### Segment neurons in 3D
+
+Pass the membrane map to the [postprocessing launcher](../repro/env/README.md#native-postprocessing).
+The option `--input-kind boundary` tells the script that high values mark
+membranes. It derives affinities between neighboring voxels, applies
+watershed to each XY section and merges fragments with a 2D multicut.
+
+~~~bash
+./repro/env/run_postprocess.sh repro/savem3/distill_postprocess.py \
+  --affs .cache/membranes.h5 --input-kind boundary \
+  --out-dir .cache/neuron-instances --method both
+~~~
+
+Both 3D methods start from the same fragments. Use `--method multicut`
+for the local 3D multicut, `--method waterz` for WaterZ, or `--method both`
+to compare them. Each [segmentation file](../repro/savem3/README.md#segmentation-outputs)
+contains a `uint64` label array on the input grid. For the Fish-X crop,
+the shape is 30 × 240 × 240 in ZYX order.
+
+~~~python
+import h5py
+
+with h5py.File(".cache/neuron-instances/seg_lmc.hdf", "r") as f:
+    labels = f["main"][:]
+print(labels.shape, labels.dtype)
+~~~
 
 ## Interpretation
 

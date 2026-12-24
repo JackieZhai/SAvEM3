@@ -1,9 +1,11 @@
 # SAvEM³ volume model
 
-SAvEM³ predicts membrane probabilities on a grayscale EM volume. To use the
-[EMNeuron student](../models/README.md), follow the [volume example](../docs/EMNEURON_INFERENCE.md#volume).
-To train a new student or create instances from a prediction, see the
-[distillation and postprocessing guide](../repro/savem3/README.md).
+Follow the [3D neuron segmentation example](../docs/EMNEURON_INFERENCE.md#volume)
+to generate instance labels from a grayscale EM volume. The pretrained
+[EMNeuron student](../models/README.md) predicts membrane probabilities.
+The [postprocessing pipeline](../repro/savem3/README.md#inference-and-postprocessing)
+uses watershed, a 2D multicut and either WaterZ or a 3D multicut to turn
+those probabilities into neuron instances.
 
 ## Architecture
 

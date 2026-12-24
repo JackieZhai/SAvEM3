@@ -12,6 +12,10 @@
 | Zebrafish correction session | `saem2-c1.pth` with ZF2 | `--preset signed` | Mask from all current points |
 | Grayscale EM volume | `savem3-emneuron.pt` | `distill.py infer --models` | 3D membrane probabilities |
 
+For [3D neuron segmentation](../docs/EMNEURON_INFERENCE.md#volume), run
+watershed and fragment merging on the SAvEM³ membrane probabilities.
+The 3D Dice scores below evaluate the membrane map before this step.
+
 Start with **signed** if you expect to correct a mask. ZF2 handles one positive
 point or a box. The second point activates C1 even when both points are positive.
 Give C1 all the points on the section. P2 targets wider profiles and works best

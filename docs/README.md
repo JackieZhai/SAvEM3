@@ -11,7 +11,7 @@ All commands use the repository root unless a guide changes directories.
 | Install weights and verify checksums | [Model installation](../models/README.md#installation) |
 | Make a mask from a point or a box | [Section examples](EMNEURON_INFERENCE.md#single-section) |
 | Refine a mask with several points | [Corrections](EMNEURON_INFERENCE.md#corrections) |
-| Predict membranes throughout a volume | [Volume inference](EMNEURON_INFERENCE.md#volume) |
+| Segment neurons in 3D | [Membrane prediction and instance segmentation](EMNEURON_INFERENCE.md#volume) |
 
 ## Review Fish-X in Neuroglancer
 

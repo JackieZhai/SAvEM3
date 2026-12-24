@@ -68,10 +68,12 @@ python repro/savem3/distill.py infer --raw test_raw.h5 --raw-key main \
   --affs outputs/boundary.h5 --input-kind boundary --out-dir outputs/post
 ~~~
 
-Postprocessing applies watershed and aggregates fragments using multicut and
-WaterZ. [Prompt graph cut](../repro/graph_cut/README.md) uses the same fragments
-as the subsequent aggregation step. Evaluate instance IDs with the
-[dense or sparse metrics](../repro/evaluate/README.md).
+Watershed and a 2D multicut produce fragments in each section. The default
+`--method both` runs WaterZ and a local 3D multicut independently on these
+fragments. Use `outputs/post/seg_lmc.hdf` for the multicut labels or choose
+one of the [WaterZ segmentations](../repro/savem3/README.md#segmentation-outputs).
+[Prompt graph cut](../repro/graph_cut/README.md) can use the same fragments.
+Evaluate instance IDs with the [dense or sparse metrics](../repro/evaluate/README.md).
 
 ## Export for Neuroglancer
 

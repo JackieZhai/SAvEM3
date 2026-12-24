@@ -1,7 +1,7 @@
 # <img src="docs/saem.svg" width="38" height="38" align="top" alt="">&nbsp;&thinsp;SAEM²-SAvEM³
 
 Trace neurons and nuclei across electron microscopy (EM) sections in
-[Probe-EM](probe-em/README.md) or predict membranes throughout a volume
+[Probe-EM](probe-em/README.md) or segment neurons throughout a 3D EM volume
 with [SAvEM³](https://doi.org/10.1109/BIBM62325.2024.10822494).
 
 [Model guide](models/README.md) · [Prediction examples](docs/EMNEURON_INFERENCE.md) · [Fish-X demo](probe-em/README_windows.md) · [Training](docs/WORKFLOW.md) · [All guides](docs/README.md) · [Citations](#citation)
@@ -12,7 +12,7 @@ with [SAvEM³](https://doi.org/10.1109/BIBM62325.2024.10822494).
 | --- | --- | --- |
 | [Neuron tracing](#neuron-tracing) | A box around a neuron profile or a point inside it | A mask of the selected process across neighboring sections |
 | [Bidirectional nucleus tracing](#bidirectional-nucleus-tracing) | One positive point at the center of each nucleus | One 3D mask per nucleus, traced in both directions along Z |
-| [3D membrane prediction](#3d-membrane-prediction) | A raw EM volume (no prompts required) | A membrane probability for every voxel |
+| [3D neuron segmentation](#3d-neuron-segmentation) | A raw EM volume (no prompts required) | A 3D label volume with a distinct ID for each predicted neuron instance |
 
 ## Explore Fish-X in Neuroglancer
 
@@ -81,10 +81,16 @@ With the [full dataset](docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face),
 switch between **Fish-X LC-NE Test overview** and **Fish-X LC-NE Test nuclei**
 to inspect the same location in either view.
 
-## 3D membrane prediction
+## 3D neuron segmentation
 
-SAvEM³ predicts membranes directly from a grayscale EM volume. Use Python
-3.12 from the repository root. Choose the [PyTorch build](https://pytorch.org/get-started/locally/)
+SAvEM³ predicts a membrane probability for each voxel. Watershed splits
+each XY section into fragments, and a 2D multicut merges fragments within
+each section. WaterZ or a 3D multicut then groups the fragments across
+sections into neuron instances.
+
+### Predict membranes
+
+Use Python 3.12 from the repository root. Choose the [PyTorch build](https://pytorch.org/get-started/locally/)
 for your device. Extract the [model ZIP](models/README.md#installation)
 beside the checkout. The weight loader also accepts the combined
 `EMNeuron-Recommended` kit. The example uses a small volume from
@@ -102,10 +108,22 @@ python repro/savem3/distill.py infer --models ../SAvEM3-models \
   --patch 18 144 144 --overlap 6 48 48 --channels-last-3d
 ~~~
 
-This writes membrane probabilities to the HDF5 dataset `main` in ZYX order.
-The [prediction guide](docs/EMNEURON_INFERENCE.md#volume) covers other input
-formats. Use [postprocessing](repro/savem3/README.md#inference-and-postprocessing)
-to turn membrane probabilities into neuron instances.
+### Generate neuron labels
+
+Set up the [postprocessing environment](repro/env/README.md#native-postprocessing)
+once, then run both methods on the same membrane map.
+
+~~~bash
+./repro/env/run_postprocess.sh repro/savem3/distill_postprocess.py \
+  --affs .cache/membranes.h5 --input-kind boundary \
+  --out-dir .cache/neuron-instances --method both
+~~~
+
+Open `.cache/neuron-instances/seg_lmc.hdf` for the 3D multicut result.
+WaterZ writes a separate segmentation for each threshold, for example
+`seg_waterz_t0.4.hdf`. Each file stores the instance IDs in the HDF5 dataset
+`main` in ZYX order. See [supported input formats](docs/EMNEURON_INFERENCE.md#volume)
+and the [full list of output files](repro/savem3/README.md#segmentation-outputs).
 
 ## Repository layout
 
