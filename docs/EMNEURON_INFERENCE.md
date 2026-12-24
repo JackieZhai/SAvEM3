@@ -121,5 +121,5 @@ a mask threshold can change a few pixels.
 The examples verify that prediction runs. For evaluation protocols, annotation
 width, saved clicks and the shared tissue between MiRA-ZF and Fish-X, see
 [model evaluation](../models/README.md#evaluation). Cite
-[HQ-SAM](../README.md#hq-sam), [SegNeuron](../README.md#segneuron-and-emneuron)
+[HQ-SAM](../sam-hq/README.md#citation), [SegNeuron](../README.md#segneuron-and-emneuron)
 and [Fish-X](../README.md#fish-x-and-mira-zf) when you use these resources.

@@ -66,5 +66,5 @@ and checkpoints.
 
 ## Citation
 
-Credit [SAvEM³](../README.md#citation), [HQ-SAM](../README.md#hq-sam)
+Credit [SAvEM³](../README.md#citation), [HQ-SAM](../sam-hq/README.md#citation)
 and the [source datasets](../models/README.md#data-and-citations).

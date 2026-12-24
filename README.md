@@ -1,4 +1,4 @@
-# <img src="probe-em/probe_em/saem.svg" width="38" height="38" align="top" alt="">&nbsp;&thinsp;SAEM²-SAvEM³
+# <img src="docs/saem.svg" width="38" height="38" align="top" alt="">&nbsp;&thinsp;SAEM²-SAvEM³
 
 Segment neurons in electron microscopy images, predict membranes in 3D volumes
 and review tracing results in Neuroglancer. This repository implements
@@ -135,28 +135,6 @@ For MiRA-ZF or [Fish-X LC-NE Test](docs/LC_NE_TEST.md), credit the Fish-X acquis
   year = {2024},
   pages = {3972--3977},
   doi = {10.1109/BIBM62325.2024.10822494}
-}
-```
-
-</details>
-
-### HQ-SAM
-
-[Segment Anything in High Quality](https://proceedings.neurips.cc/paper_files/paper/2023/hash/5f828e38160f31935cfe9f67503ad17c-Abstract-Conference.html) · Ke et al. · NeurIPS 2023
-
-<details>
-<summary>BibTeX</summary>
-
-```bibtex
-@inproceedings{sam_hq,
-  author = {Ke, Lei and Ye, Mingqiao and Danelljan, Martin and Liu, Yifan and Tai, Yu-Wing and
-            Tang, Chi-Keung and Yu, Fisher},
-  title = {{Segment Anything in High Quality}},
-  booktitle = {Advances in Neural Information Processing Systems},
-  volume = {36},
-  year = {2023},
-  pages = {29914--29934},
-  doi = {10.52202/075280-1303}
 }
 ```
 

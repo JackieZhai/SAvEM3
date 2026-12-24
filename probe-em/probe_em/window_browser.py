@@ -220,6 +220,7 @@ def serve_windows(collection, bind='127.0.0.1', port=0, volumes=None):
     token = secrets.token_urlsafe(18)
     prefix = '/'+token
     html = Path(__file__).with_name('window_browser.html').read_bytes()
+    icon = (Path(__file__).resolve().parents[2]/'docs'/'saem.svg').read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -240,7 +241,7 @@ def serve_windows(collection, bind='127.0.0.1', port=0, volumes=None):
             if path == prefix:
                 self.respond(200, html, 'text/html; charset=utf-8')
             elif path in (prefix+'/saem.svg', '/saem.svg'):
-                self.respond(200, Path(__file__).with_name('saem.svg').read_bytes(), 'image/svg+xml')
+                self.respond(200, icon, 'image/svg+xml')
             elif path == prefix+'/api/windows':
                 self.respond(200, {'initial_index': collection.initial, 'dataset_name': collection.dataset_name, 'windows': [
                     {'index': i, 'name': item['name'], 'kind': item.get('kind', 'roi')}

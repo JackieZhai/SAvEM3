@@ -172,6 +172,9 @@ def test_failure_requires_explicit_retry_and_http_routes_are_scoped():
         assert collection.request(0)['state'] == 'failed' and len(calls) == 1
         response = urllib.request.urlopen(url+'api/windows')
         assert json.load(response)['windows'][0]['name'] == 'a'
+        with urllib.request.urlopen(url+'saem.svg') as icon:
+            assert icon.headers.get_content_type() == 'image/svg+xml'
+            assert icon.read() == (Path(__file__).resolve().parents[1]/'docs'/'saem.svg').read_bytes()
         request = urllib.request.Request(url+'api/windows/0/retry', method='POST', data=b'')
         urllib.request.urlopen(request).close()
         collection.futures[0].result(timeout=5)
