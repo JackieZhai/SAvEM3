@@ -17,7 +17,7 @@ from attrdict import AttrDict
 from tensorboardX import SummaryWriter
 # from collections import OrderedDict
 # import multiprocessing as mp
-from sklearn.metrics import f1_score, average_precision_score, roc_auc_score
+from sklearn.metrics import f1_score
 
 import torch
 import torch.nn as nn
@@ -31,11 +31,10 @@ from loss.loss import MSELoss, BCELoss
 from utils.show import show_affs, show_affs_whole
 from model.unet3d_mala import UNet3D_MALA
 from model.model_superhuman import UNet_PNI
-from utils.utils import setup_seed, execute
+from utils.utils import setup_seed
 from utils.shift_channels import shift_func
 
-import waterz
-from utils.fragment import watershed, randomlabel
+from utils.fragment import watershed
 # import evaluate as ev
 from skimage.metrics import adapted_rand_error as adapted_rand_ref
 from skimage.metrics import variation_of_information as voi_ref
@@ -269,6 +268,7 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
                 ##############
                 # segmentation
                 if cfg.TRAIN.if_seg:
+                    import waterz
                     if iters > 1:
                         fragments = watershed(out_affs, 'maxima_distance')
                         sf = 'OneMinus<HistogramQuantileAffinity<RegionGraphType, 50, ScoreValue, 256>>'
@@ -324,8 +324,8 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
 if __name__ == "__main__":
     # mp.set_start_method('spawn')
     parser = argparse.ArgumentParser()
-    parser.add_argument('-c', '--cfg', type=str, default='seg_3d', help='path to config file')
-    parser.add_argument('-m', '--mode', type=str, default='train', help='path to config file')
+    parser.add_argument('-c', '--cfg', type=str, default='seg_3d', help='Configuration name within config/, without .yaml')
+    parser.add_argument('-m', '--mode', type=str, default='train', choices=['train'])
     args = parser.parse_args()
 
     cfg_file = args.cfg + '.yaml'
@@ -333,7 +333,7 @@ if __name__ == "__main__":
     print('mode: ' + args.mode)
 
     with open('./config/' + cfg_file, 'r') as f:
-        cfg = AttrDict(yaml.load(f))
+        cfg = AttrDict(yaml.safe_load(f))
 
     timeArray = time.localtime()
     time_stamp = time.strftime('%Y-%m-%d--%H-%M-%S', timeArray)

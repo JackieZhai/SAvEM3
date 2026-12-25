@@ -1,4 +1,3 @@
-import torch
 
 def model_structure(model):
     blank = ' '

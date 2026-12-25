@@ -1,5 +1,4 @@
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 
 
@@ -163,35 +162,3 @@ def motion_loss_fast_2(embedding, flow, interp=2, cosine=True, delta=0.5):
     # print(loss.data.cpu().numpy()/B/C/D/H/W)
     loss /= B
     return loss
-
-
-if __name__ == '__main__':
-    embedding = torch.randn((4, 32, 1, 60, 60)).expand(4, 32, 20, 60, 60).to(torch.float32)
-    flow = torch.randint(low=0, high=1, size=(4, 2, 20, 60, 60)).to(torch.float32)
-    # flow = torch.randint(low=-2, high=3, size=(4, 2, 20, 60, 60)).to(torch.float32)
-
-    import time
-    start = time.time()
-    loss_slow = motion_loss_fast(embedding, flow, interp=1)
-    time_slow = time.time() - start
-    loss = motion_loss_fast_2(embedding, flow)
-    time_fast = time.time() - start - time_slow
-    print(loss_slow, time_slow)
-    print(loss, time_fast)
-
-    # time_slow = 0
-    # num = 10
-    # for i in range(num):
-    #     start = time.time()
-    #     embedding = torch.randn((4, 32, 20, 60, 60))
-    #     flow = torch.randint(low=-2, high=2, size=(4, 2, 20, 60, 60))
-    #     loss = motion_loss(embedding, flow)
-    #     time_slow += time.time() - start
-    # print(time_slow / num)
-    # time_smooth = 0
-    # for i in range(num):
-    #     start = time.time()
-    #     embedding = torch.randn((4, 32, 20, 60, 60))
-    #     loss = smooth_loss(embedding)
-    #     time_smooth += time.time() - start
-    # print(time_smooth / num)

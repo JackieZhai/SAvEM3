@@ -1,4 +1,4 @@
-from distutils.version import LooseVersion, StrictVersion
+from distutils.version import LooseVersion
 import torch
 
 # align_corners option available for v1.3.0 and above

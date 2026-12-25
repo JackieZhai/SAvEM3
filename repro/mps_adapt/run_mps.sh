@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# Run SAvEM³ reproduction scripts with the local MPS backend (training/inference/preprocessing).
-# Requires sitecustomize.py for .cuda() redirection and the patches from patch_mps.py.
-# Usage:
-#   ./run_mps.sh /path/to/script.py [args...]
-#   cd savem3 && ../repro/mps_adapt/run_mps.sh main_devoem_sparse_membrane_triplet_2.py -c mem3c2c_3ds_t3t -m train
+# Run a training script with the process-local MPS adapter.
 set -euo pipefail
 
 MPS_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -15,13 +11,13 @@ export PYTORCH_ENABLE_MPS_FALLBACK=1   # Fall back to CPU for unsupported MPS op
 
 # WaterZ JIT, used during validation, needs Boost headers and a writable cache.
 # Create the postprocessing environment with repro/env/setup_postprocess.sh first.
-POST="$REPO_ROOT/.conda-envs/savem3-post"
+POST="${SAVEM3_POST_ENV:-$REPO_ROOT/.conda-envs/savem3-post}"
 if [ -x "$POST/bin/python" ]; then
-    SDKROOT="${SDKROOT:-/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk}"
+    SDKROOT="${SDKROOT:-$(xcrun --show-sdk-path)}"
     export SDKROOT
     export CXXFLAGS="-isysroot $SDKROOT -isystem $SDKROOT/usr/include/c++/v1 -I$POST/include"
     export LDFLAGS="-L$POST/lib -lc++"
-    export WITTY_CACHE_DIR="$REPO_ROOT/.cache/witty"
+    export WITTY_CACHE_DIR="${WITTY_CACHE_DIR:-$REPO_ROOT/.cache/witty}"
     mkdir -p "$WITTY_CACHE_DIR"
 fi
 

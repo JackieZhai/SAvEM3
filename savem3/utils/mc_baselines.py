@@ -1,4 +1,5 @@
 from concurrent import futures
+from functools import partial
 
 import numpy as np
 import nifty
@@ -205,14 +206,12 @@ class LongRangeMulticutSuperpixel(WatershedBase):
             repulsive_mask = costs > .5
             assert len(repulsive_mask) == len(lr_edge_mask)
 
-            # FIXME thsi shouldn't be so complicated...
-            x = repulsive_mask
-            y = lr_edge_mask
-            final_mask = np.logical_not(np.logical_xor(y, np.logical_and(x, y)))
+            # Preserve local edges and retain only repulsive long-range edges.
+            final_mask = ~lr_edge_mask | repulsive_mask
             uvs = uvs[final_mask]
             costs = costs[final_mask]
 
-        # FIXME this should be the other way round, but I am suffering from the usual confusion with the sign
+        # Convert cut probabilities to signed edge costs.
         costs = probs_to_costs(costs, beta=self.beta)
         assert len(costs) == len(uvs)
         assert uvs.shape[1] == 2

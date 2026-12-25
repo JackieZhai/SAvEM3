@@ -1,4 +1,3 @@
-import random
 import numpy as np
 from .augmentor import DataAugment
 
@@ -84,45 +83,3 @@ class Flip(DataAugment):
             output['flow'] = augmented_flow
 
         return output
-
-
-
-if __name__ == "__main__":
-    import matplotlib.pyplot as plt
-    import numpy as np
-    import cv2
-    import imageio
-
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Preview the transform on an EM stack.")
-    parser.add_argument("volume", help="Path to a grayscale TIFF stack larger than 20 x 240 x 240")
-    stack = imageio.volread(parser.parse_args().volume)
-    z_s = np.random.randint(0, stack.shape[0]-20)
-    y_s = np.random.randint(0, stack.shape[1]-240)
-    x_s = np.random.randint(0, stack.shape[2]-240)
-    im = stack[z_s:z_s+20, y_s:y_s+240, x_s:x_s+240]
-
-    # im = np.random.randn(20, 240, 240)
-    im = np.transpose(im, (1,2,0))
-    im_x4 = cv2.resize(im, (0,0), fx=1/4, fy=1/4, interpolation=cv2.INTER_LINEAR)
-    im_x4 = np.transpose(im_x4, (2,0,1))
-    im_x16 = cv2.resize(im, (0,0), fx=1/16, fy=1/16, interpolation=cv2.INTER_LINEAR)
-    im_x16 = np.transpose(im_x16, (2,0,1))
-    im = np.transpose(im, (2,0,1))
-    
-    data = {'image': im, 'label': im, 
-            'feature': np.repeat(im_x4[np.newaxis, ...], 32, axis=0), 
-            'embedding': np.repeat(im_x16[np.newaxis, ...], 256, axis=0),
-            'flow': np.repeat(im_x4[np.newaxis, ...], 2, axis=0).astype(np.float32)}
-    print(data['image'].shape, data['feature'].shape, data['embedding'].shape, data['flow'].shape)
-    flip = Flip(p=1.0, do_ztrans=0)
-
-    fig, ax = plt.subplots(10, 4, figsize=(12, 26))
-    for i in range(10):
-        data_aug = flip(data)
-        ax[i,0].imshow(data_aug['image'][10], cmap='gray')
-        ax[i,1].imshow(data_aug['feature'][0, 10], cmap='gray')
-        ax[i,2].imshow(data_aug['embedding'][0, 10], cmap='gray')
-        ax[i,3].imshow(data_aug['flow'][0, 10], cmap='gray')
-    plt.savefig('test_flip.png')

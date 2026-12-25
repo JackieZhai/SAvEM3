@@ -1,7 +1,5 @@
 import numpy as np
-from scipy.sparse import coo_matrix
-from scipy.ndimage.morphology import binary_erosion, binary_dilation
-from skimage.morphology import erosion, dilation
+from scipy.ndimage.morphology import binary_dilation
 from skimage.measure import label as label_cc # avoid namespace conflict
 from skimage.segmentation import find_boundaries
 

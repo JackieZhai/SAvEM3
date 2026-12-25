@@ -3,7 +3,6 @@ from __future__ import print_function
 from __future__ import division
 
 import os
-import sys
 import yaml
 import time
 import logging
@@ -20,22 +19,14 @@ import torch.nn.functional as F
 
 from data.data_provider_labeled import Provider
 from data.data_provider_valid import Provider_valid
-from loss.loss import WeightedMSE, WeightedBCE, MSELoss, BCELoss, L1Loss
-from loss.loss_embedding_mse import embedding_loss_norm1, ema_embedding_loss_norm1
-from loss.loss_embedding_mse import embedding_loss_norm5, ema_embedding_loss_norm5
-from loss.loss_embedding_mse import inf_embedding_loss_norm1_graph
-from loss.loss_embedding import discriminative_loss
-from loss.loss_embedding_motion import motion_loss_fast, motion_loss_fast_2
-from loss.loss_embedding_motion import smooth_loss, smooth_weighted_loss
+from loss.loss import WeightedMSE, WeightedBCE, MSELoss, BCELoss
 from utils.show import show_affs, show_affs_feats_embeds
 from model.unet3d_mala import UNet3D_MALA
 from model.model_superhuman import UNet_PNI, UNetS_PNI, UNetST_PNI
 from utils.utils import setup_seed
 from utils.shift_channels import shift_func
-from utils.utils_rag_fc import construct_graph, calculate_mutual_node_similarity
 
 from utils.fragment import watershed
-from utils.consistency_aug import convert_consistency_flip
 from skimage.metrics import adapted_rand_error as adapted_rand_ref
 from skimage.metrics import variation_of_information as voi_ref
 from cloudvolume import CloudVolume
@@ -164,7 +155,8 @@ def build_model(cfg, writer):
 def resume_params(cfg, model, resume):
     if resume:
         t1 = time.time()
-        model_path = os.path.join(cfg.TRAIN.load_path, 'model', 'model-%06d.ckpt' % cfg.TRAIN.model_id)
+        model_path = cfg.TRAIN.get('checkpoint') or os.path.join(
+            cfg.TRAIN.load_path, 'model', 'model-%06d.ckpt' % cfg.TRAIN.model_id)
 
         print('Resuming weights from %s ... ' % model_path, end='', flush=True)
         if os.path.isfile(model_path):
@@ -212,7 +204,7 @@ def loop(cfg, train_provider, valid_provider, model, iters, writer):
             inputs, target_ins, target, target_feat, target_embed, weightmap, weightmap_x4, weightmap_x16 = train_provider.next()
         elif cfg.DATA.dataset_name.endswith('dst'):
             inputs, target, target_dst, target_feat, target_embed, weightmap, weightmap_x4, weightmap_x16 = train_provider.next()
-            target = target_dst  # TODO: for dst
+            target = target_dst
         else:
             inputs, target, target_feat, target_embed, weightmap, weightmap_x4, weightmap_x16 = train_provider.next()
     else:
@@ -261,28 +253,13 @@ def loop(cfg, train_provider, valid_provider, model, iters, writer):
                     F.relu(pred_embed[:,embed_channel]), target_embed[:,embed_channel], 
                     cfg.cache_path, model_type=cfg.MODEL.model_type, suffix='embed')
 
-        if cfg.TRAIN.loss_aff_func is not None:
-            show_affs(iters, F.interpolate(inputs, scale_factor=(1, 1/2, 1/2), mode='trilinear', align_corners=True),
-                        loss_aff_feat_pred[:,:3], aff_feat[:,:3], 
-                        cfg.cache_path, model_type=cfg.MODEL.model_type, suffix='aff_feat')
-            show_affs(iters, F.interpolate(inputs, scale_factor=(1, 1/8, 1/8), mode='trilinear', align_corners=True),
-                        loss_aff_embed_pred[:,:3], aff_embed[:,:3], 
-                        cfg.cache_path, model_type=cfg.MODEL.model_type, suffix='aff_embed')
-        elif cfg.TRAIN.loss_discriminative_func is not None:
+        if cfg.TRAIN.loss_discriminative_func is not None:
             show_affs(iters, F.interpolate(inputs, scale_factor=(1, 1/2, 1/2), mode='trilinear', align_corners=True),
                         F.relu(pred_feat[:,:3]), _show_gt(target_gt_x4.data.cpu().numpy())[:,:3], 
                         cfg.cache_path, model_type=cfg.MODEL.model_type, suffix='dis_feat')
             show_affs(iters, F.interpolate(inputs, scale_factor=(1, 1/8, 1/8), mode='trilinear', align_corners=True),
                         F.relu(pred_embed[:,:3]), _show_gt(target_gt_x16.data.cpu().numpy())[:,:3], 
                         cfg.cache_path, model_type=cfg.MODEL.model_type, suffix='dis_embed')
-        elif cfg.TRAIN.loss_graph_func is not None:
-            show_affs(iters, F.interpolate(inputs, scale_factor=(1, 1/2, 1/2), mode='trilinear', align_corners=True),
-                        _loss_aff_pred_postprocess(pred_feat_aff[:, :32, :, :, :])[:,:3], _loss_aff_pred_postprocess(target_feat_aff)[:,:3], 
-                        cfg.cache_path, model_type=cfg.MODEL.model_type, suffix='gra_feat')
-            if cfg.TRAIN.loss_graph_embed is not None:
-                show_affs(iters, F.interpolate(inputs, scale_factor=(1, 1/8, 1/8), mode='trilinear', align_corners=True),
-                            _loss_aff_pred_postprocess(pred_embed_aff)[:,:3], _loss_aff_pred_postprocess(target_embed_aff)[:,:3],
-                            cfg.cache_path, model_type=cfg.MODEL.model_type, suffix='gra_embed')
 
     # valid
     if cfg.TRAIN.if_valid and (iters % cfg.TRAIN.save_freq == 0):  # or iters == 1):
@@ -414,12 +391,11 @@ def loop(cfg, train_provider, valid_provider, model, iters, writer):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('-c', '--cfg', type=str, default='mem3c2c_3ds_t3t', help='path to config file')
-    parser.add_argument('-m', '--mode', type=str, default='train', help='path to config file')
+    parser.add_argument('-c', '--cfg', type=str, default='mem3c2c_3ds_t3t', help='Configuration name within config/, without .yaml')
+    parser.add_argument('-m', '--mode', type=str, default='train', choices=['train'])
     parser.add_argument('--no-valid', action='store_true',
                         help='Disable training-time validation and WaterZ/LMC when postprocessing dependencies are unavailable')
-    parser.add_argument('--fresh', action='store_true',
-                        help='Ignore resume/load_path in the config and train from scratch')
+    parser.add_argument('--checkpoint', help='Path to a trained AC4 student checkpoint')
     parser.add_argument('--num-workers', type=int, default=-1,
                         help='Override TRAIN.num_workers (-1 uses the config value)')
     args = parser.parse_args()
@@ -446,8 +422,11 @@ if __name__ == "__main__":
     if args.no_valid:
         cfg['TRAIN']['if_valid'] = False
         cfg['TRAIN']['if_seg'] = False
-    if args.fresh:
-        cfg['TRAIN']['resume'] = False
+    if args.checkpoint:
+        cfg['TRAIN']['resume'] = True
+        cfg['TRAIN']['checkpoint'] = args.checkpoint
+    elif not cfg.TRAIN.resume or not cfg.TRAIN.get('load_path') or cfg.TRAIN.get('model_id') is None:
+        parser.error('Supply --checkpoint or set TRAIN.resume, load_path and model_id')
     if args.num_workers >= 0:
         cfg['TRAIN']['num_workers'] = args.num_workers
 

@@ -5,7 +5,6 @@
 ## reference: https://github.com/donglaiw/EM-network/blob/master/em_net/data/augmentation.py
 
 import cv2
-import time
 import math
 import random
 import torch
@@ -657,47 +656,3 @@ def elastic_deform_3d_cuda(image_in,
         image_out = image_out[:, padding:-padding, padding:-padding]
         label_out = label_out[:, padding:-padding, padding:-padding]
     return image_out, label_out
-
-if __name__ == "__main__":
-    import os
-    import cv2
-    import h5py
-    
-    input_vol = '../data/snemi3d/train-input.h5'
-    f = h5py.File(input_vol, 'r')
-    raw = f['main'][:]
-    f.close()
-
-    input_vol = '../data/snemi3d/train-labels.h5'
-    f = h5py.File(input_vol, 'r')
-    lbs = f['main'][:]
-    f.close()
-
-    out = './debug_img'
-    raw = raw.astype(np.float32) / 255.0
-    vol = raw[0:18, 0:160, 0:160]
-    lb = lbs[0:18, 0:160, 0:160]
-    # vol_img = show_lb(lb)
-    # cv2.imwrite(os.path.join(out, 'raw.png'), vol_img)
-
-    ##################################################
-    # Data_aug = ElasticAugment(jitter_sigma=[0,2,2],
-    #                         prob_slip=0.5,
-    #                         prob_shift=0.5,
-    #                         max_misalign=17,
-    #                         padding=20)
-    # print('min=%d, max=%d' % (np.min(lb), np.max(lb)))
-    ##################################################
-    # Data_aug = MissingAugment(filling='random')
-    ##################################################
-    Data_aug = BlurAugment(blur_ratio=0.1)
-    for i in range(20):
-        # vol_aug, lb_aug = Data_aug(vol.copy(), lb.copy())
-        # print('min=%d, max=%d' % (np.min(lb_aug), np.max(lb_aug)))
-        # print(lb_aug.dtype)
-        # vol_img = show_lb(lb_aug)
-        vol_aug = Data_aug(vol.copy())
-        vol_img = show(vol_aug)
-        
-        cv2.imwrite(os.path.join(out, 'raw_aug'+str(i)+'.png'), vol_img)
-    print('Done')

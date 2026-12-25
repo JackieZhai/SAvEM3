@@ -1,5 +1,4 @@
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 
 
@@ -58,15 +57,3 @@ def discriminative_loss(embedding, seg_gt, background=False, delta_v=0.5, delta_
 
     Loss  = alpha*var_loss + beta*dist_loss + gama*reg_loss
     return Loss
-
-if __name__ == '__main__':
-    import time
-    time_slow = 0
-    num = 10
-    for i in range(num):
-        start = time.time()
-        embedding = torch.randn((4, 32, 20, 60, 60))
-        seg_gt = torch.randint(low=0, high=5, size=(4, 20, 60, 60))
-        loss = discriminative_loss(embedding, seg_gt)
-        time_slow += time.time() - start
-    print(time_slow / num)

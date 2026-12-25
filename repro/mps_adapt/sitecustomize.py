@@ -1,16 +1,4 @@
-"""MPS compatibility through transparent runtime redirection for legacy code.
-
-Python imports this module at startup when its directory is first on PYTHONPATH.
-Redirect PyTorch 0.4-era `.cuda()` calls to MPS, falling back to CUDA or CPU:
-  - Tensor.cuda() / nn.Module.cuda() -> .to(selected_device)
-  - Legacy types such as torch.cuda.FloatTensor -> torch.FloatTensor without CUDA
-  - torch.cuda.empty_cache() -> tolerate errors when CUDA is unavailable
-Use patch_mps.py for explicit `torch.device('cuda:0')` and 'No GPU available' checks.
-
-Usage (without changing application code):
-    PYTHONPATH=$PWD:/path/to/other/libraries python main_devoem_sparse_membrane_triplet_2.py -c xxx
-Alternatively, use ./run_mps.sh.
-"""
+"""Redirect CUDA calls in the Python process launched by run_mps.sh."""
 import torch
 
 def _mps_ok():
@@ -28,8 +16,6 @@ def _dev():
 
 _DEV = _dev()
 
-_orig_tensor_cuda = torch.Tensor.cuda
-_orig_module_cuda = torch.nn.Module.cuda
 
 
 def _tensor_cuda(self, *args, **kwargs):

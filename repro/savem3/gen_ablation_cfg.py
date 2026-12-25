@@ -6,6 +6,7 @@ losses.
 For label-free teacher bundles use distill.py instead of the AC4 loader.
 """
 import argparse
+from copy import deepcopy
 import os
 
 import yaml
@@ -61,9 +62,10 @@ def main():
     # The base uses three primary targets; ablations explicitly override secondary losses.
     base['TRAIN']['resume'] = False
     base['TRAIN']['load_path'] = None
+    base['TRAIN']['model_id'] = None
 
     for name, overrides in ABLATIONS.items():
-        cfg = yaml.safe_load(yaml.safe_dump(base))  # Deep copy
+        cfg = deepcopy(base)
         cfg['NAME'] = name
         if name == 'ab5_bdy_embed_feat_2nd':
             cfg['DATA']['dataset_name'] = 'ac4-triplet-flow'

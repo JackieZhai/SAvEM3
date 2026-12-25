@@ -1,8 +1,4 @@
-"""Portable full-stage distillation on aligned SAEM2 teacher bundles.
-
-Uses the original UNetST_PNI architecture. Training requires no manual labels,
-waterz, CUDA monkeypatch, or precomputed affinity/GT weights. See README.md.
-"""
+"""Train the UNetST_PNI student on aligned SAEM² teacher targets or predict membranes."""
 import argparse
 import json
 from pathlib import Path

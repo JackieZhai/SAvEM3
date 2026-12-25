@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install the SAvEM³ reproduction environment on a GPU server (conda + CUDA).
-# Use a new environment name to preserve historical runs. Native postprocessing is separate.
+# Native postprocessing uses a separate environment.
 set -euo pipefail
 
 ENV_NAME="${1:-savem3}"
@@ -26,8 +26,8 @@ echo "[4/4] Validate the installation"
 "$CONDA" run -n "$ENV_NAME" python -c \
     "import torch, torchvision, numpy, skimage, h5py, yaml; print('torch', torch.__version__, 'torchvision', torchvision.__version__, 'cuda', torch.cuda.is_available())"
 
-echo "Done. Example next commands:"
+echo "Activate the training environment and run the AC4 example after preparing the input files."
 echo "  conda activate $ENV_NAME"
-echo "  cd /path/to/SAvEM3/savem3"
-echo "  python main_devoem_sparse_membrane_triplet_2.py -c mem3c2c_3ds_t3t -m train"
+echo "  cd \"$ROOT\""
+echo "  ./repro/savem3/train_ablation.sh --no-valid"
 echo "Install ELF/WaterZ separately using repro/env/environment-post.yml and requirements-post.txt."

@@ -3,7 +3,6 @@ from __future__ import print_function
 from __future__ import division
 
 import torch
-import numpy as np
 import torch.nn as nn
 import torch.nn.init as init
 import torch.nn.functional as F
@@ -314,18 +313,3 @@ class UNet3D_MALA_deep(nn.Module):
 		# else:
 		# 	return output
 		return output
-
-
-if __name__ == '__main__':
-	""" example of weight sharing """
-	#self.convs1_siamese = Conv3x3Stack(1, 12, negative_slope)
-	#self.convs1_siamese[0].weight = self.convs1[0].weight
-	
-	import numpy as np
-	from model.model_para import model_structure
-	model = UNet3D_MALA_deep(if_sigmoid=True, init_mode='kaiming').to('cuda:0')
-	model_structure(model)
-
-	x = torch.tensor(np.random.random((1, 1, 84, 268, 268)).astype(np.float32)).to('cuda:0')
-	out = model(x)
-	print(out.shape) # (1, 3, 56, 56, 56)

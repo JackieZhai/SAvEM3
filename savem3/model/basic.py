@@ -1,8 +1,5 @@
 import torch
-import math
 import torch.nn as nn
-import torch.nn.functional as F
-# from em_net.libs.sync import SynchronizedBatchNorm1d, SynchronizedBatchNorm2d, SynchronizedBatchNorm3d
 
 # handy combination of existing modules
 
@@ -21,13 +18,13 @@ def conv3d_bn_non(in_planes, out_planes, kernel_size=(3, 3, 3), stride=1, dilati
                   bias=False):
     return nn.Sequential(
             conv3d_pad(in_planes, out_planes, kernel_size, stride, dilation, padding, bias),
-            SynchronizedBatchNorm3d(out_planes))              
+            nn.SyncBatchNorm(out_planes))
 
 def conv3d_bn_elu(in_planes, out_planes, kernel_size=(3, 3, 3), stride=1, dilation=(1, 1, 1), padding=(1, 1, 1),
                   bias=False):
     return nn.Sequential(
             conv3d_pad(in_planes, out_planes, kernel_size, stride, dilation, padding, bias),
-            SynchronizedBatchNorm3d(out_planes),
+            nn.SyncBatchNorm(out_planes),
             nn.ELU(inplace=True))                                   
 
 # -- conv layers for development: more flexible
@@ -59,7 +56,7 @@ def getConv2d(in_planes, out_planes, kernel_size, stride, padding,
                 nn.Conv2d(in_planes, out_planes, kernel_size=kernel_size,
                           stride=stride, dilation=dilation_size, bias=bias)]
     if len(out)==0: 
-        raise ValueError('Unknown padding option {}'.format(mode))
+        raise ValueError('Unknown padding option {}'.format(pad_mode))
     else:
         if init_mode!='': # do conv init
             init_conv(out[-1], init_mode)
@@ -78,7 +75,7 @@ def getConv3d(in_planes, out_planes, kernel_size, stride, padding,
                 nn.Conv3d(in_planes, out_planes, kernel_size=kernel_size,
                           stride=stride, dilation=dilation_size, bias=bias)]
     if len(out)==0: 
-        raise ValueError('Unknown padding option {}'.format(mode))
+        raise ValueError('Unknown padding option {}'.format(pad_mode))
     else:
         if init_mode!='': # do conv init
             init_conv(out[-1], init_mode)
@@ -102,13 +99,8 @@ def getBN(out_planes, dim=1, mode='sync', bn_momentum=0.1):
             return nn.BatchNorm2d(out_planes, momentum=bn_momentum)
         elif dim == 3:
             return nn.BatchNorm3d(out_planes, momentum=bn_momentum)
-    elif mode == 'sync':
-        if dim == 1:
-            return SynchronizedBatchNorm1d(out_planes, momentum=bn_momentum)
-        elif dim == 2:
-            return SynchronizedBatchNorm2d(out_planes, momentum=bn_momentum)
-        elif dim == 3:
-            return SynchronizedBatchNorm3d(out_planes, momentum=bn_momentum)
+    elif mode == 'sync' and dim in (1, 2, 3):
+        return nn.SyncBatchNorm(out_planes, momentum=bn_momentum)
     raise ValueError('Unknown BatchNorm option: '+str(mode))
 
 def conv3dBlock(in_planes, out_planes, kernel_size=[(3,3,3)], stride=[1], padding=[0], bias=[True], pad_mode=['zero'], bn_mode=[''], relu_mode=[''], init_mode='kaiming_normal', bn_momentum=0.1, dilation_size=None):

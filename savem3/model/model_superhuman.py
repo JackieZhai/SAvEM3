@@ -1,12 +1,10 @@
 # deployed model without much flexibility
 # useful for stand-alone test, model translation, quantization
 import torch.nn as nn
-import torch.nn.functional as F
 import torch
 
 from model.basic import conv3dBlock, upsampleBlock
 from model.residual import resBlock_pni
-from model.model_para import model_structure
 
 class UNet_PNI(nn.Module):  # deployed PNI model
     # Superhuman Accuracy on the SNEMI3D Connectomics Challenge. Lee et al.
@@ -925,70 +923,3 @@ class UNet_PNI_mask(nn.Module):  # deployed PNI model
             out = torch.sigmoid(out)
 
         return embed_out, out
-
-
-'''
-if __name__ == "__main__":
-    import numpy as np
-    input = np.random.random((1,1,18,160,160)).astype(np.float32)
-    x = torch.tensor(input)
-    # model = UNet_PNI(filters=[28, 36, 48, 64, 80], upsample_mode='transposeS', merge_mode='cat').to('cuda:0')
-    # model_structure(model)
-    # out = model(x)
-    # print(out.shape)
-    # from torchstat import stat
-    from ptflops import get_model_complexity_info
-    # model = UNet_PNI(filters=[28, 36, 48, 64, 80], upsample_mode='bilinear', merge_mode='add')
-    # model = UNet_PNI_embedding(filters=[28, 36, 48, 64, 80], upsample_mode='bilinear', merge_mode='add')
-    # model = UNet_PNI(filters=[14, 18, 24, 32, 40], upsample_mode='bilinear', merge_mode='add')
-    # model = UNet_PNI(filters=[18, 26, 38, 54, 70], upsample_mode='bilinear', merge_mode='add')
-    # model = UNet_PNI(filters=[12, 20, 32, 48, 64], upsample_mode='bilinear', merge_mode='add')
-    # stat(model, (1, 18, 160, 160))
-
-    # macs, params = get_model_complexity_info(model, (1, 18, 160, 160), as_strings=True,
-    #                                        print_per_layer_stat=True, verbose=True)
-    # print('{:<30}  {:<8}'.format('Computational complexity: ', macs))
-    # print('{:<30}  {:<8}'.format('Number of parameters: ', params))
-    model = UNet_PNI_embedding_deep(filters=[28, 36, 48, 64, 80], upsample_mode='bilinear', merge_mode='add')
-
-    out1, out2, out3, out4, out = model(x)
-    print(out1.shape)
-    print(out2.shape)
-    print(out3.shape)
-    print(out4.shape)
-    print(out.shape)
-'''
-
-if __name__ == "__main__":
-    import numpy as np
-    # input_size = (1, 18, 160, 160)
-    # input_size = (1, 20, 120, 120)
-    input_size = (1, 30, 120, 120)
-    input = np.random.random((1,)+input_size).astype(np.float32)
-    x = torch.tensor(input)
-
-    # model = UNet_PNI(filters=[28, 36, 48, 64, 80], upsample_mode='bilinear', merge_mode='add')  # .to('cuda:0')
-    # model = UNet_PNI(filters=[4, 18, 32, 144, 256], upsample_mode='transposeS', merge_mode='add')
-    # model = UNetS_PNI(out_planes=1, filters=[16, 32, 144, 256], upsample_mode='transposeS', merge_mode='add')
-    model = UNetS_PNI(out_planes=1, filters=[12, 32, 90, 256], upsample_mode='transposeS', merge_mode='add')
-
-    model_structure(model)
-    out = model(x)
-    print(out.shape)
-
-    # from torchstat import stat
-    # stat(model, input_size)
-
-    from ptflops import get_model_complexity_info
-    macs, params = get_model_complexity_info(model, input_size, as_strings=True,
-                                             print_per_layer_stat=True, verbose=True)
-    print('{:<30}  {:<8}'.format('Computational complexity: ', macs))
-    print('{:<30}  {:<8}'.format('Number of parameters: ', params))
-
-
-    # model = UNet_PNI(filters=[28, 36, 48, 64, 80], upsample_mode='bilinear', merge_mode='add')
-    # model = UNet_PNI_embedding(filters=[28, 36, 48, 64, 80], upsample_mode='bilinear', merge_mode='add')
-    # model = UNet_PNI(filters=[14, 18, 24, 32, 40], upsample_mode='bilinear', merge_mode='add')
-    # model = UNet_PNI(filters=[18, 26, 38, 54, 70], upsample_mode='bilinear', merge_mode='add')
-    # model = UNet_PNI(filters=[12, 20, 32, 48, 64], upsample_mode='bilinear', merge_mode='add')
-    # model = UNet_PNI_embedding_deep(filters=[28, 36, 48, 64, 80], upsample_mode='bilinear', merge_mode='add')

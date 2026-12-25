@@ -1,49 +1,18 @@
 import numpy as np
-#from em_segLib.seg_util import check_volume
-# from scipy.misc import comb
-from scipy.special import comb
-import scipy.sparse
 
 
 def affinitize(img, ret=None, dst=(1,1,1), dtype='float32'):
-    # PNI code
-    """
-    Transform segmentation to an affinity map.
-    Args:
-        img: 3D indexed image, with each index corresponding to each segment.
-    Returns:
-        ret: an affinity map (4D tensor).
-    """
-    img = check_volume(img)
+    """Compare each foreground voxel with the one at the given ZYX offset."""
+    img = np.asarray(img)
+    if img.ndim != 3 or len(dst) != 3 or any(abs(d) >= n for d, n in zip(dst, img.shape)):
+        raise ValueError("Expected a ZYX label volume and an offset within its bounds")
     if ret is None:
         ret = np.zeros(img.shape, dtype=dtype)
+    source = tuple(slice(max(0, d), n + min(0, d)) for d, n in zip(dst, img.shape))
+    neighbor = tuple(slice(max(0, -d), n - max(0, d)) for d, n in zip(dst, img.shape))
+    ret[source] = (img[source] == img[neighbor]) & (img[source] > 0)
+    return ret[np.newaxis, ...]
 
-    # Sanity check.
-    (dz,dy,dx) = dst
-    assert abs(dx) < img.shape[-1]
-    assert abs(dy) < img.shape[-2]
-    assert abs(dz) < img.shape[-3]
-
-    # Slices.
-    s0 = list()
-    s1 = list()
-    s2 = list()
-    for i in range(3):
-        if dst[i] == 0:
-            s0.append(slice(None))
-            s1.append(slice(None))
-            s2.append(slice(None))
-        elif dst[i] > 0:
-            s0.append(slice(dst[i],  None))
-            s1.append(slice(dst[i],  None))
-            s2.append(slice(None, -dst[i]))
-        else:
-            s0.append(slice(None,  dst[i]))
-            s1.append(slice(-dst[i], None))
-            s2.append(slice(None,  dst[i]))
-
-    ret[s0] = (img[s1]==img[s2]) & (img[s1]>0)
-    return ret[np.newaxis,...]
 
 def bmap_to_affgraph(bmap,nhood,return_min_idx=False):
     # constructs an affinity graph from a boundary map

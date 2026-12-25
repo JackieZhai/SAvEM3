@@ -1,6 +1,6 @@
 """Boundary → slice watershed → 2D multicut → WaterZ / local 3D multicut.
 
-The historical 'LMC' output name is retained, but no lifted edges are added.
+The 3D multicut operates on local edges of the region adjacency graph.
 See README.md for probability polarity and coordinate conventions.
 """
 import argparse

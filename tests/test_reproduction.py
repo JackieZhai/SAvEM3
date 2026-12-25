@@ -23,6 +23,19 @@ def test_boundary_polarity_and_negative_offset():
         prediction_maps(boundary + 2)
 
 
+def test_label_affinities_match_foreground_at_both_offset_directions():
+    from savem3.utils.aff_util import affinitize
+
+    labels = np.array([[[0, 0, 3, 3, 7], [1, 1, 1, 2, 2]]], dtype=np.uint64)
+    forward = affinitize(labels, dst=(0, 0, 1))
+    backward = affinitize(labels, dst=(0, 0, -1))
+    np.testing.assert_array_equal(forward[0, 0], [[0, 0, 0, 1, 0], [0, 1, 1, 0, 1]])
+    np.testing.assert_array_equal(backward[..., :-1], forward[..., 1:])
+    assert not backward[..., -1].any()
+    with pytest.raises(ValueError, match="ZYX"):
+        affinitize(labels[0])
+
+
 def test_sparse_stitch_uses_local_origin_and_marks_uncovered_voxels():
     from repro.evaluate.sparse_eval import stitch
     chunks = [np.full((2, 2, 2), 0.2), np.full((2, 2, 2), 0.8)]

@@ -1,13 +1,9 @@
 import os
 import cv2
 import h5py
-import math
-import random
 import numpy as np
-from PIL import Image
 from torch.utils.data import Dataset
-from utils.seg_util import mknhood3d, genSegMalis
-from utils.aff_util import seg_to_affgraph
+from utils.seg_util import genSegMalis
 from data.data_segmentation import seg_widen_border, weight_binary_ratio
 from data.data_affinity import seg_to_aff
 # from utils.affinity_official import seg2affs
@@ -49,7 +45,7 @@ class Provider_valid(Dataset):
         elif cfg.MODEL.model_type in ['superhuman_devo', 'superhuman_devo_shallow']:
             self.crop_size = [20, 160, 160]
             self.net_padding = [0, 0, 0]
-        elif cfg.MODEL.model_type in ['superhuman_devo-t1_shallow', 'superhuman_devo-t1_triplet-MSE_shallow', 
+        elif cfg.MODEL.model_type in ['superhuman_devo-t1_shallow', 'superhuman_devo-t1_triplet-MSE_shallow',
                                       'superhuman_devo-t3_shallow', 'superhuman_devo-t3_triplet-MSE_shallow']:
             self.crop_size = [20, 240, 240]
             self.net_padding = [0, 0, 0]
@@ -259,7 +255,7 @@ class Provider_valid(Dataset):
 
         if self.num_z < 18:
             raise NotImplementedError
-        
+
         # downsample image and label
         if self.model_shallow:
             imgs_tmp = np.zeros((imgs.shape[0], imgs.shape[1]//2, imgs.shape[2]//2), dtype=imgs.dtype)
@@ -366,9 +362,9 @@ class Provider_valid(Dataset):
         fromz, fromy, fromx = self.pos
         if self.num_z < 18:
             raise NotImplementedError
-        
+
         if self.model_shallow:
-            affs_tmp = np.zeros((affs_vol.shape[0], affs_vol.shape[1], 
+            affs_tmp = np.zeros((affs_vol.shape[0], affs_vol.shape[1],
                                  affs_vol.shape[2]*2, affs_vol.shape[3]*2), dtype=affs_vol.dtype)
             for c in range(affs_vol.shape[0]):
                 for z in range(affs_vol.shape[1]):
@@ -386,14 +382,14 @@ class Provider_valid(Dataset):
             self.out_affs[:, fromz:fromz+self.out_size[0], \
                              fromx:fromx+self.out_size[1], \
                              fromy:fromy+self.out_size[2]] = affs_vol
-    
+
     def add_vol_all(self, affs_vol, feat_vol, embed_vol):
         fromz, fromy, fromx = self.pos
         if self.num_z < 18:
             raise NotImplementedError
-        
+
         if self.model_shallow:
-            affs_tmp = np.zeros((affs_vol.shape[0], affs_vol.shape[1], 
+            affs_tmp = np.zeros((affs_vol.shape[0], affs_vol.shape[1],
                                  affs_vol.shape[2]*2, affs_vol.shape[3]*2), dtype=affs_vol.dtype)
             for c in range(affs_vol.shape[0]):
                 for z in range(affs_vol.shape[1]):
@@ -499,62 +495,3 @@ class Provider_valid(Dataset):
         return out[self.valid_padding[0]:-self.valid_padding[0], \
                     self.valid_padding[1]:-self.valid_padding[1], \
                     self.valid_padding[2]:-self.valid_padding[2]]
-
-
-if __name__ == '__main__':
-    import yaml
-    from attrdict import AttrDict
-    import time
-    import torch
-    from utils.show import show_one
-    from sklearn.metrics import f1_score
-
-    seed = 555
-    np.random.seed(seed)
-    random.seed(seed)
-    cfg_file = 'seg_onlylb_suhu_wbce_lr01_snemi3d_data25.yaml'
-    with open('./config/' + cfg_file, 'r') as f:
-        cfg = AttrDict( yaml.load(f) )
-    
-    out_path = os.path.join('./', 'data_temp')
-    if not os.path.exists(out_path):
-        os.mkdir(out_path)
-    
-    data = Provider_valid(cfg)
-    dataloader = torch.utils.data.DataLoader(data, batch_size=1, num_workers=0,
-                                             shuffle=False, drop_last=False, pin_memory=True)
-    
-    gt_affs = data.get_gt_affs()
-    pred = np.random.random(tuple(gt_affs.shape)).astype(np.float32)
-    pred[pred <= 0.5] = 0
-    pred[pred > 0.5] = 1
-    gt_affs = gt_affs.astype(np.uint8)
-    pred = pred.astype(np.uint8)
-    gt_affs = gt_affs.flatten()
-    pred = pred.flatten()
-    f1 = f1_score(1 - gt_affs, 1- pred)
-    print(f1)
-
-    # t = time.time()
-    # for k, batch in enumerate(dataloader, 0):
-    #     inputs, target, wrightmap = batch
-    #     target = target.data.numpy()
-    #     data.add_vol(target[0])
-    # out_affs = data.get_results()
-    # for k in range(out_affs.shape[1]):
-    #     affs_xy = out_affs[2, k]
-    #     affs_xy = (affs_xy * 255).astype(np.uint8)
-    #     Image.fromarray(affs_xy).save(os.path.join(out_path, str(k).zfill(4)+'.png'))
-    #     # print('single cost time: ', time.time()-t1)
-    #     # tmp_data = np.squeeze(tmp_data)
-    #     # if cfg.MODEL.model_type == 'mala':
-    #     #     tmp_data = tmp_data[14:-14,106:-106,106:-106]
-    #     # affs_xy = affs[2]
-    #     # weightmap_xy = weightmap[2]
-
-    #     # img_data = show_one(tmp_data)
-    #     # img_affs = show_one(affs_xy)
-    #     # img_weight = show_one(weightmap_xy)
-    #     # im_cat = np.concatenate([img_data, img_affs, img_weight], axis=1)
-    #     # Image.fromarray(im_cat).save(os.path.join(out_path, str(i).zfill(4)+'.png'))
-    # print(time.time() - t)

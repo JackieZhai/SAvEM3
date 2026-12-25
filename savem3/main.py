@@ -6,23 +6,15 @@ import os
 import sys
 import yaml
 import time
-import cv2
-import h5py
-import random
 import logging
 import argparse
 import numpy as np
-from PIL import Image
 from attrdict import AttrDict
 from tensorboardX import SummaryWriter
-from collections import OrderedDict
-import multiprocessing as mp
-from sklearn.metrics import f1_score, average_precision_score, roc_auc_score
+from sklearn.metrics import f1_score
 
 import torch
 import torch.nn as nn
-import torch.optim as optim
-import torch.nn.functional as F
 
 from data.data_provider_labeled import Provider
 from data.provider_valid import Provider_valid
@@ -31,12 +23,10 @@ from loss.loss import MSELoss, BCELoss
 from utils.show import show_affs, show_affs_whole
 from model.unet3d_mala import UNet3D_MALA
 from model.model_superhuman import UNet_PNI
-from utils.utils import setup_seed, execute
+from utils.utils import setup_seed
 from utils.shift_channels import shift_func
 
-import waterz
-from utils.lmc import mc_baseline
-from utils.fragment import watershed, randomlabel
+from utils.fragment import watershed
 # import evaluate as ev
 from skimage.metrics import adapted_rand_error as adapted_rand_ref
 from skimage.metrics import variation_of_information as voi_ref
@@ -172,9 +162,7 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
     rcd_time = []
     sum_time = 0
     sum_loss = 0
-    device = (torch.device('mps') if torch.backends.mps.is_available()
-          else (torch.device('cuda:0') if torch.cuda.is_available() else torch.device('cpu')))
-    
+
     if cfg.TRAIN.loss_func == 'MSELoss':
         criterion = MSELoss()
     elif cfg.TRAIN.loss_func == 'BCELoss':
@@ -246,7 +234,7 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
         # valid
         if cfg.TRAIN.if_valid:
             if iters % cfg.TRAIN.save_freq == 0 or iters == 1:
-                device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+
                 model.eval()
                 dataloader = torch.utils.data.DataLoader(valid_provider, batch_size=1, num_workers=0,
                                                 shuffle=False, drop_last=False, pin_memory=True)
@@ -273,6 +261,8 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
                 ##############
                 # segmentation
                 if cfg.TRAIN.if_seg:
+                    import waterz
+                    from utils.lmc import mc_baseline
                     if iters > 1:
                         fragments = watershed(out_affs, 'maxima_distance')
                         sf = 'OneMinus<HistogramQuantileAffinity<RegionGraphType, 50, ScoreValue, 256>>'
@@ -339,8 +329,8 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
 if __name__ == "__main__":
     # mp.set_start_method('spawn')
     parser = argparse.ArgumentParser()
-    parser.add_argument('-c', '--cfg', type=str, default='seg_3d', help='path to config file')
-    parser.add_argument('-m', '--mode', type=str, default='train', help='path to config file')
+    parser.add_argument('-c', '--cfg', type=str, default='seg_3d', help='Configuration name within config/, without .yaml')
+    parser.add_argument('-m', '--mode', type=str, default='train', choices=['train'])
     args = parser.parse_args()
 
     cfg_file = args.cfg + '.yaml'

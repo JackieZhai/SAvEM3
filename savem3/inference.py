@@ -5,27 +5,21 @@ import yaml
 import torch
 import argparse
 import numpy as np
-from skimage import morphology
 from attrdict import AttrDict
 from collections import OrderedDict
-import torch.nn as nn
-import torch.nn.functional as F
 import time
 from tqdm import tqdm
-from sklearn.metrics import f1_score, average_precision_score, roc_auc_score
+from sklearn.metrics import f1_score
 
 from data.provider_valid import Provider_valid
 from loss.loss import BCELoss, WeightedBCE, MSELoss, WeightedMSE
 from model.unet3d_mala import UNet3D_MALA
 from model.model_superhuman import UNet_PNI
-# from utils.malis_loss import malis_loss
 
 from utils.show import draw_fragments_3d
 from utils.shift_channels import shift_func
 
-import waterz
-from utils.lmc import mc_baseline
-from utils.fragment import watershed, randomlabel, relabel
+from utils.fragment import watershed, relabel
 from skimage.metrics import adapted_rand_error as adapted_rand_ref
 from skimage.metrics import variation_of_information as voi_ref
 import warnings
@@ -35,22 +29,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('-c', '--cfg', type=str, default='seg_3d')
     parser.add_argument('-mn', '--model_name', type=str, default=None)
-    parser.add_argument('-id', '--model_id', type=str, default=None)
+    parser.add_argument('-id', '--model_id', type=str, required=True)
     parser.add_argument('-m', '--mode', type=str, default='ac3')
     parser.add_argument('-ts', '--test_split', type=int, default=20)
     parser.add_argument('-pm', '--pixel_metric', action='store_true', default=False)
     parser.add_argument('-s', '--save', action='store_true', default=False)
     parser.add_argument('-sw', '--show', action='store_true', default=False)
-    parser.add_argument('-malis', '--malis_loss', action='store_true', default=False)
-    parser.add_argument('-waterz', '--waterz', action='store_false', default=True)
-    parser.add_argument('-lmc', '--lmc', action='store_false', default=True)
+    parser.add_argument('-waterz', '--waterz', action='store_false', default=True, help='Skip WaterZ')
+    parser.add_argument('-lmc', '--lmc', action='store_false', default=True, help='Skip multicut')
     args = parser.parse_args()
 
     cfg_file = args.cfg + '.yaml'
     print('cfg_file: ' + cfg_file)
 
     with open('./config/' + cfg_file, 'r') as f:
-        cfg = AttrDict(yaml.load(f))
+        cfg = AttrDict(yaml.safe_load(f))
 
     if cfg.DATA.shift_channels is None:
         assert cfg.MODEL.output_nc == 3, "output_nc must be 3"
@@ -163,6 +156,7 @@ if __name__ == "__main__":
 
     # segmentation
     if args.waterz:
+        import waterz
         print('Waterz segmentation...')
         fragments = watershed(output_affs, 'maxima_distance')
         # sf = 'OneMinus<HistogramQuantileAffinity<RegionGraphType, 50, ScoreValue, 256>>'
@@ -187,6 +181,7 @@ if __name__ == "__main__":
         f_txt.write('\n')
 
     if args.lmc:
+        from utils.lmc import mc_baseline
         print('LMC segmentation...')
         segmentation = mc_baseline(output_affs)
         segmentation = relabel(segmentation).astype(np.uint64)
@@ -204,57 +199,24 @@ if __name__ == "__main__":
             (voi_split, voi_merge, voi_sum, arand))
         f_txt.write('\n')
 
-    # compute MSE
     if args.pixel_metric:
-        print('MSE...')
-        output_affs_prop = output_affs.copy()
-        whole_mse = np.sum(np.square(output_affs - gt_affs)) / np.size(gt_affs)
-        print('BCE...')
-        output_affs = np.clip(output_affs, 0.000001, 0.999999)
-        bce = -(gt_affs * np.log(output_affs) + (1 - gt_affs) * np.log(1 - output_affs))
-        whole_bce = np.sum(bce) / np.size(gt_affs)
-        output_affs[output_affs <= 0.5] = 0
-        output_affs[output_affs > 0.5] = 1
-        print('F1...')
-        whole_arand = 1 - f1_score(gt_affs.astype(np.uint8).flatten(), output_affs.astype(np.uint8).flatten())
-        # whole_arand = 0.0
-        # new
-        print('F1 boundary...')
-        whole_arand_bound = f1_score(1 - gt_affs.astype(np.uint8).flatten(), 1 - output_affs.astype(np.uint8).flatten())
-        # whole_arand_bound = 0.0
-        print('mAP...')
-        # whole_map = average_precision_score(1 - gt_affs.astype(np.uint8).flatten(), 1 - output_affs_prop.flatten())
-        whole_map = 0.0
-        print('AUC...')
-        # whole_auc = roc_auc_score(1 - gt_affs.astype(np.uint8).flatten(), 1 - output_affs_prop.flatten())
-        whole_auc = 0.0
-        ###################################################
-        if args.malis_loss:
-            # from utils.malis_loss import malis_loss
-            # print('Malis...')
-            # t1 = time.time()
-            # try:
-            #     malis = malis_loss(output_affs_prop, gt_affs, gt_seg)
-            # except:
-            #     malis = 0.0
-            # print('COST TIME: ' + str(time.time() - t1))
-            malis = 0.0
-        else:
-            malis = 0.0
-        ###################################################
-        print('model-%s, valid-loss=%.6f, MSE-loss=%.6f, BCE-loss=%.6f, ARAND-loss=%.6f, F1-bound=%.6f, mAP=%.6f, auc=%.6f, malis-loss=%.6f' % \
-            (args.model_id, epoch_loss, whole_mse, whole_bce, whole_arand, whole_arand_bound, whole_map, whole_auc, malis))
-        f_txt.write('model-%s, valid-loss=%.6f, MSE-loss=%.6f, BCE-loss=%.6f, ARAND-loss=%.6f, F1-bound=%.6f, mAP=%.6f, auc=%.6f, malis-loss=%.6f' % \
-                    (args.model_id, epoch_loss, whole_mse, whole_bce, whole_arand, whole_arand_bound, whole_map, whole_auc, malis))
-        f_txt.write('\n')
-    else:
-        output_affs_prop = output_affs
+        mse = np.mean(np.square(output_affs - gt_affs))
+        probabilities = np.clip(output_affs, 1e-6, 1 - 1e-6)
+        bce = -np.mean(gt_affs * np.log(probabilities) + (1 - gt_affs) * np.log(1 - probabilities))
+        truth = gt_affs.astype(np.uint8).ravel()
+        predicted = (output_affs > 0.5).astype(np.uint8).ravel()
+        f1 = f1_score(truth, predicted)
+        boundary_f1 = f1_score(1 - truth, 1 - predicted)
+        report = (f"model-{args.model_id}, valid-loss={epoch_loss:.6f}, MSE-loss={mse:.6f}, "
+                  f"BCE-loss={bce:.6f}, F1={f1:.6f}, F1-bound={boundary_f1:.6f}")
+        print(report)
+        f_txt.write(report + "\n")
     f_txt.close()
 
     # show
     if args.show:
         print('show affs...')
-        output_affs_prop = (output_affs_prop * 255).astype(np.uint8)
+        output_affs_prop = (output_affs * 255).astype(np.uint8)
         gt_affs = (gt_affs * 255).astype(np.uint8)
         for i in range(output_affs_prop.shape[1]):
             cat1 = np.concatenate([output_affs_prop[0,i], output_affs_prop[1,i], output_affs_prop[2,i]], axis=1)
@@ -262,6 +224,7 @@ if __name__ == "__main__":
             im_cat = np.concatenate([cat1, cat2], axis=0)
             cv2.imwrite(os.path.join(affs_img_path, str(i).zfill(4)+'.png'), im_cat)
         
+    if args.show and (args.waterz or args.lmc):
         print('show seg...')
         segmentation[gt_seg==0] = 0
         color_seg = draw_fragments_3d(segmentation)

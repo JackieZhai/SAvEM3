@@ -1,5 +1,5 @@
 from __future__ import print_function, division
-from typing import Optional, Tuple
+from typing import Tuple
 
 import torch
 import scipy

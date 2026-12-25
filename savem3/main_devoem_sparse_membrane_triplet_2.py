@@ -160,22 +160,17 @@ def build_model(cfg, writer):
     return model
 
 def resume_params(cfg, model, optimizer, resume):
-    if resume:
-        t1 = time.time()
-        model_path = os.path.join(cfg.TRAIN.load_path, 'model', 'model-%06d.ckpt' % cfg.TRAIN.model_id)
-
-        print('Resuming weights from %s ... ' % model_path, end='', flush=True)
-        if os.path.isfile(model_path):
-            checkpoint = torch.load(model_path)
-            model.load_state_dict(checkpoint['model_weights'])
-            # optimizer.load_state_dict(checkpoint['optimizer_weights'])
-        else:
-            raise AttributeError('No checkpoint found at %s' % model_path)
-        print('Done (time: %.2fs)' % (time.time() - t1))
-        print('valid %d' % checkpoint['current_iter'])
-        return model, optimizer, checkpoint['current_iter']
-    else:
+    """Continue at the next iteration with the saved model weights."""
+    if not resume:
         return model, optimizer, 0
+    if not cfg.TRAIN.load_path or cfg.TRAIN.model_id is None:
+        raise ValueError("Set TRAIN.load_path and TRAIN.model_id to continue an AC4 run")
+    model_path = os.path.join(cfg.TRAIN.load_path, 'model', 'model-%06d.ckpt' % cfg.TRAIN.model_id)
+    checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
+    model.load_state_dict(checkpoint["model_weights"])
+    print("Loaded weights from", model_path, flush=True)
+    return model, optimizer, int(checkpoint["current_iter"])
+
 
 def calculate_lr(iters):
     if iters < cfg.TRAIN.warmup_iters:
@@ -261,9 +256,7 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
         else:
             raise AttributeError("NO this criterion")
 
-    if cfg.TRAIN.resume:
-        iters -= 1  # resume init valid
-    while iters <= cfg.TRAIN.total_iters:
+    while iters < cfg.TRAIN.total_iters:
         # train
         model.train()
         iters += 1
@@ -283,7 +276,7 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
                 inputs, target_ins, target, target_feat, target_embed, weightmap, weightmap_x4, weightmap_x16 = train_provider.next()
             elif cfg.DATA.dataset_name.endswith('dst'):
                 inputs, target, target_dst, target_feat, target_embed, weightmap, weightmap_x4, weightmap_x16 = train_provider.next()
-                target = target_dst  # TODO: for dst
+                target = target_dst
             else:
                 inputs, target, target_feat, target_embed, weightmap, weightmap_x4, weightmap_x16 = train_provider.next()
         else:
@@ -621,22 +614,18 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
             f_valid_txt.flush()
             torch.cuda.empty_cache()
 
-        # save
-        if iters % cfg.TRAIN.save_freq == 0:
-            states = {'current_iter': iters, 'valid_result': None,
-                    'model_weights': model.state_dict()}
-            torch.save(states, os.path.join(cfg.save_path, 'model', 'model-%06d.ckpt' % iters))
-            print('##############')
-            print('save modol, iters = %d' % (iters), flush=True)
-            print('##############')
+        if iters % cfg.TRAIN.save_freq == 0 or iters == cfg.TRAIN.total_iters:
+            states = {"current_iter": iters, "valid_result": None, "model_weights": model.state_dict()}
+            torch.save(states, os.path.join(cfg.save_path, "model", f"model-{iters:06d}.ckpt"))
+            print("Saved checkpoint at iteration", iters, flush=True)
     f_loss_txt.close()
     f_valid_txt.close()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('-c', '--cfg', type=str, default='mem3c2_3ds_t3', help='path to config file')
-    parser.add_argument('-m', '--mode', type=str, default='train', help='path to config file')
+    parser.add_argument('-c', '--cfg', type=str, default='mem3c2_3ds_t3', help='Configuration name within config/, without .yaml')
+    parser.add_argument('-m', '--mode', type=str, default='train', choices=['train'])
     parser.add_argument('--no-valid', action='store_true',
                         help='Disable in-training validation/WaterZ/MC when postprocessing dependencies are absent')
     parser.add_argument('--fresh', action='store_true',
@@ -652,7 +641,7 @@ if __name__ == "__main__":
     with open('./config/' + cfg_file, 'r') as f:
         cfg = AttrDict(yaml.safe_load(f))
     if cfg.MODEL.output_nc == 2:
-        raise ValueError('The historical BDY+DST placeholder has no implemented two-head loss; do not report it as a DST ablation')
+        raise ValueError('The triplet trainer requires a single boundary output')
 
     timeArray = time.localtime()
     time_stamp = time.strftime('%Y-%m-%d--%H-%M-%S', timeArray)

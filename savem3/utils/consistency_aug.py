@@ -235,13 +235,3 @@ class Filp_EMA(object):
         rule = np.random.randint(2, size=4)
         data = simple_augment(data, rule)
         return data, rule
-
-if __name__ == "__main__":
-    test = np.random.random((3,3,18,160,160)).astype(np.float32)
-    det_size = np.asarray([[160],[320],[80]], dtype=np.float32)
-    test = torch.tensor(test).to('cuda:0')
-    det_size = torch.tensor(det_size).to('cuda:0')
-    out_gt, masks = convert_consistency_scale(test, det_size)
-    print(out_gt.shape)
-
-

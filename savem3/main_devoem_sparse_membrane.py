@@ -26,8 +26,6 @@ from model.model_superhuman import UNet_PNI, UNetS_PNI
 from utils.utils import setup_seed
 from utils.shift_channels import shift_func
 
-import waterz
-from utils.lmc import mc_baseline
 from utils.fragment import watershed
 from skimage.metrics import adapted_rand_error as adapted_rand_ref
 from skimage.metrics import variation_of_information as voi_ref
@@ -275,6 +273,8 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
                 ##############
                 # segmentation
                 if cfg.TRAIN.if_seg:
+                    import waterz
+                    from utils.lmc import mc_baseline
                     if iters > 1:
                         fragments = watershed(out_affs, 'maxima_distance')
                         sf = 'OneMinus<HistogramQuantileAffinity<RegionGraphType, 50, ScoreValue, 256>>'
@@ -340,8 +340,8 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('-c', '--cfg', type=str, default='mem_3ds_t1', help='path to config file')
-    parser.add_argument('-m', '--mode', type=str, default='train', help='path to config file')
+    parser.add_argument('-c', '--cfg', type=str, default='mem_3ds_t1', help='Configuration name within config/, without .yaml')
+    parser.add_argument('-m', '--mode', type=str, default='train', choices=['train'])
     args = parser.parse_args()
 
     cfg_file = args.cfg + '.yaml'

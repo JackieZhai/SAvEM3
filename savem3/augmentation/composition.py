@@ -1,9 +1,8 @@
 from __future__ import division
 
-import warnings
 import numpy as np
 
-from skimage.morphology import dilation, erosion
+from skimage.morphology import dilation
 from skimage.filters import gaussian
 
 class Compose(object):

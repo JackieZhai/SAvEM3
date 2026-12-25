@@ -1,6 +1,6 @@
 import numpy as np
 from scipy.sparse import coo_matrix
-from scipy.ndimage.morphology import binary_erosion,binary_dilation
+from scipy.ndimage.morphology import binary_dilation
 
 # reduce the labeling
 def relabel(segmentation):

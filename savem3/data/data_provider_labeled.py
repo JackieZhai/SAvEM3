@@ -7,14 +7,11 @@ import sys
 import cv2
 import h5py
 import math
-import time
 import torch
 import random
 import numpy as np
 import cc3d
-from PIL import Image
 import multiprocessing
-from joblib import delayed
 from joblib import Parallel
 from torch.utils.data import Dataset
 from torch.utils.data import DataLoader
@@ -24,8 +21,7 @@ from augmentation import Elastic
 from augmentation import Grayscale
 from augmentation import Rotate
 from augmentation import Rescale
-from utils.seg_util import mknhood3d, genSegMalis
-from utils.aff_util import seg_to_affgraph
+from utils.seg_util import genSegMalis
 from utils.utils import center_crop
 from data.data_segmentation import seg_widen_border, weight_binary_ratio
 from data.data_affinity import seg_to_aff
@@ -228,37 +224,23 @@ class Train2(Dataset):
                 flow = flow[:, :self.train_split, :-1, :-1]  # for flow: z=z-1, y=y+1, x=x+1
                 self.flows.append(flow)
 
-        # padding when the shape(z) of raw data is smaller than the input of network
-        numz_dataset = self.dataset[0].shape[0]
-        if numz_dataset < self.crop_size[0]:
-            padding_size_z_left = (self.crop_size[0] - numz_dataset) // 2
-            if numz_dataset % 2 == 0:
-                padding_size_z_right = padding_size_z_left
-            else:
-                padding_size_z_right = padding_size_z_left + 1
-            for k in range(len(self.dataset)):
-                self.dataset[k] = np.pad(self.dataset[k], ((padding_size_z_left, padding_size_z_right), \
-                                                            (0, 0), \
-                                                            (0, 0)), mode='reflect')
-                self.labels[k] = np.pad(self.labels[k], ((padding_size_z_left, padding_size_z_right), \
-                                                            (0, 0), \
-                                                            (0, 0)), mode='reflect')
-                self.features[k] = np.pad(self.features[k], ((0, 0), \
-                                                            (padding_size_z_left, padding_size_z_right), \
-                                                            (0, 0), \
-                                                            (0, 0)), mode='reflect')
-                self.embeddings[k] = np.pad(self.embeddings[k], ((0, 0), \
-                                                            (padding_size_z_left, padding_size_z_right), \
-                                                            (0, 0), \
-                                                            (0, 0)), mode='reflect')
-                self.distances[k] = np.pad(self.distances[k], ((padding_size_z_left, padding_size_z_right), \
-                                                            (0, 0), \
-                                                            (0, 0)), mode='reflect')
-                self.flows[k] = np.pad(self.flows[k], ((0, 0), \
-                                                            (padding_size_z_left, padding_size_z_right), \
-                                                            (0, 0), \
-                                                            (0, 0)), mode='reflect')
-                self.flows[k][:, :padding_size_z_left, :, :] *= -1; self.flows[k][:, -padding_size_z_right:, :, :] *= -1
+        # Reflect each available target along Z with the same padding as the image.
+        for k, image in enumerate(self.dataset):
+            missing = self.crop_size[0] - image.shape[0]
+            if missing <= 0:
+                continue
+            left = missing // 2
+            right = missing - left
+            pad_zyx = ((left, right), (0, 0), (0, 0))
+            for name in ("dataset", "labels", "distances", "features", "embeddings", "flows"):
+                volumes = getattr(self, name, None)
+                if volumes is None:
+                    continue
+                padding = pad_zyx if volumes[k].ndim == 3 else ((0, 0),) + pad_zyx
+                volumes[k] = np.pad(volumes[k], padding, mode="reflect")
+                if name == "flows":
+                    volumes[k][:, :left] *= -1
+                    volumes[k][:, -right:] *= -1
 
         # padding by 'reflect' mode for mala network
         if cfg.MODEL.model_type == 'mala':
@@ -453,7 +435,6 @@ class Train2(Dataset):
         # weight_factor = np.sum(lb_affs) / np.size(lb_affs)
         # weight_factor = np.clip(weight_factor, 1e-3, 1)
         # weightmap = lb_affs * (1 - weight_factor) / weight_factor + (1 - lb_affs)
-        # TODO:
         def _weightmap_direct_downsample(weightmap):
             weightmap_x4 = np.zeros((weightmap.shape[0], weightmap.shape[1], weightmap.shape[2]//2, weightmap.shape[3]//2), dtype=weightmap.dtype)
             for c in range(weightmap.shape[0]):
@@ -1034,43 +1015,3 @@ def show(img3d):
                 img = (img3d[index] * 255).astype(np.uint8)
             img_all[i*size:(i+1)*size, j*size:(j+1)*size] = img
     return img_all
-
-
-if __name__ == '__main__':
-    import yaml
-    from attrdict import AttrDict
-    from utils.show import show_one
-    from utils.shift_channels import shift_func
-    """"""
-    seed = 555
-    np.random.seed(seed)
-    random.seed(seed)
-    cfg_file = 'seg_c12_3d_ac4_data80_aug2_nodt.yaml'
-    with open('./config/' + cfg_file, 'r') as f:
-        cfg = AttrDict( yaml.load(f) )
-    
-    if cfg.DATA.shift_channels is not None:
-        cfg.shift = shift_func(cfg.DATA.shift_channels)
-    else:
-        cfg.shift = None
-    out_path = os.path.join('./', 'data_temp')
-    if not os.path.exists(out_path):
-        os.mkdir(out_path)
-    data = Train(cfg)
-    t = time.time()
-    for i in range(0, 50):
-        t1 = time.time()
-        tmp_data, affs, weightmap = iter(data).__next__()
-        print('single cost time: ', time.time()-t1)
-        tmp_data = np.squeeze(tmp_data)
-        if cfg.MODEL.model_type == 'mala':
-            tmp_data = tmp_data[14:-14,106:-106,106:-106]
-        affs_xy = affs[-1]
-        weightmap_xy = weightmap[-1]
-
-        img_data = show_one(tmp_data)
-        img_affs = show_one(affs_xy)
-        img_weight = show_one(weightmap_xy)
-        im_cat = np.concatenate([img_data, img_affs, img_weight], axis=1)
-        Image.fromarray(im_cat).save(os.path.join(out_path, str(i).zfill(4)+'.png'))
-    print(time.time() - t)

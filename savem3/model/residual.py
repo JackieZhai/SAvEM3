@@ -1,10 +1,7 @@
 import torch
-import math
 import torch.nn as nn
 import torch.nn.functional as F
-# from em_net.model.block.basic import *
-# from em_net.model.block.squeeze_excite import SELayerCS, SELayer
-from model.basic import *
+from model.basic import conv2dBlock, conv3dBlock, conv3d_bn_elu, conv3d_bn_non, getBN, getRelu
 
 # -- residual blocks--
 class resBlock_pni(nn.Module):
@@ -104,10 +101,10 @@ class SELayer(nn.Module):
         self.avg_pool = nn.AdaptiveAvgPool3d(1)
         self.fc = nn.Sequential(
                 nn.Linear(channel, channel // reduction),
-                SynchronizedBatchNorm1d(channel // reduction),
+                nn.SyncBatchNorm(channel // reduction),
                 nn.ELU(inplace=True),
                 nn.Linear(channel // reduction, channel),
-                SynchronizedBatchNorm1d(channel),
+                nn.SyncBatchNorm(channel),
                 nn.Sigmoid())
 
     def forward(self, x):
@@ -124,21 +121,21 @@ class SELayerCS(nn.Module):
         self.avg_pool = nn.AdaptiveAvgPool3d(1)
         self.fc = nn.Sequential(
                 nn.Linear(channel, channel // reduction),
-                SynchronizedBatchNorm1d(channel // reduction),
+                nn.SyncBatchNorm(channel // reduction),
                 nn.ELU(inplace=True),
                 nn.Linear(channel // reduction, channel),
-                SynchronizedBatchNorm1d(channel),
+                nn.SyncBatchNorm(channel),
                 nn.Sigmoid())
 
         self.sc = nn.Sequential(
                 nn.Conv3d(channel, 1, kernel_size=(1, 1, 1)),
-                SynchronizedBatchNorm3d(1),
+                nn.SyncBatchNorm(1),
                 nn.ELU(inplace=True),
                 nn.MaxPool3d(kernel_size=(1, 8, 8), stride=(1, 8, 8)),
                 conv3d_bn_elu(1, 1, kernel_size=(3, 3, 3), padding=(1, 1, 1)),
                 nn.Upsample(scale_factor=(1, 8, 8), mode='trilinear', align_corners=False),
                 nn.Conv3d(1, channel, kernel_size=(1, 1, 1)),
-                SynchronizedBatchNorm3d(channel),
+                nn.SyncBatchNorm(channel),
                 nn.Sigmoid())     
 
     def forward(self, x):

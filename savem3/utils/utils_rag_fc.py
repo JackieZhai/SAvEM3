@@ -1,36 +1,11 @@
 # -*- coding: utf-8 -*-
-# @Time : 2021/12/3
-# @Author : Xiaoyu Liu
-# @Email : liuxyu@mail.ustc.edu.cn
-# @Software: PyCharm
-#Function: construct fc rag for instances
+# Author: Xiaoyu Liu
+"""Construct region adjacency graphs and compare instance features."""
 
-# from pathlib import Path
-# import SimpleITK as sitk
-# from skimage.segmentation import slic, mark_boundaries
-from skimage import io
 import numpy as np
-# from tqdm import tqdm
-
 import torch
-# import torch.nn as nn
 import torch.nn.functional as F
-# import networkx as nx
 
-def region_contrast(x, gt, id):
-    """
-    calculate region contrast value
-    :param x: feature
-    :param gt: mask
-    :return: value
-    """
-    smooth = 1.0
-    gt = gt[:, 0].unsqueeze(1)
-    mask1 = gt[:, 1].unsqueeze(1)
-
-    region0 = torch.sum(x * mask0, dim=(2, 3)) / torch.sum(mask0, dim=(2, 3))
-    region1 = torch.sum(x * mask1, dim=(2, 3)) / (torch.sum(mask1, dim=(2, 3)) + smooth)
-    return F.cosine_similarity(region0, region1, dim=1)
 
 def adjacent_edge(segments):
     '''
@@ -386,29 +361,3 @@ def calculate_mutual_node_similarity_cos2(h_list_T,h_list,edge_list,if_node=Fals
 
                 loss_all += loss_edge
     return loss_all/len(h_list_T)
-
-if __name__ == "__main__":
-    import h5py
-    import torch
-    spixel_path = r'E:\Code\Code_survey\Code_spix_embedding2\outputs\ID\0000.tif'
-    segments = io.imread(spixel_path)
-    # segments = torch.tensor(segments.astype(np.int64))
-    segments = segments.astype(np.int64)[:256,:256][np.newaxis,...] #B,H,W
-    inverse1, pack1 = np.unique(segments, return_inverse=True)
-    pack1 = pack1.reshape(segments.shape)
-    inverse1 = np.arange(0, inverse1.size)
-    segments = inverse1[pack1]
-    emb_path = r'E:\Code\Code_survey\Code_spix_embedding2\outputs\embedding\0001.hdf'
-    with h5py.File(emb_path,'r') as f:
-        embedding = f['main'][:]
-    embedding = torch.tensor(embedding)[:,:256,:256].cuda().unsqueeze(0) #B,C,H,W
-    #2,C,H,W
-    embedding = torch.cat((embedding,embedding),dim=0)
-    segments = np.vstack((segments,segments))
-    print(embedding.shape,segments.shape)
-    print('Number of spixs:',len(np.unique(segments)))
-    # graph = get_graph_from_image(segments,embedding)
-    h,adj,max_id_list = Segments2RAG(segments,embedding)
-    #graph = Segments2RAG(torch.cat((segments.unsqueeze(0),segments.unsqueeze(0))), torch.cat((embedding.unsqueeze(0),embedding.unsqueeze(0))))
-    print(h.shape,h.dtype,adj.shape,adj.dtype,max_id_list) #[0-276,277-..] 0 is 277
-

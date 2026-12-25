@@ -1,10 +1,8 @@
 import numpy as np
 from .augmentor import DataAugment
 
-from scipy.ndimage.interpolation import map_coordinates, zoom
-import numbers
+from scipy.ndimage.interpolation import map_coordinates
 from skimage.draw import line
-from scipy.ndimage.filters import gaussian_filter
 from scipy.ndimage.measurements import label
 from scipy.ndimage.morphology import binary_dilation
 
@@ -89,7 +87,7 @@ class MissingParts(DataAugment):
         flow_x, flow_y, line_mask = self.prepare_deform_slice(image2d.shape, random_state)
         section = image2d.squeeze()
         mean = section.mean()
-        shape = section.shape
+
         #interpolation=3
         section = map_coordinates(section, (flow_y, flow_x), mode='constant', 
                         order=3).reshape(int(flow_x.shape[0]**0.5),int(flow_x.shape[0]**0.5))

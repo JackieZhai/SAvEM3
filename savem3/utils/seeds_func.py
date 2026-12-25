@@ -1,6 +1,5 @@
 import os
 import numpy as np
-import h5py
 from scipy import ndimage
 import cv2
 import mahotas
@@ -423,21 +422,3 @@ def draw_fragments_3d(out_path, pred, gt=None, raw=None, alpha=0.8):
                 plt.axis('off')
                 plt.savefig(os.path.join(out_path, str(k).zfill(4)+'.png'), bbox_inches = 'tight')
                 plt.close('all')
-
-
-if __name__ == "__main__":
-    in_path1 = '../data/snemi3d/AC4_inputs.h5'
-    in_path2 = '../data/snemi3d/AC4_labels.h5'
-    f = h5py.File(in_path1, 'r')
-    raw = f['main'][:]
-    f.close()
-
-    f = h5py.File(in_path2, 'r')
-    labels = f['main'][:]
-    f.close()
-
-    out_path = '../data/snemi3d/AC4'
-    if not os.path.exists(out_path):
-        os.mkdir(out_path)
-    
-    draw_fragments_3d(out_path, labels, None, raw)

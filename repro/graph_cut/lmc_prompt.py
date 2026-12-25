@@ -1,9 +1,8 @@
-"""Prompt-augmented local RAG multicut (historical LMC output name).
+"""Add prompt evidence to the local region adjacency graph before multicut.
 
-ELF expects cut probabilities. Positive costs penalize a cut; high HQ feature
-cosine and SAM mask IoU therefore ADD attractive evidence. No additional lifted
-edges are created. Weights are implementation choices requiring validation.
-See README.md for the relationship to SAvEM3 and SAM-Graph.
+ELF expects cut probabilities. Positive costs penalize a cut. High HQ feature
+similarity and SAM mask IoU increase the cost of separating neighboring regions.
+See README.md for the input arrays and weight settings.
 """
 import argparse
 import json
@@ -38,8 +37,6 @@ def main():
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
 
-    import elf.segmentation.features as feats
-    import elf.segmentation.multicut as mc
 
     frag = load_h5(args.fragments).astype('uint64')
     affs = load_h5(args.affs).astype(np.float32)
