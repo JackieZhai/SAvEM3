@@ -1,4 +1,4 @@
-﻿import matplotlib
+import matplotlib
 
 
 matplotlib.use('Agg')
@@ -11,7 +11,6 @@ from sam2.build_sam import build_sam2
 from sam2.sam2_image_predictor import SAM2ImagePredictor
 import os
 import glob
-import pandas as pd
 from tqdm import tqdm
 import shutil
 
@@ -476,50 +475,3 @@ def find_merge_candidates(checkpoint, model_cfg, input_dir, output_dir, save_tem
         shutil.rmtree(input_dir)
 
     return list(connected_neighbors)
-
-
-if __name__ == "__main__":
-    checkpoint = "/path/to/sam2_checkpoint.pt"
-    model_cfg = "configs/sam2.1/sam2.1_hiera_l.yaml"
-    device = resolve_device()
-
-    input_dir = "./slices_output_2d_dynamic_c"
-    output_dir = "./sam2_results"
-    os.makedirs(output_dir, exist_ok=True)
-    csv_output_path = os.path.join(output_dir, "connection_results.csv")
-
-    print(f"Loading SAM 2 on {device}...")
-    sam2_model = build_sam2(sam2_config_name(model_cfg), checkpoint, device=device)
-    predictor = SAM2ImagePredictor(sam2_model)
-
-    raw_files = glob.glob(os.path.join(input_dir, "*_raw.jpg"))
-    print(f"Found {len(raw_files)} pairs to process.")
-
-    results_list = []
-
-    with torch.inference_mode(), inference_autocast(device):
-        for raw_path in tqdm(raw_files):
-            mask_path = raw_path.replace("_raw.jpg", "_mask.png")
-            overlay_path = raw_path.replace("_raw.jpg", "_overlay.jpg")
-            try:
-                res = process_pair(predictor, raw_path, mask_path, overlay_path, output_dir,
-                                   total_trials=5, min_pass_trials=4)
-                if res:
-                    results_list.append(res)
-            except Exception as e:
-                print(f"Error processing {raw_path}: {e}")
-
-    if results_list:
-        df = pd.DataFrame(results_list)
-
-        
-        cols = ["target_id", "neighbor_id", "avg_score", "is_connected"]
-        df = df[cols]  
-
-        df.to_csv(csv_output_path, index=False)
-        print(f"\nProcessing complete. Results saved to: {csv_output_path}")
-
-        num_connected = df['is_connected'].sum()
-        print(f"Total: {len(df)}, Connected: {num_connected}, Disconnected: {len(df) - num_connected}")
-    else:
-        print("No results generated.")

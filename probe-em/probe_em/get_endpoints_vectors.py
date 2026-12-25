@@ -1,10 +1,8 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 
 from cloudvolume import CloudVolume
 import numpy as np
 import kimimaro
-import time
-import os
 from collections import defaultdict
 
 
@@ -96,15 +94,13 @@ def get_endpoints_and_vectors(skel, resolution, lookback_dist_nm=600):
     vertices = skel.vertices  # (N, 3) nm
     edges = skel.edges  # (M, 2) indices
 
-    
-    
+
     adj = defaultdict(list)
     for u, v in edges:
         adj[u].append(v)
         adj[v].append(u)
 
-    
-    
+
     tip_indices = [k for k, v in adj.items() if len(v) == 1]
 
     count = len(tip_indices)
@@ -122,16 +118,14 @@ def get_endpoints_and_vectors(skel, resolution, lookback_dist_nm=600):
         
         tip_pos_nm = vertices[tip_idx]
 
-        
-        
+
         curr = tip_idx
         prev = -1  
 
         path_dist = 0.0
         inner_pos_nm = tip_pos_nm  
 
-        
-        
+
         # Follow physical cable length, not an arbitrary number of dense edges.
         max_steps = len(vertices)
         steps = 0
@@ -162,13 +156,11 @@ def get_endpoints_and_vectors(skel, resolution, lookback_dist_nm=600):
             inner_pos_nm = next_pos  
             steps += 1
 
-            
-            
+
             if len(adj[curr]) > 2:
                 break
 
-        
-        
+
         vector = tip_pos_nm - inner_pos_nm
 
         
@@ -178,8 +170,7 @@ def get_endpoints_and_vectors(skel, resolution, lookback_dist_nm=600):
         else:
             vector = np.array([0.0, 0.0, 0.0])  
 
-        
-        
+
         tip_pos_vox = tip_pos_nm / resolution
 
         tips_vox_list.append(tip_pos_vox)
@@ -197,8 +188,7 @@ def is_messy_segment(endpoints, resolution,
                      aspect_ratio_threshold=1.5):
     num_eps = len(endpoints)
 
-    
-    
+
     if num_eps < 3:
         return False
 
@@ -207,13 +197,11 @@ def is_messy_segment(endpoints, resolution,
         print(f"Pruning segment: too many endpoints ({num_eps} > {max_endpoints})")
         return True
 
-    
-    
+
     # pts = np.array(endpoints)
     pts = np.array(endpoints) * np.array(resolution)
 
-    
-    
+
     min_pt = np.min(pts, axis=0)
     max_pt = np.max(pts, axis=0)
     dims = max_pt - min_pt  # [dx, dy, dz]
@@ -222,25 +210,19 @@ def is_messy_segment(endpoints, resolution,
     sorted_dims = np.sort(dims)
     max_dim = sorted_dims[2]  
     mid_dim = sorted_dims[1]
-    min_dim = sorted_dims[0]
 
-    
+
     if max_dim == 0: return True
 
-    
-    
-    
-    
+
     density = num_eps / max_dim * 1000
     if density > density_threshold:
         return True
 
-    
-    
+
     aspect_ratio = max_dim / (mid_dim + 1e-5)
 
-    
-    
+
     if num_eps > 15 and aspect_ratio < aspect_ratio_threshold:
         
         return True
@@ -278,15 +260,11 @@ def get_endpoints_vectors_precomputed(target_id, target_mip, seg_path):
             return None, None, None, 0
 
         resolution = np.array(vol.resolution)
-        
-        
-        
+
+
         endpoints_list, vector_list = get_endpoints_and_vectors(skel, resolution)
-        
-        
-        
-        
-        
+
+
         # seg_data, offset, res, voxel_count = get_data_by_seg_id(seg_path, target_id, target_mip=target_mip, padding=2)
         
         voxel_count = 0 
@@ -297,30 +275,3 @@ def get_endpoints_vectors_precomputed(target_id, target_mip, seg_path):
     except Exception as e:
         print(f"Failed to read precomputed skeleton (ID={target_id}): {e}")
         return None, None, None, 0
-
-
-if __name__ == "__main__":
-    raw_path = '/path/to/raw/precomputed'
-    seg_path = '/path/to/segmentation/precomputed'
-
-    target_id = 123456
-    target_mip = 2
-
-    # ----------------
-
-    start_time = time.time()
-
-    endpoints_list, vector_list, resolution, voxel_count = get_endpoints_vectors(123456, target_mip, seg_path)
-    is_messy_segment(endpoints_list, resolution)
-
-    endpoints_list, vector_list, resolution, voxel_count = get_endpoints_vectors(234567, target_mip, seg_path)
-    is_messy_segment(endpoints_list, resolution)
-
-    endpoints_list, vector_list, resolution, voxel_count = get_endpoints_vectors(345678, target_mip, seg_path)
-    is_messy_segment(endpoints_list, resolution)
-
-    endpoints_list, vector_list, resolution, voxel_count = get_endpoints_vectors(456789, target_mip, seg_path)
-    is_messy_segment(endpoints_list, resolution)
-
-    end_time = time.time()
-    print("Runtime: {:.4f} seconds".format(end_time - start_time))

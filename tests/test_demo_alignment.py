@@ -10,7 +10,7 @@ import pytest
 cv2 = pytest.importorskip('cv2')
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'probe-em'))
-from probe_em.z_align import ZAffineField, _estimate_pair_affine, warp_slice
+from probe_em.z_align import ZAffineField, _estimate_pair_affine, estimate_z_affine_field, warp_slice
 from probe_em.demo_alignment import (map_points, prepare_field, register_arrays, skeleton_lines,
                                       translation, validate_field)
 
@@ -24,6 +24,29 @@ def test_pair_estimation_has_correct_xy_direction():
     np.testing.assert_allclose(matrix[:2, 2], [-4, 3], atol=0.2)
     corrected = warp_slice(moved, matrix)
     assert np.abs(corrected[8:-8, 8:-8]-image[8:-8, 8:-8]).mean() < 1.0
+
+
+
+def test_alignment_chains_from_middle_and_reloads_both_directions(tmp_path):
+    rng = np.random.default_rng(42)
+    image = cv2.GaussianBlur(rng.uniform(0, 255, (120, 100)).astype(np.float32), (5, 5), 0)
+
+    class RawVolume:
+        resolution = (8, 8, 30)
+        stack = np.stack([warp_slice(image, translation([z, -z])) for z in range(5)], axis=2)
+
+        def __getitem__(self, selection):
+            return self.stack[selection]
+
+    field = estimate_z_affine_field(RawVolume(), 0, 4, [0, 0, 120, 100], est_mip=0)
+    assert field.ref_z == 2
+    for z in range(5):
+        np.testing.assert_allclose(field.mats[z][:2, 2], [2 - z, z - 2], atol=0.25)
+    path = tmp_path / "field.npz"
+    field.save(path)
+    restored = ZAffineField.load(path)
+    points = np.array([[10., 20., 0.], [30., 40., 4.]])
+    np.testing.assert_allclose(restored.inverse_pts(field.forward_pts(points)), points, atol=1e-8)
 
 
 def shifted_bundle():
@@ -100,6 +123,13 @@ def test_field_cache_matches_data_and_configuration(tmp_path, monkeypatch):
     cached, report = prepare_field(raw, [8, 9, 30], [100, 200, 300], cache_dir=tmp_path)
     assert report['source'] == 'cache'
     np.testing.assert_allclose(cached.transform(300), field.transform(300))
+    monkeypatch.undo()
+    different = raw.copy()
+    different[0, 0, 0] ^= 1
+    for data, resolution in [(different, [8, 9, 30]), (raw, [9, 9, 30])]:
+        _, changed = prepare_field(data, resolution, [100, 200, 300], cache_dir=tmp_path)
+        assert changed['source'] == 'estimated'
+        assert changed['field_path'] != report['field_path']
     with pytest.raises(ValueError, match='cover'):
         validate_field(cached, [100, 200, 299], 3)
 

@@ -4,9 +4,8 @@ import cv2
 import os
 from cloudvolume import CloudVolume
 from scipy.ndimage import label, find_objects
-import time
 # from concurrent.futures import ThreadPoolExecutor, as_completed
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import as_completed
 from tqdm import tqdm
 import shutil
 import json
@@ -244,18 +243,17 @@ def prepare_sam2_video_region(seg_vol, raw_vol, center, target_id, neighbor_id, 
         has_t_down, _ = check_layer_ids(cz + 1)
         has_t_up, _ = check_layer_ids(cz - 1)
         if has_t_down:
-            start_z = cz + 1;
+            start_z = cz + 1
             step = -1
         elif has_t_up:
-            start_z = cz - 1;
+            start_z = cz - 1
             step = 1
         else:
             return {'status': 'failed', 'msg': "Neighbor at Z0, but Target not found in Z+/-1"}
     else:
-        return {'status': 'failed', 'msg': f"Z0 status unclear"}
+        return {'status': 'failed', 'msg': "Z0 status unclear"}
 
     
-    # num_frames = 5
     z_sequence = [start_z + i * step for i in range(num_frames)]
 
     
@@ -747,22 +745,3 @@ def get_slices(raw_path, seg_path, connections, output_folder, output_folder3d,
     if report_path is not None:
         Path(report_path).write_text(json.dumps(reports, indent=2), encoding='utf-8')
     return z_gap_connections
-
-
-if __name__ == "__main__":
-    start_time = time.time()
-
-    
-    raw_path = '/path/to/raw/precomputed'
-    seg_path = '/path/to/segmentation/precomputed'
-    csv_file = 'connections.csv'
-    output_folder = './slices_output_2d_dynamic_cs'
-
-    
-    df = pd.read_csv(csv_file)
-
-    
-    get_slices(raw_path, seg_path, df, output_folder, max_workers=16)
-
-    end_time = time.time()
-    print("Runtime: {:.4f} seconds".format(end_time - start_time))

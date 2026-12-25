@@ -1,50 +1,26 @@
-__pycache__/
-*.py[cod]
-*.pyo
-
-.env
+# Machine-specific settings
 config.json
 verification_config.json
 ntracing.txt
 requirements - *.txt
-.venv/
-venv/
-env/
-
-.idea/
-.vscode/
+configs/config.test*.json
 docs_zh_local/
 README_zh.md
 LOCAL_NOTES.md
-configs/config.test*.json
+env/
 
+# Local volumes and interactive sessions
 data/
 datasets/
 checkpoints/
 outputs/
 results/
-checkpoints_finetuned/
 trace_result*/
 gt_labels*/
 sam2_results/
 slices_output*/
-
-*.pt
-*.pth
-*.ckpt
-*.npy
-*.npz
-*.h5
-*.hdf5
-*.nii
-*.nii.gz
-*.tif
-*.tiff
-
-*.log
-
 volumes_local/
-verification_figs/
 volumes_local_aligned/
+verification_figs/
 demo_session*/
 demo_reviews/

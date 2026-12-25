@@ -35,6 +35,13 @@ def volume(path, mip=0):
 
 
 def metrics(prediction, truth):
+    prediction, truth = np.asarray(prediction), np.asarray(truth)
+    if prediction.shape != truth.shape:
+        raise ValueError('Prediction and target must have the same shape')
+    for mask in (prediction, truth):
+        if mask.dtype != bool and not np.all((mask == 0) | (mask == 1)):
+            raise ValueError('Expected binary masks')
+    prediction, truth = prediction.astype(bool, copy=False), truth.astype(bool, copy=False)
     tp = int(np.count_nonzero(prediction & truth))
     predicted, target = int(prediction.sum()), int(truth.sum())
     union = predicted+target-tp
@@ -52,6 +59,16 @@ def interior_point(mask):
     # outside the ROI. Such points become fragile after registration padding.
     distance = ndimage.distance_transform_edt(np.pad(mask, 1))[1:-1, 1:-1]
     return np.unravel_index(distance.argmax(), mask.shape)
+
+
+def largest_component_point(mask):
+    """Select a seed within the largest connected part of the target section."""
+    components, count = ndimage.label(mask)
+    if not count:
+        raise ValueError('Expected a nonempty target')
+    sizes = np.bincount(components.ravel())
+    sizes[0] = 0
+    return interior_point(components == sizes.argmax())
 
 
 def sample_gt(labels, factors):
@@ -122,10 +139,7 @@ def main():
             coordinates = np.argwhere(coarse == label)
             occupied_z = np.unique(coordinates[:, 2])
             coarse_z = int(occupied_z[np.abs(occupied_z-np.median(coordinates[:, 2])).argmin()])
-            components, _ = ndimage.label(coarse[:, :, coarse_z] == label)
-            sizes = np.bincount(components.ravel()); sizes[0] = 0
-            component = components == sizes.argmax()
-            cx, cy = interior_point(component)
+            cx, cy = largest_component_point(coarse[:, :, coarse_z] == label)
             center_nm = (np.array([cx, cy, coarse_z])+np.asarray(locator.voxel_offset)+.5)*locator.resolution
             center = np.floor(center_nm/resolution).astype(int)
             shape = np.array([args.xy, args.xy, args.slices])

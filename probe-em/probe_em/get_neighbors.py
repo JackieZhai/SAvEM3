@@ -5,7 +5,6 @@ from numba.typed import Dict
 from numba.core import types
 from concurrent.futures import ThreadPoolExecutor
 from cloudvolume import CloudVolume
-import time
 import csv
 
 
@@ -132,9 +131,7 @@ def process_single_endpoint_xyz(vol, endpoint_vox_xyz, vector_xyz, target_id, en
         # vol[x_start:x_end, y_start:y_end, z_start:z_end]
         cutout = vol[start[0]:end[0], start[1]:end[1], start[2]:end[2]]
 
-        
-        
-        
+
         # cutout = np.array(cutout).squeeze()
         cutout = np.asarray(cutout)[..., 0]
 
@@ -158,12 +155,8 @@ def process_single_endpoint_xyz(vol, endpoint_vox_xyz, vector_xyz, target_id, en
         results = []
         for label, arr in stats.items():
             count = arr[3]
-            
-            mean_x_local = arr[0] / count
-            mean_y_local = arr[1] / count
-            mean_z_local = arr[2] / count
 
-            
+
             global_x, global_y, global_z = arr[4:7] + start
 
             results.append({
@@ -306,26 +299,3 @@ def get_neighbors(seg_path, target_id, endpoints_list, vectors_list, ske_resolut
     connection = find_neighbors(seg_path, target_id, endpoints_list, vectors_list,
                                 ske_resolution, z_field=z_field)
     return connection
-
-
-if __name__ == "__main__":
-    ans = [234567, 345678, 456789]
-    cloud_path = '/path/to/segmentation/precomputed'
-    target_id = 123456
-
-    data = np.load('example_endpoints_vectors.npz')
-    endpoints_list = data['endpoints']
-    vector_list = data['vector']
-    # print(endpoints_list)
-    # print(vector_list)
-
-    start_time = time.time()
-
-    connection = find_neighbors(cloud_path, target_id, endpoints_list, vector_list, [40, 40, 40])
-
-    save_connections_to_csv(connection, 'connections.csv')
-
-    evaluate_performance(ans, connection)
-
-    end_time = time.time()
-    print("Runtime: {:.4f} seconds".format(end_time - start_time))

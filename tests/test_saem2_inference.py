@@ -1,5 +1,4 @@
-"""SAEM2 image-trial contracts, decoder interfaces and failure recovery."""
-import importlib.util
+"""SAEM2 image prediction and decoder interfaces."""
 import subprocess
 import sys
 from pathlib import Path
@@ -100,48 +99,3 @@ def test_predictor_requires_image_and_explicit_valid_prompts():
             predictor.predict(point_coords=points, point_labels=labels)
     with pytest.raises(ValueError):
         predictor.set_image(np.zeros((20, 30), np.uint8))
-
-
-def trial_module(monkeypatch):
-    pytest.importorskip('sam2')
-    scripts = Path(__file__).resolve().parents[1]/'probe-em/scripts'
-    monkeypatch.syspath_prepend(str(scripts))
-    spec = importlib.util.spec_from_file_location('saem2_trial', scripts/'try_saem2.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_trial_prompt_is_inside_largest_component_even_at_boundary(monkeypatch):
-    trial = trial_module(monkeypatch)
-    mask = np.zeros((20, 30), bool)
-    mask[:10, :10] = True
-    mask[15:17, 25:27] = True
-    point = trial.interior_point(mask).astype(int)
-    assert mask[point[1], point[0]] and point[0] < 10 and point[1] < 10
-    assert trial.interior_point(np.zeros_like(mask)) is None
-    result = trial.agreement(mask, mask)
-    assert result['input_seed_iou_not_accuracy'] == 1
-    assert 'accuracy' not in result
-    assert trial.agreement(mask.astype(np.float32), mask) == result
-    with pytest.raises(ValueError, match='binary'):
-        trial.agreement(mask.astype(np.float32)*.2, mask)
-
-
-def test_trial_failure_is_explicit_and_existing_result_is_not_overwritten(tmp_path, monkeypatch):
-    import json
-    trial = trial_module(monkeypatch)
-    output = tmp_path/'trial'
-    args = SimpleNamespace(output=output)
-    def fail(_):
-        output.mkdir()
-        (output/'manifest.json').write_text(json.dumps({'status': 'running'}))
-        raise RuntimeError('inference failure')
-    monkeypatch.setattr(trial, '_run', fail)
-    with pytest.raises(RuntimeError, match='inference failure'):
-        trial.run(args)
-    assert json.loads((output/'manifest.json').read_text())['status'] == 'failed'
-    before = (output/'manifest.json').read_bytes()
-    with pytest.raises(FileExistsError):
-        trial.run(args)
-    assert (output/'manifest.json').read_bytes() == before

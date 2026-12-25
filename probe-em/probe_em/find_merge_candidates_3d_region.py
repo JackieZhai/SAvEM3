@@ -1,4 +1,4 @@
-﻿import os
+import os
 import glob
 import cv2
 import numpy as np
@@ -8,7 +8,6 @@ import matplotlib
 
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from PIL import Image
 from sam2.build_sam import build_sam2_video_predictor
 from tqdm import tqdm
 import shutil
@@ -297,27 +296,3 @@ def find_merge_candidates_3d_region(checkpoint, model_cfg, input_dir, output_dir
         print(f"Report saved. Found {len(connected_neighbors)} unique neighbors.")
 
     return list(connected_neighbors)
-
-
-# ==========================================
-
-# ==========================================
-if __name__ == "__main__":
-    
-    checkpoint = "/path/to/sam2_checkpoint.pt"
-    model_cfg = "configs/sam2.1/sam2.1_hiera_l.yaml"
-
-    input_root_dir = "/path/to/temp_slices3d"
-    output_root_dir = "/path/to/temp_vis3d"
-
-    device = resolve_device()
-
-    
-    merged_ids = find_merge_candidates_3d_region(
-        checkpoint, model_cfg, input_root_dir, output_root_dir,
-        save_temp=True,  
-        device=device
-    )
-
-    print("-" * 30)
-    print("3D Merged Candidates:", merged_ids)

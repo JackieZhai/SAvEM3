@@ -4,7 +4,6 @@ The upstream pipeline targets CUDA. On Apple Silicon we select MPS when
 available so the SAM 2 image/video predictors can run locally.
 """
 
-import os
 from contextlib import nullcontext
 from pathlib import Path
 

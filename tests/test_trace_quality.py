@@ -1,4 +1,4 @@
-"""Regression tests for the five-ROI tracing investigation (no model weights)."""
+"""Tracing evidence, topology and recovery from interrupted runs."""
 import importlib.util
 from pathlib import Path
 import sys
@@ -173,7 +173,7 @@ def test_pec_rejects_large_mask_despite_full_pair_coverage(tmp_path):
     labels[16:48, 8:24] = 1
     labels[16:48, 40:56] = 2
     leaked = np.zeros_like(labels, bool)
-    leaked[4:60, 4:60] = True  # Below the historical 90% full-image guard.
+    leaked[4:60, 4:60] = True  # Below the 90% full-image guard.
     raw, mask = tmp_path/'1_2_raw.jpg', tmp_path/'1_2_mask.png'
     Image.fromarray(np.full(labels.shape, 128, np.uint8)).save(raw)
     Image.fromarray(labels).save(mask)
@@ -241,32 +241,32 @@ def test_snapshot_excludes_unfinished_evidence_and_preserves_raw_state(tmp_path,
     pytest.importorskip('sam2')
     scripts = Path(__file__).resolve().parents[1] / 'probe-em/scripts'
     monkeypatch.syspath_prepend(str(scripts))
-    spec = importlib.util.spec_from_file_location('audit_snapshot', scripts/'audit_trace_quality.py')
-    audit = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(audit)
-    directory = tmp_path/'region'
-    source = directory/'trace_results/1_results_sam'
+    from run_probe_em import atomic_json
+    from snapshot_trace import snapshot_checkpoint
+
+    source = tmp_path / '1_results_sam'
     state = {'seed': '1', 'visited': ['1'], 'accepted': ['1', '2'],
              'pending': ['2'], 'edges': [['1', '2']], 'errors': []}
-    for path, value in [(source/'trace_state.json', state),
-                        (source/'status.json', {'status': 'running', 'config_hash': 'test'}),
-                        (directory/'case.json', {'name': 'region', 'seed': '1'}),
-                        (directory/'trace_config.json', {'seg_path': 'unused'}),
-                        (directory/'baseline.json', {'ids': ['1']})]:
-        audit.atomic_json(path, value)
-    audit.atomic_json(source/'temp_vis3d_1/1_3_0_evidence.json',
-                      [{'neighbor_id': 3, 'paper_accepted': True, 'is_connected': 0, 'reasons': ['review']}])
-    partial = source/'temp_vis3d_2/unfinished_evidence.json'
+    status = {'status': 'running', 'config_hash': 'test'}
+    atomic_json(source / 'trace_state.json', state)
+    atomic_json(source / 'status.json', status)
+    atomic_json(source / 'run_manifest.json', {'seg_path': 'unused'})
+    atomic_json(source / 'temp_vis3d_1/1_3_0_evidence.json',
+                [{'neighbor_id': 3, 'paper_accepted': True, 'is_connected': 0, 'reasons': ['review']}])
+    partial = source / 'temp_vis3d_2/unfinished_evidence.json'
     partial.parent.mkdir()
     partial.write_text('incomplete JSON from stopped inference', encoding='utf-8')
-    audit.snapshot_checkpoint(directory)
-    first = json.loads((directory/'comparison.json').read_text())
-    assert first['review_ids'] == ['3'] and first['guarded_ids'] == ['1', '2']
+    output = tmp_path / 'review'
+    snapshot_checkpoint(source, output)
+    first = json.loads((output / 'review.json').read_text())
+    assert first['review_ids'] == ['3'] and first['accepted_ids'] == ['1', '2']
+    with pytest.raises(FileExistsError):
+        snapshot_checkpoint(source, output)
     from probe_em import topology
     monkeypatch.setattr(topology, 'candidate_topology', lambda *a, **k:
                         {'segment': '2', 'endpoint_count': 133, 'rejected': True})
-    audit.snapshot_checkpoint(directory, topology=True)
-    second = json.loads((directory/'comparison.json').read_text())
-    assert second['guarded_ids'] == ['1'] and second['review_ids'] == ['2', '3']
-    assert json.loads((source/'trace_state.json').read_text()) == state
-    assert Path(first['result_directory'], 'trace_1_ids.txt').read_text().split() == ['1', '2']
+    second = snapshot_checkpoint(source, tmp_path / 'checked', topology=True)
+    assert second['accepted_ids'] == ['1'] and second['review_ids'] == ['2', '3']
+    assert json.loads((source / 'trace_state.json').read_text()) == state
+    assert json.loads((source / 'status.json').read_text()) == status
+    assert (output / 'trace_1_ids.txt').read_text().split() == ['1', '2']

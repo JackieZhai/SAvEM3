@@ -1,25 +1,30 @@
-import importlib.util
 from pathlib import Path
+import sys
 
 import numpy as np
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('demo_regions', ROOT / 'probe-em/scripts/demo_regions.py')
-regions = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(regions)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'probe-em' / 'scripts'))
+import cache_regions as regions
+from compare_alignment import compare
 
 
-def test_four_online_regions_are_disjoint_and_new():
-    assert regions.RAW_SOURCE == 'precomputed://https://ng.zebrafish.digital-brain.cn/srv/raw/'
-    assert len(regions.REGIONS) == 4
-    regions.validate_regions(regions.REGIONS + [
-        {'name': 'previous_demo', 'offset': [33386, 20334, 13868], 'shape': [261, 357, 191]}])
+def test_region_manifest_checks_names_bounds_and_overlap():
+    first = {'name': 'left', 'offset': [10, 4, 8], 'shape': [3, 5, 6]}
+    adjacent = dict(first, name='right', offset=[13, 4, 8])
+    regions.validate_regions([first, adjacent])
     with pytest.raises(ValueError, match='overlap'):
-        regions.validate_regions([dict(regions.REGIONS[0], name='a'), dict(regions.REGIONS[0], name='b')])
-    with pytest.raises(ValueError):
-        regions.validate_regions([dict(regions.REGIONS[0], name='../unsafe')])
+        regions.validate_regions([first, dict(adjacent, offset=[12, 4, 8])])
+    with pytest.raises(ValueError, match='unique'):
+        regions.validate_regions([first, dict(adjacent, name='left')])
+    for name in ('', '..', '../unsafe', r'..\unsafe'):
+        with pytest.raises(ValueError, match='simple'):
+            regions.validate_regions([dict(first, name=name)])
+    for size in ([1, 0, 3], [3, 4], [512, 512, 512], [1.5, 2, 3]):
+        with pytest.raises(ValueError, match='bounds'):
+            regions.validate_regions([dict(first, shape=size)])
+    with pytest.raises(ValueError, match='nonempty'):
+        regions.validate_regions([])
 
 
 def test_seed_selection_uses_geometry_and_physical_offsets():
@@ -48,16 +53,19 @@ def test_cache_reuse_verifies_content_and_coordinates(tmp_path):
     labels = np.full(raw.shape, 2**63+7, np.uint64)
     directory = tmp_path / 'small'
     export_bundle(raw, labels, directory / 'cache', [8, 8, 30], region['offset'])
-    report = {'region': region, 'sources': {'raw': regions.RAW_SOURCE, 'seg': regions.SEG_SOURCE},
+    sources = ('file:///raw', 'file:///seg')
+    report = {'region': region, 'sources': {'raw': sources[0], 'seg': sources[1], 'mip': 0},
               'resolution_xyz_nm': [8, 8, 30], 'sha256_decoded_xyz': {
                   'raw': regions.array_hash(raw.transpose(2, 1, 0)),
                   'seg': regions.array_hash(labels.transpose(2, 1, 0))}}
     regions.write_json(directory / 'region.json', report)
-    assert regions.prepare_region(tmp_path, region) == report
+    assert regions.prepare_region(tmp_path, region, *sources) == report
+    with pytest.raises(ValueError, match='provenance'):
+        regions.prepare_region(tmp_path, region, 'file:///other', sources[1])
     report['sha256_decoded_xyz']['raw'] = 'invalid'
     regions.write_json(directory / 'region.json', report)
     with pytest.raises(ValueError, match='checksum/coordinates changed'):
-        regions.prepare_region(tmp_path, region)
+        regions.prepare_region(tmp_path, region, *sources)
 
 
 def test_alignment_sanity_check_uses_global_coordinates_and_shared_support():
@@ -68,19 +76,7 @@ def test_alignment_sanity_check_uses_global_coordinates_and_shared_support():
     matrices = {30+index: np.array([[1., 0., -3*index], [0., 1., 0.], [0., 0., 1.]])
                 for index in range(3)}
     field = ZAffineField(30, 32, matrices, 30, [100, 200, 164, 264])
-    report = regions.alignment_quality(raw, [100, 200, 30], field)
-    assert report['mean_after'] > 0.99 and report['mean_before'] < 0.1
+    report = compare(raw, np.zeros_like(raw), [8, 8, 30], [100, 200, 30],
+                     {'unregistered': None, 'ecc': field})
+    assert report['mean_ncc']['ecc'] > 0.99 and report['mean_ncc']['unregistered'] < 0.1
     assert len(report['pairs']) == 2
-
-
-def test_viewer_prefers_validated_optimization_without_changing_trace_configuration(tmp_path):
-    metadata = {'alignment': {'field_path': 'original.npz'}, 'sha256_decoded_xyz': {'raw': 'abc'}}
-    assert regions.display_alignment(tmp_path, metadata) == (metadata['alignment'], False)
-    report = {'validated': True, 'raw_sha256': 'abc', 'alignment': {'field_path': 'optimized.npz'}}
-    regions.write_json(tmp_path / 'alignment_optimized/report.json', report)
-    assert regions.display_alignment(tmp_path, metadata) == (report['alignment'], True)
-    assert regions.display_alignment(tmp_path, metadata, legacy=True) == (metadata['alignment'], False)
-    report['raw_sha256'] = 'mismatched'
-    regions.write_json(tmp_path / 'alignment_optimized/report.json', report)
-    with pytest.raises(ValueError, match='different raw'):
-        regions.display_alignment(tmp_path, metadata)
