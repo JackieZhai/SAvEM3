@@ -1,307 +1,156 @@
 # Copyright by HQ-SAM team
 # All rights reserved.
 
-## data loader
-from __future__ import print_function, division
-
-import numpy as np
-import random
-from copy import deepcopy
-from skimage import io
-import os
-from glob import glob
-import cv2
+"""Read matching membrane labels, instance masks and frozen encoder features."""
 import json
+import os
+from pathlib import Path
+import random
+
+import cv2
+import numpy as np
+import tifffile
 import torch
 from torch.utils.data import Dataset, DataLoader, ConcatDataset, RandomSampler, SequentialSampler
-from torchvision import transforms, utils
-from torchvision.transforms.functional import normalize
-import torch.nn.functional as F
 from torch.utils.data.distributed import DistributedSampler
-
-#### --------------------- dataloader online ---------------------####
-
-def get_im_gt_name_dict(datasets, flag='valid', max_train=3000000, max_val=1000000, val_r = 10):
-    print("------------------------------", flag, "--------------------------------")
-    name_im_gt_list = []
-    
-    for i in range(len(datasets)):
-        print("--->>>", flag, " dataset ",i,"/",len(datasets)," ",datasets[i]["name"],"<<<---")
-        json_file_path = datasets[i]['path']
-        # read json file
-        with open(json_file_path, 'r') as file:
-            json_data = json.load(file)
-        # dataset_name: {neuron label: [[layer1, layer2, layer3],[layer7, layer8, layer9], ...]}
-        for json_data_key, json_data_value in json_data.items():
-            if 'AxonEM' not in json_data_key:
-                dataset_name = json_data_key[:]
-            else:
-                # AxonEM-H_labels/
-                dataset_name = json_data_key[0:9] + json_data_key[13:]
-            single_dataset_part_list = []
-            single_dataset_layer_list = []
-            single_dataset_label_list = []
-            layer_num = len(json_data_value)
-            val_num = layer_num // val_r
-            assert val_num > 0
-            # print('Dataset: ', dataset_name, 'Number of neurons', len(json_data_value))
-            value_list = list(json_data_value.items())
-            if flag=='valid':
-                select_value_list = value_list[-val_num:]
-            elif flag=='train':
-                select_value_list = value_list[:-val_num]
-            else:
-                raise ValueError
-
-            for neu_layer, useful_label_list in select_value_list:
-
-                for useful_label in useful_label_list:
-
-                    single_dataset_part_list.append(None)
-                    single_dataset_layer_list.append(int(neu_layer))
-                    single_dataset_label_list.append(int(useful_label))
-            assert len(single_dataset_part_list) == len(single_dataset_layer_list)
-            assert len(single_dataset_part_list) == len(single_dataset_label_list)
-            if flag=='valid':
-                random_num = min(len(single_dataset_part_list), max_val)
-            elif flag=='train':
-                random_num = min(len(single_dataset_part_list), max_train)
-            else:
-                raise ValueError
-            random.seed(42)
-
-            # Generate a shared list of random indices.
-            random_indices = random.sample(range(len(single_dataset_part_list)), len(single_dataset_part_list))
-
-            # Reorder both lists using the same random indices.
-            single_dataset_part_list = [single_dataset_part_list[i] for i in random_indices]
-            single_dataset_layer_list = [single_dataset_layer_list[i] for i in random_indices]
-            single_dataset_label_list = [single_dataset_label_list[i] for i in random_indices]
-
-            if len(single_dataset_part_list[:random_num]) > 0:
-
-                name_im_gt_list.append({"dataset_name":dataset_name,
-                                        "part":single_dataset_part_list[:random_num],
-                                        "layer":single_dataset_layer_list[:random_num],
-                                        "label":single_dataset_label_list[:random_num]})
-            
-            print(flag, 'dataset_name:', dataset_name, 'sample nums', len(single_dataset_part_list[:random_num]))
-
-    return name_im_gt_list
-
-# def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training=False):
-#     gos_dataloaders = []
-#     gos_datasets = []
-
-#     if(len(name_im_gt_list)==0):
-#         return gos_dataloaders, gos_datasets
-
-#     num_workers_ = 1
-#     if(batch_size>1):
-#         num_workers_ = 2
-#     if(batch_size>4):
-#         num_workers_ = 4
-#     if(batch_size>8):
-#         num_workers_ = 8
+from torchvision import transforms
 
 
-#     if training:
-#         for i in range(len(name_im_gt_list)):   
-#             gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms))
-#             gos_datasets.append(gos_dataset)
+def get_im_gt_name_dict(datasets, flag="valid", max_train=3000000, max_val=1000000, val_r=10):
+    """Use whole split records when val_r is None, otherwise reserve the last 1/val_r."""
+    if flag not in ("train", "valid"):
+        raise ValueError(f"Unknown dataset split: {flag}")
+    limit = max_train if flag == "train" else max_val
+    records = []
+    for source in datasets:
+        with open(source["path"], encoding="utf-8") as stream:
+            volumes = json.load(stream)
+        for name, sections in volumes.items():
+            dataset_name = name.replace("/seg_", "/", 1) if name.startswith("AxonEM-") else name
+            selected = sorted(sections.items(), key=lambda item: int(item[0]))
+            if val_r is not None:
+                if val_r < 2 or len(selected) < val_r:
+                    raise ValueError(f"{name} needs at least {val_r} sections or separate validation records")
+                n_valid = len(selected) // val_r
+                selected = selected[:-n_valid] if flag == "train" else selected[-n_valid:]
+            samples = [(int(z), int(label)) for z, ids in selected for label in ids]
+            if not samples:
+                continue
+            samples = random.Random(42).sample(samples, min(limit, len(samples)))
+            layers, labels = zip(*samples)
+            records.append({"dataset_name": dataset_name, "part": [None] * len(samples),
+                            "layer": list(layers), "label": list(labels)})
+    if not records:
+        raise ValueError(f"No labeled instances in the {flag} split")
+    return records
 
-#         gos_dataset = ConcatDataset(gos_datasets)
-#         sampler = DistributedSampler(gos_dataset)
-#         batch_sampler_train = torch.utils.data.BatchSampler(
-#             sampler, batch_size, drop_last=True)
-#         dataloader = DataLoader(gos_dataset, batch_sampler=batch_sampler_train, num_workers=num_workers_)
 
-#         gos_dataloaders = dataloader
-#         gos_datasets = gos_dataset
+class EpochRecords:
+    """Apply the training bank's sampling limits to available instances."""
+    _limits = {"cremiA": 18000, "cremiC": 12000, "FIB25": 20000,
+               "HB-fb-inner": 10000, "SNEMI": 18000}
 
-#     else:
-#         for i in range(len(name_im_gt_list)):   
-#             gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms), eval_ori_resolution = True)
-#             sampler = DistributedSampler(gos_dataset, shuffle=False)
-#             dataloader = DataLoader(gos_dataset, batch_size, sampler=sampler, drop_last=False, num_workers=num_workers_)
+    def __init__(self, records, validation=False):
+        self.records = records
+        self.validation = validation
 
-#             gos_dataloaders.append(dataloader)
-#             gos_datasets.append(gos_dataset)
+    def get_list(self):
+        result = []
+        for record in self.records:
+            name = record["dataset_name"]
+            count = len(record["label"])
+            limit = 1500 if name.startswith("AxonEM-") else self._limits.get(name)
+            if limit is not None:
+                count = min(count, limit // 100 if self.validation else limit)
+            indices = random.sample(range(len(record["label"])), count)
+            result.append({"dataset_name": name, **{
+                key: [record[key][i] for i in indices] for key in ("part", "layer", "label")
+            }})
+        return result
 
-#     return gos_dataloaders, gos_datasets
 
-def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training=False):
-    gos_dataloaders = []
-    gos_datasets = []
-
-    if(len(name_im_gt_list)==0):
-        return gos_dataloaders, gos_datasets
-
-    num_workers_ = 0
-    if 'SAVEM3_NUM_WORKERS' in os.environ:
-        num_workers_ = int(os.environ['SAVEM3_NUM_WORKERS'])
-    elif batch_size > 1:
-        num_workers_ = 2
-    if batch_size > 4:
-        num_workers_ = 4
-    if batch_size > 8:
-        num_workers_ = 8
-
+def create_dataloaders(name_im_gt_list, my_transforms=(), batch_size=1, training=False):
+    if not name_im_gt_list:
+        return [], []
+    datasets = [OnlineDataset([record], transform=transforms.Compose(my_transforms),
+                              eval_ori_resolution=not training) for record in name_im_gt_list]
+    distributed = torch.distributed.is_available() and torch.distributed.is_initialized()
     if training:
-        for i in range(len(name_im_gt_list)):   
-            gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms))
-            gos_datasets.append(gos_dataset)
+        default = 8 if batch_size > 8 else 4 if batch_size > 4 else 2 if batch_size > 1 else 0
+        workers = int(os.environ.get("SAVEM3_NUM_WORKERS", default))
+        dataset = ConcatDataset(datasets)
+        sampler = DistributedSampler(dataset) if distributed else RandomSampler(dataset)
+        batches = torch.utils.data.BatchSampler(sampler, batch_size, drop_last=True)
+        if not len(batches):
+            raise ValueError("Too few training instances for a full batch. Reduce --batch-size-train")
+        return DataLoader(dataset, batch_sampler=batches, num_workers=workers), dataset
 
-        gos_dataset = ConcatDataset(gos_datasets)
-        # sampler = DistributedSampler(gos_dataset)
-        #####guojy
-        try:
-            # Try DistributedSampler.
-            sampler = DistributedSampler(gos_dataset)
-            # print("Using DistributedSampler")
-        except:
-            # Fall back to RandomSampler on failure.
-            # print("DistributedSampler not available, using RandomSampler")
-            sampler = RandomSampler(gos_dataset)
-        #####
-        batch_sampler_train = torch.utils.data.BatchSampler(
-            sampler, batch_size, drop_last=True)
-        dataloader = DataLoader(gos_dataset, batch_sampler=batch_sampler_train, num_workers=num_workers_)
+    loaders = []
+    for dataset in datasets:
+        sampler = DistributedSampler(dataset, shuffle=False) if distributed else SequentialSampler(dataset)
+        loaders.append(DataLoader(dataset, batch_size, sampler=sampler, num_workers=0))
+    return loaders, datasets
 
-        gos_dataloaders = dataloader
-        gos_datasets = gos_dataset
-
-    else:
-        # guojy
-        num_workers_ = 0
-        for i in range(len(name_im_gt_list)):   
-            gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms), eval_ori_resolution = True)
-            # sampler = DistributedSampler(gos_dataset, shuffle=False)
-            #####guojy
-            try:
-                # Try DistributedSampler.
-                sampler = DistributedSampler(gos_dataset, shuffle=False)
-                # print("Using DistributedSampler")
-            except:
-                # Fall back to SequentialSampler on failure.
-                # print("DistributedSampler not available, using SequentialSampler")
-                sampler = SequentialSampler(gos_dataset)
-            #####
-            dataloader = DataLoader(gos_dataset, batch_size, sampler=sampler, drop_last=False, num_workers=num_workers_)
-
-            gos_dataloaders.append(dataloader)
-            gos_datasets.append(gos_dataset)
-
-    return gos_dataloaders, gos_datasets
 
 class OnlineDataset(Dataset):
+    """Load an instance, a membrane map and the corresponding frozen features."""
+
     def __init__(self, name_im_gt_list, transform=None, eval_ori_resolution=False):
-
         self.transform = transform
-        self.datasets = {}
-        self.embed_root_path = os.environ.get('SAVEM3_EMBED_ROOT',
-    os.path.join(os.environ.get('SAVEM3_DATA_ROOT', '.'), 'prepared_embedding/'))
-        self.label_root_path = os.environ.get('SAVEM3_LABEL_ROOT',
-    os.path.join(os.environ.get('SAVEM3_DATA_ROOT', '.'), 'prepared_segments_mul_2d/'))
-        self.mem_root_path = os.environ.get('SAVEM3_MEM_ROOT',
-    os.path.join(os.environ.get('SAVEM3_DATA_ROOT', '.'), 'prepared_segments_mul_mem/'))
-        dt_name_list = []
-        da_part_list = []
-        da_layer_list = []
-        da_label_list = []
-        for i in range(0,len(name_im_gt_list)):
-            dt_name_list.extend([name_im_gt_list[i]["dataset_name"] for x in name_im_gt_list[i]["part"]])
-            da_part_list.extend(name_im_gt_list[i]["part"])
-            da_layer_list.extend(name_im_gt_list[i]["layer"])
-            da_label_list.extend(name_im_gt_list[i]["label"])
-
-        self.datasets["dataset_name"] = dt_name_list
-        self.datasets["part"] = da_part_list
-        self.datasets["layer"] = da_layer_list
-        self.datasets["label"] = da_label_list
-
         self.eval_ori_resolution = eval_ori_resolution
-        # self.data_value={}
+        root = Path(os.environ.get("SAVEM3_DATA_ROOT", "."))
+        self.embed_root = Path(os.environ.get("SAVEM3_EMBED_ROOT", root / "prepared_embedding"))
+        self.label_root = Path(os.environ.get("SAVEM3_LABEL_ROOT", root / "prepared_segments_mul_2d"))
+        self.mem_root = Path(os.environ.get("SAVEM3_MEM_ROOT", root / "prepared_segments_mul_mem"))
+        self.samples = [
+            (record["dataset_name"], layer, label)
+            for record in name_im_gt_list
+            for layer, label in zip(record["layer"], record["label"])
+        ]
 
     def __len__(self):
-        return len(self.datasets["dataset_name"])
-    
-    def read_tensor_from_folder(self, folder_path, layer, label, flag='gt'):
-        img_c = io.imread(os.path.join(folder_path, '%05d.tif'%(layer)))
-        # image_name = os.path.join(folder_path, '%05d.tif'%(layer))
-        # if image_name in self.data_value:
-        #     img_c = self.data_value[image_name].copy()
-        # else:
-        #     img_c = io.imread(image_name)
-        #     self.data_value[image_name] = img_c.copy()
+        return len(self.samples)
 
-        if flag=='gt':
-            img_c = (img_c == label).astype(np.uint8) * 255
-            img_c =  cv2.resize(img_c, dsize=(1024, 1024), interpolation=cv2.INTER_NEAREST)
-            img_c = torch.unsqueeze(torch.tensor(img_c, dtype=torch.float32),0)
-        elif flag=='mem':
-            img_c = (img_c > 0).astype(np.uint8) * 255
-            img_c =  cv2.resize(img_c, dsize=(1024, 1024), interpolation=cv2.INTER_NEAREST)
-            img_c = torch.unsqueeze(torch.tensor(img_c, dtype=torch.float32),0)
-        elif flag=='embed':
-            # Support both cached array layouts:
-            #   precompute_teacher.py --write-tif writes (H, W, C).
-            #   Historical or upstream data may use (C, H, W).
-            if img_c.ndim == 3 and img_c.shape[-1] in (256, 768, 1280):
-                img_c = np.ascontiguousarray(img_c.transpose(2, 0, 1))
-            img_c = torch.tensor(img_c, dtype=torch.float32)
-        else:
-            raise ValueError
-        return img_c
+    @staticmethod
+    def read_tensor_from_folder(folder_path, layer, label, flag="gt"):
+        path = Path(folder_path) / f"{layer:05d}.tif"
+        if not path.is_file() and flag == "mem":
+            # Record creation also accepts unpadded section numbers.
+            path = path.with_name(f"{layer}.tif")
+        array = tifffile.imread(path)
+        if flag in ("gt", "mem"):
+            foreground = array == label if flag == "gt" else array > 0
+            resized = cv2.resize(foreground.astype(np.uint8), (1024, 1024), interpolation=cv2.INTER_NEAREST)
+            return torch.from_numpy(resized).float().unsqueeze(0) * 255
+        if flag != "embed" or array.ndim != 3:
+            raise ValueError(f"Expected a three-dimensional feature array in {path}")
+        # ViT-B, ViT-L and ViT-H use 768, 1024 and 1280 intermediate channels.
+        if array.shape[-1] in (256, 768, 1024, 1280):
+            array = array.transpose(2, 0, 1)
+        return torch.from_numpy(np.ascontiguousarray(array, dtype=np.float32))
 
     def __getitem__(self, idx):
-        sample_info_dataset = self.datasets["dataset_name"][idx]
-        sample_info_part = self.datasets["part"][idx]
-        sample_info_layer = self.datasets["layer"][idx]
-        sample_info_label = self.datasets["label"][idx]
+        name, layer, label = self.samples[idx]
+        labels = embeddings = Path(name)
+        if name.startswith("AxonEM-") and "/" in name:
+            group, block = name.split("/", 1)
+            labels = Path(group) / ("seg_" + block)
+            embeddings = labels
+            if not (self.embed_root / embeddings).is_dir():
+                embeddings = Path(group) / ("im_" + block)
 
-        # Handle the AxonEM-specific case.
-        if '/' in sample_info_dataset:
-            gt_path = sample_info_dataset.split('/')[0] + '/seg_'+ sample_info_dataset.split('/')[1]
-            embed_path = sample_info_dataset.split('/')[0] + '/im_'+ sample_info_dataset.split('/')[1]
-            mem_path = sample_info_dataset.split('/')[0] + '/seg_'+ sample_info_dataset.split('/')[1]
-        else:
-            gt_path = sample_info_dataset[:]
-            embed_path = sample_info_dataset[:]
-            mem_path = sample_info_dataset[:]
-        gt_c = \
-            self.read_tensor_from_folder(os.path.join(self.label_root_path, gt_path), 
-                                         layer=sample_info_layer, 
-                                         label=sample_info_label, flag='gt')
-        mem_c = \
-            self.read_tensor_from_folder(os.path.join(self.mem_root_path, mem_path), 
-                                         layer=sample_info_layer, 
-                                         label=sample_info_label, flag='mem')
-
-        embed_c = \
-            self.read_tensor_from_folder(os.path.join(self.embed_root_path, embed_path+'/embed'), 
-                                         layer=sample_info_layer, 
-                                         label=sample_info_label, flag='embed')
-        
-        embed0_c = \
-            self.read_tensor_from_folder(os.path.join(self.embed_root_path, embed_path+'/embed_interm_0'), 
-                                         layer=sample_info_layer, 
-                                         label=sample_info_label, flag='embed')
-
-
+        read = self.read_tensor_from_folder
+        gt = read(self.label_root / labels, layer, label)
         sample = {
-        "imidx": torch.from_numpy(np.array(idx)),
-        "gt_c": gt_c,
-        "mem_c": mem_c,
-        "embed_c": embed_c,
-        "embed0_c": embed0_c,
-        "shape": torch.tensor(gt_c.shape[-2:]),
+            "imidx": torch.tensor(idx),
+            "gt_c": gt,
+            "mem_c": read(self.mem_root / labels, layer, label, "mem"),
+            "embed_c": read(self.embed_root / embeddings / "embed", layer, label, "embed"),
+            "embed0_c": read(self.embed_root / embeddings / "embed_interm_0", layer, label, "embed"),
+            "shape": torch.tensor(gt.shape[-2:]),
         }
-        
         if self.transform:
             sample = self.transform(sample)
-
         if self.eval_ori_resolution:
-            sample["ori_label"] = gt_c.type(torch.uint8)  # NOTE for evaluation only. And no flip here
-
+            sample["ori_label"] = gt.to(torch.uint8)
         return sample

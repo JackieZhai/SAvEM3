@@ -11,11 +11,9 @@ import torch
 import torch.optim as optim
 import torch.nn as nn
 import torch.nn.functional as F
-from torch.autograd import Variable
 import matplotlib.pyplot as plt
-import cv2
 import random
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 
 from segment_anything_training import sam_model_registry_fast
 from segment_anything_training.modeling import TwoWayTransformer, MaskDecoder
@@ -282,7 +280,6 @@ def get_args_parser():
                         help="The device to run generation on.")
 
     parser.add_argument('--gpu', type=int, default=0, help='GPU device index')
-    #####
 
     parser.add_argument('--seed', default=42, type=int)
     parser.add_argument('--learning_rate', default=1e-3, type=float)
@@ -351,7 +348,6 @@ def main(net, train_datasets, valid_datasets, args):
         net = torch.nn.parallel.DistributedDataParallel(net, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
     except:
         net = nn.DataParallel(net, device_ids=[args.gpu])
-    #####
     net_without_ddp = net.module
 
 
@@ -371,7 +367,6 @@ def main(net, train_datasets, valid_datasets, args):
             sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
         except:
             sam = nn.DataParallel(sam, device_ids=[args.gpu])
-        #####
         if args.restore_model:
             print("restore model from:", args.restore_model)
             if torch.cuda.is_available():
@@ -388,7 +383,7 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
 
     epoch_start = args.start_epoch
     epoch_num = args.max_epoch_num
-    train_num = len(train_dataloaders)
+
 
     net.train()
     _ = net.to(device=args.device)
@@ -400,7 +395,6 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
         sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
     except:
         sam = nn.DataParallel(sam, device_ids=[args.gpu])
-    #####
 
     for epoch in range(epoch_start,epoch_num):
         print("epoch:   ",epoch, "  learning rate:  ", optimizer.param_groups[0]["lr"])
@@ -413,12 +407,9 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
             # shuffled_indices = torch.randperm(len(gos_dataset))
             # new_sampler = RandomSampler(shuffled_indices)
             # dataloader = DataLoader(gos_dataset, batch_size=batch_size, sampler=new_sampler)
-        #####
         for data in metric_logger.log_every(train_dataloaders,1000):
-            # zhaih input: torch.float32, 0~255 [batch_size, channels, height, width]
             gt_c, mem_c, embed_c, embed0_c = data['gt_c'], data['mem_c'], data['embed_c'], data['embed0_c']
 
-            # ##### debug gt_c.shape: (4,1,1024,1024); mem_c.shape: (4,1,1024,1024); embed_c.shape: (4, 256, 64, 64); embed0_c.shape: (4, 1280, 64, 64)
             # from skimage import io
             # sample_id = 1
             # #####
@@ -568,23 +559,12 @@ def evaluate(args, net, sam, valid_dataloaders, visualize=False):
 
 
             labels_box = misc.masks_to_boxes(gt_c_val[:,0,:,:])
-            input_keys = ['box']
             batched_input = []
             for b_i in range(len(gt_c_val)):
                 dict_input = dict()
 
                 dict_input['image'] = [embed_c_val, embed0_c_val]
-                input_type = random.choice(input_keys)
-                if input_type == 'box':
-                    dict_input['boxes'] = labels_box[b_i:b_i+1]
-                elif input_type == 'point':
-                    point_coords = labels_points[b_i:b_i+1]
-                    dict_input['point_coords'] = point_coords
-                    dict_input['point_labels'] = torch.ones(point_coords.shape[1], device=point_coords.device)[None,:]
-                elif input_type == 'noise_mask':
-                    dict_input['mask_inputs'] = labels_noisemask[b_i:b_i+1]
-                else:
-                    raise NotImplementedError
+                dict_input['boxes'] = labels_box[b_i:b_i+1]
                 dict_input['original_size'] = gt_c_val[b_i].shape[-2:]
                 batched_input.append(dict_input)
 

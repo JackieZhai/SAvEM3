@@ -1,19 +1,4 @@
-"""M1 data engine, cleansing step 1: normalize XY resolution to 8 nm.
-
-The paper's Data cleansing section states:
-
-"we adjusted the xy-plane resolution of all datasets (including 4, 6, 8, 9 and
- 11.24nm) to 4nm for SAM and 8nm for HQ-SAM, SAEM² and U-Nets"
-
-Generate 8 nm data for SAEM²/SAvEM³; use --target 4 for SAM's 4 nm data.
-Outputs: new sibling CloudVolume layers named `<layer>8nm` at the default target.
-Keep z resolution unchanged. Resample only x/y: bilinear for img/msk/mem/dst,
-nearest-neighbor for seg and integer arrays unsupported by cv2.resize.
-
-Usage:
-    python resample_to_8nm.py --datasets snemi,ac3,cremi_b --target 8 --layers img,seg,mem,dst,msk
-    python resample_to_8nm.py --all --target 8
-"""
+"""Resample XY onto a target grid while preserving the original Z spacing."""
 import argparse
 import os
 import numpy as np
@@ -56,7 +41,7 @@ def resample_layer(dataset, layer, target_nm=8.0):
 
     dst_path = cv_path(dataset, layer) + f'{target_nm:.0f}nm'
     if os.path.isdir(dst_path):
-        print(f'  [{dataset}] {layer}8nm already exists; skipping')
+        print(f'  [{dataset}] {layer}{target_nm:.0f}nm already exists; skipping')
         return
     dst = CloudVolume('file://' + dst_path, info=new_info(src, scale_xy, layer, new_size, target_nm), non_aligned_writes=True, fill_missing=True)
     dst.commit_info()
@@ -81,7 +66,7 @@ def main():
     ap.add_argument('--datasets', type=str, default='',
                     help='Comma-separated dataset names (snemi/ac3/axonem-h_0-0-0/...)')
     ap.add_argument('--all', action='store_true')
-    ap.add_argument('--target', type=float, default=8.0, help='Target XY resolution in nm (paper: SAM=4, others=8)')
+    ap.add_argument('--target', type=float, default=8.0, help='Target XY resolution in nanometers')
     ap.add_argument('--layers', type=str, default='img,seg,mem,dst,msk')
     args = ap.parse_args()
 

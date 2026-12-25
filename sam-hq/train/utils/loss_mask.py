@@ -1,7 +1,6 @@
 import torch
 from torch.nn import functional as F
-from typing import List, Optional
-import utils.misc as misc
+from typing import List
 
 def point_sample(input, point_coords, **kwargs):
     """

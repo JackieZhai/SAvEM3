@@ -1,27 +1,4 @@
-"""M1 data engine: model-in-the-loop label unification.
-The paper describes iterative model refinement and boundary-only updates:
-
-"We iteratively train our model and save the high-confidential masks. We also
- used the mask prompting of finetuned HQ-SAM and SAEM² and the alternative NMS
- method to filter duplicated masks. Here, we modified masks with IoU between
- before and after higher than 0.7, which means we optimized the original
- boundary only. This cycle was repeated several times."
-
-This script implements mask updates; model training remains an external loop:
-train SAEM²/HQ-SAM, refine with sam_refine.py or SAEM², then update the data bank.
-
-1. Read --pred-layer (seg_refine or connected-component SAEM² predictions).
-2. Match predictions to --seg-layer section by section using per-label IoU.
-3. Replace boundaries only for IoU > 0.7 (--iou-threshold);
-   retain original labels otherwise.
-4. Retain larger masks when prediction IoU exceeds --nms-iou. Note that
-   distinct masks in a discrete label map do not overlap; this is not proposal NMS.
-5. Write --out-layer (seg_unified) for one round; log the round with --round.
-
-Usage:
-    python unify_iter.py --datasets snemi --seg-layer segb --pred-layer seg_refine \
-        --out-layer seg_unified --round 1
-"""
+"""Update boundaries of matched instances above an IoU threshold."""
 import argparse
 
 import numpy as np
@@ -96,7 +73,7 @@ def process(dataset, seg_layer, pred_layer, out_layer, iou_threshold, nms_iou, r
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--datasets', type=str, default='snemi')
-    ap.add_argument('--seg-layer', type=str, default='segb', help='Current/original label layer')
+    ap.add_argument('--seg-layer', type=str, default='seg', help='Current label layer')
     ap.add_argument('--pred-layer', type=str, default='seg_refine', help='Model-refined mask layer')
     ap.add_argument('--out-layer', type=str, default='seg_unified')
     ap.add_argument('--iou-threshold', type=float, default=0.7, help='Update boundaries only above IoU 0.7 in the paper')

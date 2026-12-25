@@ -30,12 +30,12 @@ class SAEM2Predictor:
 
     @torch.inference_mode()
     def predict(self, point_coords=None, point_labels=None, box=None, *, mask_logits=None):
-        """Return native-YX masks and membrane probabilities, not IoU scores.
+        """Return masks and membrane probabilities on the native YX grid.
 
         Input prompts use original-image XY coordinates. Inference uses SAM's
-        aspect-preserving resize/padding; native output coordinates are restored.
+        aspect-preserving resize and padding and restores the original grid.
         Optional native YX logits provide a dense prior alongside a box or points.
-        The historical decoder has no calibrated quality head for its new masks.
+        The decoder does not estimate a calibrated IoU for its new masks.
         """
         predictor = self.backbone
         if not predictor.is_image_set:

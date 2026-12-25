@@ -1,25 +1,11 @@
-"""Shared data-engine tools: dataset locations and CloudVolume I/O.
-
-Dataset settings are loaded from sam-hq/train/utils/location.py:
-    data_location_list  : {dataset: relative paths for [img, seg, mem, dst, msk]}
-    data_range_list     : {dataset: [[xs,ys,zs],[xe,ye,ze]] volume bounds}
-    data_label_range_list: {dataset: label bounds, which may differ from volume bounds}
-    data_resolution_list: {dataset: [x,y,z] nm/voxel}
-"""
+"""Resolve configured CloudVolume layers, XYZ bounds and encoder fields of view."""
 import os
-import sys
 import importlib.util
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 DATA_ROOT = os.environ.get('SAVEM3_DATA_ROOT', REPO_ROOT)
 
-_HQ_TRAIN = None
-for _candidate in (os.path.join(REPO_ROOT, 'sam-hq', 'train'), os.path.join(DATA_ROOT, 'sam-hq', 'train'), os.path.join(DATA_ROOT, 'HQ-SAM', 'sam-hq', 'train')):
-    if os.path.isdir(_candidate):
-        _HQ_TRAIN = _candidate
-        break
-if _HQ_TRAIN is None:
-    raise RuntimeError('Cannot find sam-hq/train; set SAVEM3_DATA_ROOT.')
+_HQ_TRAIN = os.path.join(REPO_ROOT, 'sam-hq', 'train')
 _spec = importlib.util.spec_from_file_location('savem3_data_locations', os.path.join(_HQ_TRAIN, 'utils', 'location.py'))
 _locations = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_locations)
@@ -37,16 +23,16 @@ IMAGING_METHODS = {
 }
 METHOD_OF = {name: m for m, names in IMAGING_METHODS.items() for name in names}
 
-# Known excluded labels (myelin/glia/defects), from HQ-SAM/Ours/seg2mem_*.py.
+# Label exclusions apply to each block in a dataset unless a block has its own list.
 BLACKLIST = {
     'snemi':  [401],                # SNEMI3D myelin
     'ac3':    [401],                # AC3 myelin (same-source annotation)
     'axonem-h': [],                 # AxonEM-H: myelin annotated separately; extend as needed
     'axonem-m': [],
     'fib25':  [],
-    'hemibrain': [317, 326, 370, 340],   # Glia (see seg2mem_hemibrain.py for eb/fb/pb blocks)
+    'hemibrain': [317, 326, 370, 340],   # Glial labels in the annotated blocks
     'cremi':  [],                   # Defect masks use msk (CREMI msk includes defect weights)
-    'j0126':  [],                   # Add myelin labels as needed (see seg2mem_j0126.py)
+    'j0126':  [],                   # Add myelin labels for the selected block
     'segem':  [],
 }
 

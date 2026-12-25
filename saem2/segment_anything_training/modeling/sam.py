@@ -181,7 +181,6 @@ class Sam(nn.Module):
         x = F.pad(x, (0, padw, 0, padh))
         return x
 
-##### guojy changed
 class Sam_fast(nn.Module):
     mask_threshold: float = 0.0
     image_format: str = "RGB"
@@ -357,7 +356,6 @@ class Sam_fast(nn.Module):
         x = F.pad(x, (0, padw, 0, padh))
         return x
     
-##### guojy changed
 class Sam_fast_fine(nn.Module):
     mask_threshold: float = 0.0
     image_format: str = "RGB"

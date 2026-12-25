@@ -65,10 +65,6 @@ class MaskDecoderHQ(MaskDecoder):
                         iou_head_depth= 3,
                         iou_head_hidden_dim= 256,)
         assert model_type in ["vit_b","vit_l","vit_h"]
-        ##### guojy
-        # checkpoint_dict = {"vit_b":'pretrained_checkpoint/sam_vit_b_maskdecoder.pth',
-        #                    "vit_l":'pretrained_checkpoint/sam_vit_l_maskdecoder.pth',
-        #                    'vit_h':'pretrained_checkpoint/sam_vit_h_maskdecoder.pth'}
         checkpoint_dict = {"vit_b":'pretrained_checkpoint/sam_vit_b_maskdecoder.pth',
                            "vit_l":'pretrained_checkpoint/sam_vit_l_maskdecoder.pth',
                            'vit_h':'pretrained_checkpoint/sam_vit_h_maskdecoder.pth'}
@@ -81,10 +77,6 @@ class MaskDecoderHQ(MaskDecoder):
         transformer_dim=256
         vit_dim_dict = {"vit_b":768,"vit_l":1024,"vit_h":1280}
         vit_dim = vit_dim_dict[model_type]
-        ##### zhaih
-        # self.hf_token = nn.Embedding(1, transformer_dim)
-        # self.hf_mlp = MLP(transformer_dim, transformer_dim, transformer_dim // 8, 3)
-        # self.num_mask_tokens = self.num_mask_tokens + 1
         self.hf_token = nn.Embedding(1, transformer_dim)
         self.mem_token = nn.Embedding(1, transformer_dim)
         self.hf_mlp = MLP(transformer_dim, transformer_dim, transformer_dim // 8, 3)
@@ -180,18 +172,16 @@ class MaskDecoderHQ(MaskDecoder):
             masks_multi = masks[:, mask_slice, :, :]
             masks_sam = masks_multi[torch.arange(masks_multi.size(0)),max_iou_idx].unsqueeze(1)
         else:
-            # singale mask output, default
+            # Single-mask output
             mask_slice = slice(0, 1)
             masks_sam = masks[:,mask_slice]
 
-        ##### zhaih
         masks_hq = masks[:,slice(self.num_mask_tokens-2, self.num_mask_tokens-1), :, :]
         masks_mem = masks[:,slice(self.num_mask_tokens-1, self.num_mask_tokens), :, :]
         if hq_token_only:
             return masks_hq, masks_mem
         else:
             return masks_sam, masks_hq, masks_mem
-        #####
     def predict_masks(
         self,
         image_embeddings: torch.Tensor,
@@ -201,7 +191,6 @@ class MaskDecoderHQ(MaskDecoder):
         hq_feature: torch.Tensor,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """Predicts masks. See 'forward' for more details."""
-        ##### zhaih
         output_tokens = torch.cat([self.iou_token.weight, self.mask_tokens.weight,
                                    self.hf_token.weight, self.mem_token.weight], dim=0)
         output_tokens = output_tokens.unsqueeze(0).expand(sparse_prompt_embeddings.size(0), -1, -1)
@@ -236,12 +225,10 @@ class MaskDecoderHQ(MaskDecoder):
         for i in range(self.num_mask_tokens):
             if i < 4:
                 hyper_in_list.append(self.output_hypernetworks_mlps[i](mask_tokens_out[:, i, :]))
-            # zhaih
             elif i == 4:
                 hyper_in_list.append(self.hf_mlp(mask_tokens_out[:, i, :]))
             else:
                 hyper_in_list.append(self.mem_mlp(mask_tokens_out[:, i, :]))
-            #####
         hyper_in = torch.stack(hyper_in_list, dim=1)
         b, c, h, w = upscaled_embedding_sam.shape
 

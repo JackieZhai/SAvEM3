@@ -1,8 +1,7 @@
-_ = {
-    'name': ['img', 'seg', 'mem', 'dst', 'msk'],
-    'name': [['start_x', 'start_y', 'start_z'], ['end_x', 'end_y', 'end_z']],
-    'name': ['resolution_x', 'resolution_y', 'resolution_z'],
-}
+"""Local data bank with paths for image, segmentation, membrane, distance and mask.
+
+Volume bounds are start and end coordinates in XYZ voxels. Resolution is XYZ in nm.
+"""
 data_location_list = {
     'snemi': ['ATUM-SEM/snemi/img', 'ATUM-SEM/snemi/segm1', 'ATUM-SEM/snemi/mem', 'ATUM-SEM/snemi/dst', None],
     'ac3': ['ATUM-SEM/ac3/img', 'ATUM-SEM/ac3/segm2', 'ATUM-SEM/ac3/mem', 'ATUM-SEM/ac3/dst', None],

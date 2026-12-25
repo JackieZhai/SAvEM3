@@ -6,17 +6,13 @@ from __future__ import print_function, division
 
 import numpy as np
 import random
-from copy import deepcopy
 from skimage import io
 import os
-from glob import glob
 import cv2
 import json
 import torch
 from torch.utils.data import Dataset, DataLoader, ConcatDataset, RandomSampler, SequentialSampler
-from torchvision import transforms, utils
-from torchvision.transforms.functional import normalize
-import torch.nn.functional as F
+from torchvision import transforms
 from torch.utils.data.distributed import DistributedSampler
 
 #### --------------------- dataloader online ---------------------####
@@ -141,7 +137,6 @@ def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training
 
         gos_dataset = ConcatDataset(gos_datasets)
         # sampler = DistributedSampler(gos_dataset)
-        #####guojy
         try:
             # Try DistributedSampler.
             sampler = DistributedSampler(gos_dataset)
@@ -150,7 +145,6 @@ def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training
             # Fall back to RandomSampler on failure.
             # print("DistributedSampler not available, using RandomSampler")
             sampler = RandomSampler(gos_dataset)
-        #####
         batch_sampler_train = torch.utils.data.BatchSampler(
             sampler, batch_size, drop_last=True)
         dataloader = DataLoader(gos_dataset, batch_sampler=batch_sampler_train, num_workers=num_workers_)
@@ -159,12 +153,10 @@ def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training
         gos_datasets = gos_dataset
 
     else:
-        # guojy
         num_workers_ = 0
         for i in range(len(name_im_gt_list)):   
             gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms), eval_ori_resolution = True)
             # sampler = DistributedSampler(gos_dataset, shuffle=False)
-            #####guojy
             try:
                 # Try DistributedSampler.
                 sampler = DistributedSampler(gos_dataset, shuffle=False)
@@ -173,7 +165,6 @@ def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training
                 # Fall back to SequentialSampler on failure.
                 # print("DistributedSampler not available, using SequentialSampler")
                 sampler = SequentialSampler(gos_dataset)
-            #####
             dataloader = DataLoader(gos_dataset, batch_size, sampler=sampler, drop_last=False, num_workers=num_workers_)
 
             gos_dataloaders.append(dataloader)
@@ -238,7 +229,7 @@ class OnlineDataset(Dataset):
 
     def __getitem__(self, idx):
         sample_info_dataset = self.datasets["dataset_name"][idx]
-        sample_info_part = self.datasets["part"][idx]
+
         sample_info_layer = self.datasets["layer"][idx]
         sample_info_label = self.datasets["label"][idx]
 

@@ -9,8 +9,10 @@ mkdir -p "$SRC" "$DST"
 for name in sam_vit_h_4b8939.pth sam_vit_h_maskdecoder.pth \
             sam_vit_l_0b3195.pth sam_vit_l_maskdecoder.pth \
             sam_vit_b_01ec64.pth sam_vit_b_maskdecoder.pth; do
-    if [ -f "$SRC/$name" ]; then
-        ln -sfn "../../sam-hq/pretrained_checkpoint/$name" "$DST/$name"
+    if [[ -f "$DST/$name" ]]; then
+        continue
+    elif [[ -f "$SRC/$name" ]]; then
+        ln -s "../../sam-hq/pretrained_checkpoint/$name" "$DST/$name"
         echo "link $name"
     else
         echo "skip $name (not found: $SRC/$name)" >&2

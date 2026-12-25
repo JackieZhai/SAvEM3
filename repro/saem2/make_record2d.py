@@ -1,37 +1,18 @@
-"""M2 preparation: export data-bank CloudVolume layers as SAEM² section TIFFs.
-
-Dataloader contract (saem2/utils/dataloader_isbi_2d_v4.py):
-    prepared_segments_mul_mem/{ds}/%05d.tif    Membrane maps (img > 0 means membrane)
-    prepared_segments_mul_2d/{ds}/%05d.tif    Instance labels (mem2label in json2d_create.py)
-    prepared_embedding/{ds}/embed/%05d.tif    SAM embeddings (savem3/precompute_teacher.py)
-    record2d_train.json                        {dataset: {layer: [label_id...]}}
-
-This script exports membrane TIFFs from the mem layer in location.py. If absent,
-derive membranes from seg using fastmorph.erode followed by == 0, as in seg2mem.
-Then run json2d_create.py followed by savem3/precompute_teacher.py --write-tif.
-
-Dataset-name mapping (location.py -> historical SALEM2 records):
-    snemi→SNEMI, ac3→AC3, cremi_a→cremiA, cremi_b→cremiB, cremi_c→cremiC,
-    fib25→FIB25, hemibrain_*→HB-<region>, axonem-h_<x>-<y>-<z>→AxonEM-H/seg_<x>-<y>-<z>,
-    axonem-m_*→AxonEM-M/seg_*, j0126_*→J0126/<block>, segem_*→SegEM/<block>
-
-Usage:
-    python make_record2d.py --datasets snemi,ac3 --out-root $SAVEM3_DATA_ROOT
-"""
+"""Export calibrated membrane TIFFs from configured sections for SAEM² training."""
 import argparse
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data_engine'))
-from common import DATA_ROOT, ranges_of, cv_path, open_cv, encoder_plane  # noqa: E402
+from common import DATA_ROOT, cv_path, ranges_of, open_cv, encoder_plane  # noqa: E402
 
-from skimage import io  # noqa: E402
+import tifffile  # noqa: E402
 import numpy as np  # noqa: E402
 from tqdm import tqdm  # noqa: E402
 
 
-def salem2_name(dataset):
-    """Map a location.py dataset name to a historical SALEM2 record name."""
+def saem2_name(dataset):
+    """Map a location.py dataset name to a SAEM² record name."""
     if dataset == 'snemi':
         return 'SNEMI'
     if dataset == 'ac3':
@@ -54,13 +35,14 @@ def salem2_name(dataset):
 
 
 def export_mem_tifs(dataset, out_root, xy_nm=4.0):
-    """Export membrane TIFFs; derive missing membranes from seg using seg2mem conventions."""
-    ds_name = salem2_name(dataset)
+    """Export membrane TIFFs, deriving missing membrane layers from eroded labels."""
+    ds_name = saem2_name(dataset)
     out_dir = os.path.join(out_root, 'prepared_segments_mul_mem', ds_name)
     os.makedirs(out_dir, exist_ok=True)
 
-    mem_vol = open_cv(dataset, 'mem')
-    seg_vol = open_cv(dataset, 'seg')
+    mem_path = cv_path(dataset, 'mem')
+    mem_vol = open_cv(dataset, 'mem') if mem_path and os.path.isfile(os.path.join(mem_path, 'info')) else None
+    seg_vol = open_cv(dataset, 'seg') if mem_vol is None else None
     if mem_vol is None and seg_vol is None:
         print(f'[{dataset}] No mem/seg layer; skipping')
         return
@@ -77,12 +59,12 @@ def export_mem_tifs(dataset, out_root, xy_nm=4.0):
             mem = (mem_vol[xs:xe, ys:ye, z][..., 0] > 0).astype(np.uint8) * 255
         resolution = (seg_vol if need_erode else mem_vol).resolution
         mem = encoder_plane(mem, resolution, xy_nm, labels=True).astype(np.uint8)
-        io.imsave(os.path.join(out_dir, '%05d.tif' % (z - zs)), mem)
+        tifffile.imwrite(os.path.join(out_dir, '%05d.tif' % (z - zs)), mem)
     print(f'[{dataset}] -> {out_dir} ({ze - zs} sections)')
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--datasets', type=str, default='snemi,ac3')
     ap.add_argument('--out-root', type=str, default=None,
                     help='Default: $SAVEM3_DATA_ROOT (parent of prepared_segments_mul_mem)')

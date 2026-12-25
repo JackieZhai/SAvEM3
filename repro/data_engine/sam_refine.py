@@ -1,21 +1,4 @@
-"""M1 data engine: SAM mask-prompt refinement (data-cleansing step 4).
-The paper describes eroded-mask prompts and manual review below IoU 0.5:
-
-"we eroded the original masks with 1-2 pixels as the mask prompts and refined
- them with the help of SAM. Note that we only manually checked the masks with
- IoU between before and after lower than 0.5."
-
-Workflow (one 2D section at a time, using PyTorch on the selected device):
-1. Read a segmentation section and enumerate its instance labels.
-2. Erode each mask by 1-2 pixels and refine it with HQ-SAM mask prompting.
-3. Write refined masks to seg_refine; flag IoU(refined, original) < 0.5 for
-   manual review in JSONL (dataset, section, label, and IoU).
-   Resolve overlapping predictions by confidence; ties retain the earlier label.
-
-Usage:
-    python sam_refine.py --datasets snemi --checkpoint <sam_hq_vit_h.pth> \
-        --device mps --erode 2 --iou-threshold 0.5 --out-json manual_check.jsonl
-"""
+"""Refine eroded masks with HQ-SAM and flag low-IoU predictions for review."""
 import argparse
 import json
 import os
@@ -105,7 +88,7 @@ def main():
                     default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..',
                                          'sam-hq', 'pretrained_checkpoint', 'sam_hq_vit_h.pth'))
     ap.add_argument('--model-type', type=str, default='vit_h')
-    ap.add_argument('--device', type=str, default='mps', help='mps / cuda / cpu')
+    ap.add_argument('--device', type=str, default='auto', help='auto / mps / cuda / cpu')
     ap.add_argument('--erode', type=int, default=2)
     ap.add_argument('--iou-threshold', type=float, default=0.5)
     ap.add_argument('--out-json', type=str, default='manual_check.jsonl')

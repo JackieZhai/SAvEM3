@@ -6,15 +6,12 @@ from __future__ import print_function, division
 
 import numpy as np
 import random
-from copy import deepcopy
 import os
 import cv2
 
 import torch
-from torch.utils.data import Dataset, DataLoader, ConcatDataset
-from torchvision import transforms, utils
-from torchvision.transforms.functional import normalize
-import torch.nn.functional as F
+from torch.utils.data import Dataset, DataLoader
+from torchvision import transforms
 from torch.utils.data.distributed import DistributedSampler
 
 from cloudvolume import CloudVolume

@@ -1,30 +1,27 @@
 #!/usr/bin/env bash
-# M2: SAEM² launcher (paper: batch 8 / 12 epochs / lr 1e-3 / seed 42 / ~60h on V100).
-# Prerequisites:link_pretrained.sh → make_record2d.py → json2d_create.py
-#       → savem3/precompute_teacher.py --write-tif
+# Launch SAEM² training after preparing section TIFFs, records and embeddings.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-TRAIN="$ROOT/saem2"
-cd "$TRAIN"
-
-if [ ! -f pretrained_checkpoint/sam_vit_h_4b8939.pth ]; then
-    "$ROOT/repro/saem2/link_pretrained.sh"
+cd "$ROOT/saem2"
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+    exec python trainMemProISBI_2d_v4.py --help
 fi
 
 MODEL_TYPE="${MODEL_TYPE:-vit_h}"
-GPU="${GPU:-0}"
-CKPT="${CKPT:-pretrained_checkpoint/sam_vit_h_4b8939.pth}"
-OUT="${OUT:-work_dirs/hq_sam_h_memproisbi_2d_v4}"
+case "$MODEL_TYPE" in
+    vit_h) base="sam_vit_h_4b8939.pth" ;;
+    vit_l) base="sam_vit_l_0b3195.pth" ;;
+    vit_b) base="sam_vit_b_01ec64.pth" ;;
+    *) echo "Unknown MODEL_TYPE $MODEL_TYPE" >&2; exit 1 ;;
+esac
+CKPT="${CKPT:-pretrained_checkpoint/$base}"
+if [[ ! -f "$CKPT" || ! -f "pretrained_checkpoint/sam_${MODEL_TYPE}_maskdecoder.pth" ]]; then
+    "$ROOT/repro/saem2/link_pretrained.sh"
+fi
 
-echo "==> SAEM² training ($MODEL_TYPE)"
-CUDA_VISIBLE_DEVICES="$GPU" python trainMemProISBI_2d_v4.py \
-    --model-type "$MODEL_TYPE" \
-    --checkpoint "$CKPT" \
-    --output "$OUT" \
-    --gpu 0 \
-    --device "${DEVICE:-cuda}" \
-    --max-epoch-num 12 \
-    --batch-size-train 8 \
-    --learning-rate 1e-3 "$@"
-echo "Done: $OUT (epoch_N.pth each epoch; merged sam_hq_epoch_N.pth at the end)"
+CUDA_VISIBLE_DEVICES="${GPU:-0}" exec python trainMemProISBI_2d_v4.py \
+    --model-type "$MODEL_TYPE" --checkpoint "$CKPT" \
+    --output "${OUT:-work_dirs/hq_sam_h_memproisbi_2d_v4}" \
+    --gpu 0 --device "${DEVICE:-cuda}" \
+    --max-epoch-num 12 --batch-size-train 8 --learning-rate 1e-3 "$@"

@@ -1,27 +1,11 @@
-"""M1 data engine, cleansing step 2: background myelin and mask glia/defects.
-
-The paper's Data cleansing section states:
-
-"Second, we set the myelin of AC3/AC4 and AxonEM as backgrounds and masked the
- glia and defects of CREMI, FIB25, HemiBrain, and J0126."
-
-Procedure (following HQ-SAM/Ours/seg2mem_*.py):
-1. Remove excluded labels from seg using common.BLACKLIST. The --blacklist-json
-   option overrides or extends the per-dataset exclusions.
-2. Generate cleaned labels and a validity mask: 0 for excluded/defective regions,
-   1 elsewhere. Output layers use the configured suffix.
-3. Combine excluded labels with existing defect masks, such as CREMI's msk layer.
-
-Usage:
-    python mask_myelin_glia.py --datasets snemi,ac3 --blacklist-json /path/to/bl.json
-"""
+"""Write cleaned segmentation and validity layers using label and defect exclusions."""
 import argparse
 import os
 import json
 import numpy as np
 from tqdm import tqdm
 
-from common import BLACKLIST, ranges_of, cv_path, open_cv
+from common import BLACKLIST, data_location_list, ranges_of, cv_path, open_cv
 from cloudvolume import CloudVolume
 
 
@@ -37,14 +21,13 @@ def clean_seg(seg, blacklist):
 
 
 def process(dataset, blacklist, write_msk=True, suffix='_clean'):
-    from cloudvolume import CloudVolume
     seg_vol = open_cv(dataset, 'seg')
     if seg_vol is None:
         print(f'[{dataset}] No seg layer; skipping')
         return
     (xs, ys, zs), (xe, ye, ze) = ranges_of(dataset)[0]
 
-    # Write seg/msk plus the suffix, preserving historical layers by default.
+    # Write to separate label and validity layers.
     dst_seg = CloudVolume('file://' + cv_path(dataset, 'seg') + suffix, info=seg_vol.info, non_aligned_writes=True, fill_missing=True)
     dst_seg.commit_info()
     dst_msk = None
@@ -54,7 +37,7 @@ def process(dataset, blacklist, write_msk=True, suffix='_clean'):
             msk_path = os.path.join(os.path.dirname(cv_path(dataset, 'seg')), 'msk')
         info = CloudVolume.create_new_info(num_channels=1, layer_type='image',
                                            data_type='uint8', encoding='raw',
-                                           resolution=seg_vol.resolution, voxel_offset=[0, 0, 0],
+                                           resolution=seg_vol.resolution, voxel_offset=list(seg_vol.voxel_offset),
                                            chunk_size=list(seg_vol.chunk_size),
                                            volume_size=list(seg_vol.volume_size))
         dst_msk = CloudVolume('file://' + msk_path + suffix, info=info, non_aligned_writes=True, fill_missing=True)
@@ -78,7 +61,7 @@ def process(dataset, blacklist, write_msk=True, suffix='_clean'):
         dst_seg[xs:xe, ys:ye, z] = seg_c[..., None]
         if dst_msk is not None:
             dst_msk[xs:xe, ys:ye, z] = msk[..., None]
-    print(f'[{dataset}] Done -> {cv_path(dataset, "seg")}b, msk')
+    print(f'[{dataset}] Wrote {cv_path(dataset, "seg")}{suffix}')
 
 
 def main():
@@ -95,10 +78,17 @@ def main():
         with open(args.blacklist_json) as f:
             bl.update(json.load(f))
 
-    names = [d for d in args.datasets.split(',') if d] if args.datasets else sorted(bl.keys())
-    for name in names:
+    requested = args.datasets.split(',') if args.datasets else sorted(bl)
+    names = []
+    for group in requested:
+        group = group.strip()
+        matches = [name for name in data_location_list if name == group or name.startswith(group + '_')]
+        if not matches:
+            ap.error(f'Unknown dataset or group: {group}')
+        names.extend(matches)
+    for name in dict.fromkeys(names):
         print(f'== {name} ==')
-        process(name, bl.get(name, []), write_msk=not args.no_msk)
+        process(name, bl.get(name, bl.get(name.split('_', 1)[0], [])), write_msk=not args.no_msk)
 
 
 if __name__ == '__main__':

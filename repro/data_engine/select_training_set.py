@@ -1,36 +1,10 @@
-"""M1 data engine: select a 188K-mask training set.
-
-The paper's Data selection section states:
-
-"We picked around 188K representative masks from the total of 649K masks ...
- Specifically, we chose 9 of 20 ATUM-SEM volumes, 2 of 3 FIB-SEM, 2 of 3 ssTEM,
- and 94 of 312 SBEM with nine volumes stitched into a volume. For each epoch
- during training, we randomly sample 30K instances from each imaging method to
- further balance them. Note that approximately half of the SegEM region is
- masked, so we need to double its number of instances."
-
-Implementation:
-1. Group volumes by common.IMAGING_METHODS and take the first N volumes in each
-   group according to --n-volumes.
-2. Scan the selected seg layers section by section, collecting instance labels
-   and areas until --total is reached (default: 188000 masks). The optional
-   SegEM adjustment doubles reported areas; it does not duplicate record entries.
-3. Write two outputs:
-   - record2d_train.json: {dataset: {z: [label_ids...]}}, matching the format of
-     SALEM2 json2d_create.py for the trainMemProISBI_2d_v4.py dataloader.
-   - sampling_manifest.json: selection statistics and the intended 30K instances
-     per imaging method per epoch. This script does not perform epoch sampling.
-
-Usage:
-    python select_training_set.py --total 188000 --n-volumes 9,2,2,94 \
-        --out-json record2d_train.json --out-manifest sampling_manifest.json
-"""
+"""Select instance IDs by acquisition method and write a sampling manifest."""
 import argparse
 import json
 
 import numpy as np
 
-from common import IMAGING_METHODS, METHOD_OF, ranges_of, open_cv
+from common import IMAGING_METHODS, ranges_of, open_cv
 
 
 def collect_instances(dataset, zs, ze, seg_vol, segem_double=False):

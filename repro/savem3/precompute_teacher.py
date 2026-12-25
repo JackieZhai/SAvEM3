@@ -1,23 +1,4 @@
-"""M3: precompute SAM embeddings and HQ-SAM features as H5 and optional section TIFFs.
-
-Compute the frozen HQ-SAM features for the SAEM2 data bank.
-    Input: img sections -> resample to --xy-nm (default 4) -> center crop 1024² -> RGB
-    Encode:image_embeddings, interm_embeddings = sam.image_encoder(x)
-          vit_features = interm_embeddings[0].permute(0,3,1,2)          # (B,1280,64,64)
-          hq_features  = sam.mask_decoder.embedding_encoder(image_embeddings)
-                       + sam.mask_decoder.compress_vit_feat(vit_features)  # (B,32,256,256)
-
-Output H5 (compatible with SuperHuman/data/AC3-AC4_new and the ac4-triplet loader):
-    <name>_embeddings.h5 : {'main': (256, Z, 64, 64)  float32}   # SAM embed @1/16
-    <name>_features.h5   : {'main': (32,  Z, 256, 256) float32}  # hq_feat  @1/4
---write-tif also writes prepared_embedding/{ds}/embed/%05d.tif and embed_interm_0/%05d.tif
-for the SAEM² dataloader, with channels in the last TIFF dimension.
-
-Usage (requires PyTorch and HQ-SAM weights on the selected device):
-    python precompute_teacher.py --datasets snemi,ac3 \
-        --checkpoint ./sam-hq/pretrained_checkpoint/sam_hq_vit_h.pth \
-        --out-dir ./data/AC3-AC4_new --device mps
-"""
+"""Write frozen SAM embeddings and HQ features to HDF5 and optional section TIFFs."""
 import argparse
 import os
 import sys
@@ -28,7 +9,7 @@ from tqdm import tqdm
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data_engine'))
 from common import DATA_ROOT, REPO_ROOT, ranges_of, open_cv, encoder_plane  # noqa: E402
 sys.path.insert(0, REPO_ROOT)
-from repro.saem2.make_record2d import salem2_name
+from repro.saem2.make_record2d import saem2_name
 
 
 def load_sam(checkpoint, model_type, device):
@@ -40,7 +21,7 @@ def process_dataset(sam, dataset, out_dir, write_tif, device, batch=1, max_slice
     import cv2
     import h5py
     import torch
-    from skimage import io
+    import tifffile
 
     img_vol = open_cv(dataset, 'img')
     if img_vol is None:
@@ -62,7 +43,7 @@ def process_dataset(sam, dataset, out_dir, write_tif, device, batch=1, max_slice
 
     tif_dirs = {}
     if write_tif:
-        base = os.path.join(DATA_ROOT, 'prepared_embedding', salem2_name(dataset))
+        base = os.path.join(DATA_ROOT, 'prepared_embedding', saem2_name(dataset))
         tif_dirs['embed'] = os.path.join(base, 'embed')
         tif_dirs['interm0'] = os.path.join(base, 'embed_interm_0')
         for d in tif_dirs.values():
@@ -92,11 +73,11 @@ def process_dataset(sam, dataset, out_dir, write_tif, device, batch=1, max_slice
             d_emb[:, z_out] = emb
             d_feat[:, z_out] = feat
             if write_tif:
-                io.imsave(os.path.join(tif_dirs['embed'], '%05d.tif' % z_out),
-                          emb.transpose(1, 2, 0).astype(np.float32))
+                tifffile.imwrite(os.path.join(tif_dirs['embed'], '%05d.tif' % z_out),
+                                 emb.transpose(1, 2, 0).astype(np.float32), photometric="minisblack")
                 interm0 = interm_embeddings[0][i].cpu().numpy()   # (64,64,1280)
-                io.imsave(os.path.join(tif_dirs['interm0'], '%05d.tif' % z_out),
-                          interm0.astype(np.float32))
+                tifffile.imwrite(os.path.join(tif_dirs['interm0'], '%05d.tif' % z_out),
+                                 interm0.astype(np.float32), photometric="minisblack")
         z_done += len(imgs)
         pbar.update(len(imgs))
         zi = zj
@@ -107,12 +88,12 @@ def process_dataset(sam, dataset, out_dir, write_tif, device, batch=1, max_slice
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--datasets', type=str, default='snemi,ac3')
     ap.add_argument('--checkpoint', type=str,
                     default=os.path.join(REPO_ROOT, 'sam-hq', 'pretrained_checkpoint', 'sam_hq_vit_h.pth'))
     ap.add_argument('--model-type', type=str, default='vit_h')
-    ap.add_argument('--device', type=str, default='mps')
+    ap.add_argument('--device', type=str, default='auto')
     ap.add_argument('--out-dir', type=str, default=None,
                     help='Default: $SAVEM3_DATA_ROOT/data/AC3-AC4_new')
     ap.add_argument('--write-tif', action='store_true', help='Also write section TIFFs under prepared_embedding for SAEM²')
@@ -122,10 +103,14 @@ def main():
                     help='Process only the first N sections (0=all; useful for partial export/validation)')
     args = ap.parse_args()
     if args.batch < 1 or args.max_slices < 0:
+        ap.error("Set a positive batch size and a nonnegative section limit")
+    if args.batch < 1 or args.max_slices < 0:
         ap.error('--batch must be positive; --max-slices must be nonnegative')
     out_dir = args.out_dir or os.path.join(DATA_ROOT, 'data', 'AC3-AC4_new')
     os.makedirs(out_dir, exist_ok=True)
 
+    from repro.sam import resolve_device
+    args.device = resolve_device(args.device)
     print('Loading HQ-SAM ...')
     sam = load_sam(args.checkpoint, args.model_type, args.device)
     for name in [d for d in args.datasets.split(',') if d]:

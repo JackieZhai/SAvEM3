@@ -1,14 +1,4 @@
-"""M1 data engine, cleansing step 3: realign CREMI sections.
-The paper's Data cleansing section states: "Third, we realigned the CREMI dataset."
-
-Estimate (dy, dx) translations between adjacent z sections using
-skimage.phase_cross_correlation. Accumulate these shifts and write translated
-img/seg layers in the first section's coordinate frame.
-Outputs: new sibling layers named `img_al` and `seg_al`.
-
-Usage:
-    python realign_cremi.py --datasets cremi_a,cremi_b,cremi_c --max-shift 20
-"""
+"""Estimate adjacent-section translations and resample CREMI images and labels."""
 import argparse
 import numpy as np
 from tqdm import tqdm

@@ -13,7 +13,7 @@ from glob import glob
 
 import torch
 from torch.utils.data import Dataset, DataLoader, ConcatDataset
-from torchvision import transforms, utils
+from torchvision import transforms
 from torchvision.transforms.functional import normalize
 import torch.nn.functional as F
 from torch.utils.data.distributed import DistributedSampler
@@ -104,7 +104,7 @@ class Resize(object):
     def __init__(self,size=[320,320]):
         self.size = size
     def __call__(self,sample):
-        imidx, image, label, shape =  sample['imidx'], sample['image'], sample['label'], sample['shape']
+        imidx, image, label = sample['imidx'], sample['image'], sample['label']
 
         image = torch.squeeze(F.interpolate(torch.unsqueeze(image,0),self.size,mode='bilinear'),dim=0)
         label = torch.squeeze(F.interpolate(torch.unsqueeze(label,0),self.size,mode='bilinear'),dim=0)
@@ -115,7 +115,7 @@ class RandomCrop(object):
     def __init__(self,size=[288,288]):
         self.size = size
     def __call__(self,sample):
-        imidx, image, label, shape =  sample['imidx'], sample['image'], sample['label'], sample['shape']
+        imidx, image, label = sample['imidx'], sample['image'], sample['label']
 
         h, w = image.shape[1:]
         new_h, new_w = self.size
@@ -142,7 +142,6 @@ class Normalize(object):
         return {'imidx':imidx,'image':image, 'label':label, 'shape':shape}
 
 
-
 class LargeScaleJitter(object):
     """
         implementation of large scale jitter from copy_paste
@@ -164,7 +163,7 @@ class LargeScaleJitter(object):
         imidx, image, label, image_size =  sample['imidx'], sample['image'], sample['label'], sample['shape']
 
         #resize keep ratio
-        out_desired_size = (self.desired_size * image_size / max(image_size)).round().int()
+
 
         random_scale = torch.rand(1) * (self.aug_scale_max - self.aug_scale_min) + self.aug_scale_min
         scaled_size = (random_scale * self.desired_size).round()
@@ -195,10 +194,6 @@ class LargeScaleJitter(object):
         label = F.pad(scaled_label, [0,padding_w, 0,padding_h],value=0)
 
         return {'imidx':imidx,'image':image, 'label':label, 'shape':torch.tensor(image.shape[-2:])}
-
-
-
-
 
 
 class OnlineDataset(Dataset):

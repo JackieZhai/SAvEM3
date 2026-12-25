@@ -1,10 +1,10 @@
-"""The bounded membrane graph uses probabilities, not old label masks."""
+"""SAEM2 watershed and multicut over a bounded slab of membrane probabilities."""
 import json
 
 import numpy as np
 import pytest
 
-from repro.saem2 import postprocess_trial
+from repro.saem2 import segment_slab
 
 
 def test_postprocess_zyx_seed_and_background_contract(tmp_path, monkeypatch):
@@ -20,22 +20,22 @@ def test_postprocess_zyx_seed_and_background_contract(tmp_path, monkeypatch):
         np.testing.assert_array_equal(data, boundary)
         assert not fragments[~valid].any()
         return fragments
-    monkeypatch.setattr(postprocess_trial, 'watershed_oversegment', watershed)
-    monkeypatch.setattr(postprocess_trial, 'lmc_agglomerate', multicut)
-    postprocess_trial.process(tmp_path)
+    monkeypatch.setattr(segment_slab, 'watershed_oversegment', watershed)
+    monkeypatch.setattr(segment_slab, 'lmc_agglomerate', multicut)
+    segment_slab.process(tmp_path)
     selected = np.load(tmp_path/'saem2_multicut/selected_xyz.npy')
     np.testing.assert_array_equal(selected, valid.transpose(2, 1, 0))
     report = json.loads((tmp_path/'saem2_multicut/status.json').read_text())
     assert report['selected_sections'] == 3 and not report['uses_old_labels_for_graph']
     with pytest.raises(FileExistsError):
-        postprocess_trial.process(tmp_path)
+        segment_slab.process(tmp_path)
 
 
 def test_invalid_seed_marks_failure_before_graph(tmp_path, monkeypatch):
     np.savez(tmp_path/'postprocess_inputs.npz', boundary=np.zeros((3, 5, 7), np.float32),
              valid=np.zeros((3, 5, 7), bool), seed_zyx=[1, 2, 3])
     with pytest.raises(ValueError, match='Invalid'):
-        postprocess_trial.process(tmp_path)
+        segment_slab.process(tmp_path)
     report = json.loads((tmp_path/'saem2_multicut/status.json').read_text())
     assert report['status'] == 'failed'
     assert not (tmp_path/'saem2_multicut/selected_xyz.npy').exists()

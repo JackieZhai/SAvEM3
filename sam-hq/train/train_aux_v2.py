@@ -13,7 +13,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import matplotlib.pyplot as plt
 import random
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 
 from segment_anything_training import sam_model_registry
 from segment_anything_training.modeling import TwoWayTransformer, MaskDecoder
@@ -22,7 +22,6 @@ from utils.dataloader_ng import create_dataloaders, RandomHFlip, RandomVFlip
 from utils.loss_mask import loss_masks
 from utils.location import data_location_list, data_range_list, data_resolution_list
 import utils.misc as misc
-
 
 
 class LayerNorm2d(nn.Module):
@@ -236,7 +235,6 @@ class MaskDecoderHQ(MaskDecoder):
         return masks, iou_pred
 
 
-
 def show_anns(masks, input_point, input_box, input_label, filename, image, ious, boundary_ious):
     if len(masks) == 0:
         return
@@ -276,7 +274,7 @@ def show_box(box, ax):
 
 
 def get_args_parser():
-    parser = argparse.ArgumentParser('HQ-SAM', add_help=False)
+    parser = argparse.ArgumentParser()
 
     parser.add_argument("--output", type=str, required=True, 
                         help="Path to the directory where masks and checkpoints will be output")
@@ -476,7 +474,7 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
         print("Finished epoch:    ", epoch)
         metric_logger.synchronize_between_processes()
         print("Averaged stats:", metric_logger)
-        train_stats = {k: meter.global_avg for k, meter in metric_logger.meters.items() if meter.count > 0}
+
 
         lr_scheduler.step()
         # test_stats = evaluate(args, net, sam, valid_dataloaders)
@@ -502,7 +500,6 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
                 sam_ckpt[sam_key] = hq_decoder[key]
         model_name = "/sam_hq_epoch_"+str(epoch)+".pth"
         torch.save(sam_ckpt, args.output + model_name)
-
 
 
 def compute_iou(preds, target):
@@ -538,7 +535,7 @@ def evaluate(args, net, sam, valid_dataloaders, visualize=False):
         print('valid_dataloader len:', len(valid_dataloader))
 
         for data_val in metric_logger.log_every(valid_dataloader,1000):
-            imidx_val, inputs_val, labels_val, shapes_val, labels_ori = data_val['imidx'], data_val['image'], data_val['label'], data_val['shape'], data_val['ori_label']
+            inputs_val, labels_val, labels_ori = data_val['image'], data_val['label'], data_val['ori_label']
 
             if torch.cuda.is_available():
                 inputs_val = inputs_val.cuda()
@@ -548,23 +545,12 @@ def evaluate(args, net, sam, valid_dataloaders, visualize=False):
             imgs = inputs_val.permute(0, 2, 3, 1).cpu().numpy()
             
             labels_box = misc.masks_to_boxes(labels_val[:,0,:,:])
-            input_keys = ['box']
             batched_input = []
             for b_i in range(len(imgs)):
                 dict_input = dict()
                 input_image = torch.as_tensor(imgs[b_i].astype(dtype=np.uint8), device=sam.device).permute(2, 0, 1).contiguous()
                 dict_input['image'] = input_image 
-                input_type = random.choice(input_keys)
-                if input_type == 'box':
-                    dict_input['boxes'] = labels_box[b_i:b_i+1]
-                elif input_type == 'point':
-                    point_coords = labels_points[b_i:b_i+1]
-                    dict_input['point_coords'] = point_coords
-                    dict_input['point_labels'] = torch.ones(point_coords.shape[1], device=point_coords.device)[None,:]
-                elif input_type == 'noise_mask':
-                    dict_input['mask_inputs'] = labels_noisemask[b_i:b_i+1]
-                else:
-                    raise NotImplementedError
+                dict_input['boxes'] = labels_box[b_i:b_i+1]
                 dict_input['original_size'] = imgs[b_i].shape[:2]
                 batched_input.append(dict_input)
 

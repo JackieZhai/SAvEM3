@@ -106,7 +106,6 @@ def _build_sam(
         sam.load_state_dict(state_dict)
     return sam
 
-##### guojy changed fast
 def build_sam_vit_h_fast(checkpoint=None):
     return _build_sam_fast(
         encoder_embed_dim=1280,
@@ -203,7 +202,6 @@ def _build_sam_fast(
     return sam
 
 
-##### guojy changed fast_fine
 def build_sam_vit_h_fast_fine(checkpoint=None):
     return _build_sam_fast_fine(
         encoder_embed_dim=1280,
