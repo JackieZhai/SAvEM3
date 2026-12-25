@@ -2,11 +2,6 @@ import os
 import numpy as np
 from data_io import read_vol, write_vol, mkdir
 
-# step 1: compute node_id-segment lookup table from predicted segmemtation and node positions
-# step 2: compute the ERL from the lookup table and the gt graph
-# graph: networkx by default. To save memory for grand-challenge evaluation, we use netowrkx_lite
-
-
 def compute_segment_lut_tile(
     seg_path_format, zran, yran, xran, pts, output_path_format, factor=[1, 2048, 2048]
 ):
@@ -26,9 +21,9 @@ def compute_segment_lut_tile(
                     )
                     ind = ind * (pts[:, 2] >= x * factor[2]) * (
                         pts[:, 2] < x * factor[2] + sz[2]
-                    )                    
+                    )
                     val = seg[
-                        pts[ind, 0] - z * factor[0], pts[ind, 1] - y * factor[1], 
+                        pts[ind, 0] - z * factor[0], pts[ind, 1] - y * factor[1],
                         pts[ind, 2]  - x * factor[2]]
                     write_vol(sn, [ind, val], ["ind", "val"])
 
@@ -45,62 +40,40 @@ def compute_segment_lut_tile_combine(zran, yran, xran, output_path_format):
     return out
 
 def compute_segment_lut(
-    segment, node_position, mask=None, chunk_num=1, data_type=np.uint32
+    segment, node_position, mask=None, chunk_num=1, data_type=np.uint64
 ):
-    """
-    The function `compute_node_segment_lut_low_mem` is a low memory version of a lookup table
-    computation for node segments in a 3D volume.
-
-    :param node_position: A numpy array containing the coordinates of each node. The shape of the array
-    is (N, 3), where N is the number of nodes and each row represents the (z, y, x) coordinates of a
-    node
-    :param segment: either a 3D volume or a string representing the
-    name of a file containing segment data.
-    :param chunk_num: The parameter `chunk_num` is the number of chunks into which the volume is divided
-    for reading. It is used in the `read_vol` function to specify which chunk to read, defaults to 1
-    (optional)
-    :param data_type: The parameter `data_type` is the data type of the array used to store the node segment
-    lookup table. In this case, it is set to `np.uint32`, which means the array will store unsigned
-    32-bit integers
-    :return: a list of numpy arrays, where each array represents the node segment lookup table for a
-    specific segment.
-    """
-    if not isinstance(segment, str):
-        node_lut = segment[
-            node_position[:, 0], node_position[:, 1], node_position[:, 2]
-        ]
-        mask_id = []
+    """Sample labels at skeleton nodes in ZYX order, optionally in HDF5 slabs."""
+    if chunk_num < 1 or (chunk_num > 1 and not isinstance(segment, (str, os.PathLike))):
+        raise ValueError("Chunked evaluation requires an HDF5 file and a positive chunk count")
+    if np.any(node_position < 0):
+        raise ValueError("Skeleton node outside the volume")
+    node_lut = np.zeros(len(node_position), dtype=data_type)
+    mask_ids = []
+    start_z = 0
+    for chunk_id in range(chunk_num):
+        seg = (read_vol(segment, None, chunk_id, chunk_num)
+               if isinstance(segment, (str, os.PathLike)) else segment)
+        if not isinstance(seg, np.ndarray) or seg.ndim != 3 or seg.dtype.kind not in "ui" or np.any(seg < 0):
+            raise ValueError("Expected a ZYX volume of nonnegative integer labels")
+        last_z = start_z + seg.shape[0]
+        ind = (node_position[:, 0] >= start_z) & (node_position[:, 0] < last_z)
+        pts = node_position[ind]
+        if np.any(pts[:, 1:] >= seg.shape[1:]):
+            raise ValueError("Skeleton node outside the volume")
+        node_lut[ind] = seg[pts[:, 0] - start_z, pts[:, 1], pts[:, 2]]
         if mask is not None:
-            if isinstance(mask, str):
-                mask = read_vol(mask)
-            mask_id = segment[mask > 0]
-    else:
-        assert ".h5" in segment
-        node_lut = np.zeros(node_position.shape[0], data_type)
-        mask_id = [[]] * chunk_num
-        start_z = 0
-        for chunk_id in range(chunk_num):
-            seg = read_vol(segment, None, chunk_id, chunk_num)
-            last_z = start_z + seg.shape[0]
-            ind = (node_position[:, 0] >= start_z) * (node_position[:, 0] < last_z)
-            pts = node_position[ind]
-            node_lut[ind] = seg[pts[:, 0] - start_z, pts[:, 1], pts[:, 2]]
-            if mask is not None:
-                if isinstance(mask, str):
-                    mask_z = read_vol(mask, None, chunk_id, chunk_num)
-                else:
-                    mask_z = mask[start_z:last_z]
-                mask_id[chunk_id] = seg[mask_z > 0]
-            start_z = last_z
-        if mask is not None:
-            # remove irrelevant seg ids (not used by nodes)
-            node_lut_unique = np.unique(node_lut)
-            for chunk_id in range(chunk_num):
-                mask_id[chunk_id] = mask_id[chunk_id][
-                    np.in1d(mask_id[chunk_id], node_lut_unique)
-                ]
-        mask_id = np.concatenate(mask_id)
-    return node_lut, mask_id
+            mask_z = (read_vol(mask, None, chunk_id, chunk_num)
+                      if isinstance(mask, (str, os.PathLike)) else mask[start_z:last_z])
+            if mask_z.shape != seg.shape:
+                raise ValueError("Expected a mask matching the segmentation shape")
+            mask_ids.append(seg[mask_z > 0])
+        start_z = last_z
+    if np.any(node_position[:, 0] >= start_z):
+        raise ValueError("Skeleton node outside the volume")
+    if not mask_ids:
+        return node_lut, np.empty(0, dtype=data_type)
+    node_ids = np.unique(node_lut)
+    return node_lut, np.concatenate([ids[np.isin(ids, node_ids)] for ids in mask_ids])
 
 
 def compute_erl(
@@ -348,7 +321,7 @@ def evaluate_skeletons(
         [
             [data[skeleton_id_attribute], node_segment_lut[n]]
             for n, data in skeletons.nodes(data=True)
-        ]
+        ], dtype=np.uint64
     )
 
     # unique pairs of (skeleton, segment)
@@ -376,15 +349,6 @@ def evaluate_skeletons(
     merging_segments_mask = np.isin(skeleton_segment[:, 1], merging_segments)
     merged_skeletons = skeleton_segment[:, 0][merging_segments_mask]
     merging_segments = set(merging_segments)
-    # skeleton_segment[skeleton_segment[:,1]==207]
-
-    # print("merging seg:", merging_segments)
-    # print("merging:", skeleton_segment[merging_segments_mask].T)
-    # print("merging seg:", np.unique(skeleton_segment[:, 1][merging_segments_mask]))
-    # import pdb; pdb.set_trace()
-    # print("merging skel:", np.unique(merged_skeletons))
-    # skeleton_segment[skeleton_segment[:, 1]==57, 0]
-    # np.unique(skeleton_segment_all[skeleton_segment_all[:, 1]==1021,0])
     merges = {}
     splits = {}
 

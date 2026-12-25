@@ -1,4 +1,4 @@
-"""Run actual SAvEM3 inference for explicit ROI chunks, then stitch probabilities.
+"""Predict SAvEM³ membranes in selected regions and stitch overlapping probabilities.
 
 ROI JSON: {"chunks": [{"offset": [z,y,x], "size": [64,512,512]}, ...]}.
 Offsets index the supplied raw volume. Output coordinates are stored separately;
