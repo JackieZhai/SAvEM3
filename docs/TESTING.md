@@ -12,9 +12,10 @@ python repro/check_english.py
 
 In a Git checkout, also run `git diff --check` before committing edits.
 
-The suite checks training losses and resume, probability conventions, graph
-cut, volume coordinates, uint64 labels, tracing, interactive mask correction,
-alignment, nucleus queues, merges and viewer navigation. It uses bundled
+The suite checks training records, checkpoint resume, label rotation, probability conventions,
+graph cut, volume coordinates, dense and skeleton metrics, 64-bit labels,
+tracing, interactive correction, local realignment, nucleus queues, merges
+and viewer navigation. It uses bundled
 Fish-X windows and metadata fixtures for full-volume setup. Missing optional
 dependencies or weights appear as skipped tests.
 
@@ -38,7 +39,7 @@ threshold. Example agreement measures reproducibility. Use the
 
 Install [Probe-EM with SAEM²](../probe-em/INSTALL.md#optional-saem2-section-models)
 and pytest. Supply the model folder and a matching SAM2 Tiny checkpoint to
-exercise the real section and video predictors.
+exercise single-section prediction and propagation across sections.
 
 ~~~bash
 PROBE_EM_EMNEURON_DIR=../SAvEM3-models \

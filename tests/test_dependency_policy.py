@@ -78,7 +78,7 @@ def test_legacy_configuration_provider():
 def test_scripted_mask_losses_forward_backward(folder):
     pytest.importorskip('torch')
     pytest.importorskip('torchvision')
-    # Separate processes avoid collisions between historical top-level utils packages.
+    # Separate processes isolate the top-level utils packages for each trainer.
     script = '''
 import os
 import torch

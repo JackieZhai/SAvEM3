@@ -7,7 +7,7 @@ raw/label cache. Opening the supplied Fish-X LC-NE Test fields does not require 
 ## Install the optional worker
 
 Run from the repository root. SOFIMA/JAX and the Torch inference environment use
-different NumPy/OpenCV dependencies, so install SOFIMA in a separate environment:
+different NumPy and OpenCV versions. Install SOFIMA in a separate environment.
 
 ```bash
 python3.12 -m venv /path/to/sofima-env
@@ -18,13 +18,12 @@ python3.12 -m venv /path/to/sofima-env
 ```
 
 The requirements pin SOFIMA commit `c8b5e254a9b031a9c00f3d399e47bafda3c96a22`
-and a JAX CPU stack. On Apple Silicon this worker uses CPU; it does not
-use PyTorch's MPS backend. The viewer and SAM predictors continue to run in their
-own environment.
+and a CPU build of JAX. On Apple Silicon the worker runs on the CPU. The
+viewer and SAM predictors can continue to use MPS in their own environment.
 
 ## Select the backend
 
-In the usual Probe-EM/Torch environment:
+Run the viewer in the Probe-EM environment.
 
 ```bash
 python probe-em/scripts/demo.py \
@@ -37,17 +36,17 @@ python probe-em/scripts/demo.py \
 The interactive mode uses the same selector. Replace `--results-dir` with the
 `--interactive --prompt-backend ... --prompt-checkpoint ...` arguments from the
 [interactive guide](../README_interactive.md) if no completed trace is available.
-P/N prompts, prediction masks, skeletons and raw/segmentation layers all follow
-the selected nonrigid field. R toggles local realignment for all of them between registered and original
-space. I image inference uses native original image pixels. V video propagation
-uses the selected display space at task start and saves masks back in native
-coordinates; its registered inputs include the SOFIMA nonlinear correction.
+Press **R** to toggle local realignment for the raw image, labels, skeletons,
+predictions and **P/N** prompts together. **I** predicts one section using the
+original pixels. **V** propagates across sections in the coordinate frame you
+selected when starting the task. With realignment on, the inputs include the
+SOFIMA correction. The viewer stores the masks in native coordinates.
 
 `--align-motion` continues to control ECC's translation/euclidean/affine model.
 SOFIMA uses translation initialization and therefore requires the default
 `--align-motion translation`. Its residual motion is nonrigid. An explicit
 `--align-field` bypasses estimation and loads exactly that field, regardless of
-the selected backend; loading a saved SOFIMA field requires no SOFIMA/JAX install.
+the selected backend. A saved field can be loaded without installing SOFIMA.
 
 ## Estimation and quality controls
 

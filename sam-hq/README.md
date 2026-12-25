@@ -1,33 +1,40 @@
-# HQ-SAM
+# HQ-SAM encoder and decoder
 
-This directory contains the [SysCV sam-hq](https://github.com/SysCV/sam-hq)
-image and prompt encoders, mask decoder, predictors and data-bank configuration.
-[SAEM²](../saem2/README.md) uses the frozen encoder and adds a trained membrane
-head. SAM 2 supplies a separate video model in the [viewer](../probe-em/README.md).
+This directory contains the [HQ-SAM implementation](https://github.com/SysCV/sam-hq)
+used to extract image features for [SAEM²](../saem2/README.md) and
+[SAvEM³](../savem3/README.md). [segment_anything/](segment_anything/)
+provides the encoders, mask decoder and predictor. [train/](train/) contains
+the training code and [volume locations](train/utils/location.py).
 
 ## Checkpoints
 
-| File | When to use it |
-| --- | --- |
-| `sam_hq_vit_h.pth` | Full ViT-H HQ-SAM model for the four released section decoders, cached features and teacher export |
-| `sam_vit_h_4b8939.pth` | Base SAM for initializing the ViT-H training path |
-| `sam_vit_h_maskdecoder.pth` | Matching base mask decoder for training |
-| Trained SAEM² decoder | Membrane head and prompted masks, loaded alongside the matching encoder |
+Match the ViT backbone to the checkpoint. The table uses ViT-H, the backbone
+for the packaged SAEM² section decoders.
 
-For prediction, follow [model installation](../models/README.md#installation).
+| File | Role |
+| --- | --- |
+| `sam_hq_vit_h.pth` | Full HQ-SAM model for section prediction, cached features and teacher export |
+| `sam_vit_h_4b8939.pth` | Base SAM for training |
+| `sam_vit_h_maskdecoder.pth` | Matching base mask decoder for initialization |
+| `epoch_N.pth` from SAEM² | Trained decoder with a membrane head for teacher export |
+
+For prediction, [install the full encoder and chosen decoder](../models/README.md#installation).
 For training, put the base SAM files in `sam-hq/pretrained_checkpoint/` and
-use the [link script](../repro/saem2/README.md#weights). Match the model type
-to the checkpoint when using a custom ViT-B, ViT-L or ViT-H model.
+[link them into the training directory](../repro/saem2/README.md#weights).
+Use the matching ViT-B or ViT-L files when training with those backbones.
 
 ## Features and prompts
 
-HQ features combine the transformed SAM embedding with early ViT features.
-The resulting array has shape 32 × 256 × 256. The SAM embedding has shape
-256 × 64 × 64. SAEM² uses a full-image box for the membrane prediction.
+The image encoder produces a 256 × 64 × 64 embedding. The decoder combines
+the transformed embedding with early ViT features to produce a 32 × 256 × 256
+HQ feature map. [Teacher export](../repro/savem3/README.md#teacher-contract)
+uses a full-section box with the trained SAEM² decoder for the membrane map.
 
-The predictor returns masks, scores and low-resolution logits. A mask prompt
-uses 1 × 256 × 256 logits aligned with image resizing and padding.
-[repro/sam.py](../repro/sam.py) handles those transforms and loads the local code.
+The predictor returns masks, scores and low-resolution logits.
+[repro/sam.py](../repro/sam.py) loads this checkout's implementation and
+converts binary masks into 1 × 256 × 256 prompt logits using the encoder's
+resize and padding geometry. The [graph-cut tools](../repro/graph_cut/README.md)
+use these transforms to compare neighboring fragments.
 
 ## Citation
 

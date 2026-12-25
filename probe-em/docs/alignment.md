@@ -43,14 +43,14 @@ Images use linear interpolation and labels use nearest-neighbor sampling.
 Output bounds expand to contain the transformed ROI. Fields, coordinates, and
 mask mapping are shared by the viewer and interactive controller.
 
-Image prediction uses native image pixels. Video propagation uses the selected
-coordinate frame at task start and saves masks back in native coordinates.
+**I** predicts one section using native pixels. **V** propagates through the stack
+in the coordinate frame selected at launch and saves masks in native coordinates.
 Automatically estimated field caches include raw content, geometry, and estimator
 settings. Use a field whose resolution, bounds, and source match the current ROI.
 
 Inspect XZ/YZ geometry and boundary correspondence as well as correlation.
-Correlation alone does not measure neuron segmentation accuracy. For a comparison
-on a local cache:
+Use a labeled reference to measure segmentation accuracy. Run this comparison
+on a local cache.
 
 ```bash
 python probe-em/scripts/demo_windows.py --dataset examples --prepare-only --output-dir .cache/fish-x-review

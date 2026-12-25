@@ -1,97 +1,110 @@
-# SAvEM³ teacher export, distillation, and postprocessing
+# SAvEM³ training and 3D neuron segmentation
 
-Start with the [pretrained 3D neuron segmentation example](../../docs/EMNEURON_INFERENCE.md#volume)
-to generate instance labels from a raw EM volume. Follow [training and inference](../../docs/WORKFLOW.md)
-to create a student from a trained SAEM² teacher.
+For pretrained inference, start with the [EMNeuron volume example](../../docs/EMNEURON_INFERENCE.md#volume).
+To train a student from raw sections, use the [training environment](../env/README.md)
+and run the commands below from the repository root. The native postprocessing step
+uses a separate environment.
 
-| Entry point | Input | Output |
+| Stage | Entry point | Result |
 | --- | --- | --- |
-| `export_teacher.py` | 1024² raw ROI, HQ-SAM, trained SAEM² decoder | Three aligned teacher targets in H5 |
-| `distill.py train` | Teacher H5 | `last.pt` with model, optimizer, RNG, configuration, and provenance |
-| `distill.py infer` | Student-resolution raw and checkpoint | Boundary-probability H5, `main:ZYX` |
-| `distill_postprocess.py` | Boundary probabilities or affinities | Fragments, affinities, WaterZ/MC instances, and report |
-| `precompute_teacher.py` | Configured data bank | Separate embedding/feature H5 and optional TIFF; no boundary target |
-| `gen_ablation_cfg.py` | AC4 configuration | Boundary, embedding, feature and flow ablations |
+| Prepare supervision | [export_teacher.py](export_teacher.py) | One aligned HDF5 bundle per raw block |
+| Train the student | [distill.py train](distill.py) | `last.pt` with the weights and training state |
+| Predict membranes | [distill.py infer](distill.py) | A boundary probability volume |
+| Segment neurons | [distill_postprocess.py](distill_postprocess.py) | Fragments, affinities, instance labels and a run report |
+
+For separate AC4 files, use the [AC4 training guide](../../savem3/README.md#ac4-experiments).
+[precompute_teacher.py](precompute_teacher.py) prepares features and embeddings for
+a data bank. The single-file workflow below also requires the trained membrane decoder.
 
 ## Teacher contract
 
-Teacher H5 contains `raw:ZYX uint8`, `boundary:ZYX float32`,
-`features:32ZYX float32`, and `embeddings:256ZYX float32`. Their XY size ratio
-is `8:8:4:1`. Root attributes record physical resolution, voxel offset, provenance,
-and completion. A `.partial` file is an unfinished export and must not be used for training.
+Supply a `uint8` stack of 1024 × 1024 sections in ZYX order, the full HQ-SAM
+checkpoint and a trained [SAEM² decoder](../saem2/README.md).
+The frozen HQ model supplies feature targets. The trained decoder supplies the boundary map.
 
-HQ features and membrane predictions come from separately loaded modules: frozen
-HQ features retain their pretrained source, while the membrane head uses trained
-SAEM² weights. `export_teacher.py --resolution` describes the input encoder raw,
-not the output student raw.
+~~~bash
+python repro/savem3/export_teacher.py \
+  --raw encoder_raw.h5 --checkpoint /models/sam_hq_vit_h.pth \
+  --saem2-checkpoint /models/saem2_decoder.pth \
+  --resolution 4 4 30 --output outputs/teacher.h5 --device auto
+~~~
+
+`--resolution` gives the encoder input spacing in XYZ nanometres.
+`--offset` gives the input origin in XYZ voxels. The exporter halves the XY
+dimensions and offsets and doubles XY spacing. In this example, the student
+receives 8 × 8 × 30 nm data. The number of sections stays the same.
+
+| HDF5 key | Shape | Type |
+| --- | --- | --- |
+| `raw` | `Z × 512 × 512` | `uint8` |
+| `boundary` | `Z × 512 × 512` | `float32` |
+| `features` | `32 × Z × 256 × 256` | `float32` |
+| `embeddings` | `256 × Z × 64 × 64` | `float32` |
+
+Check the root attributes for the student geometry, checkpoint provenance and
+`complete=true`. An interrupted export leaves a `.partial` file. Finish the export
+before starting training.
 
 ## Training
 
 ~~~bash
 python repro/savem3/distill.py train --teacher outputs/teacher.h5 \
   --output outputs/student --ablation full --steps 200000 --batch 4 --device auto
-python repro/savem3/distill.py train --teacher outputs/teacher.h5 \
-  --output outputs/student --ablation full --steps 200000 --batch 4 \
-  --resume outputs/student/last.pt
 ~~~
 
-`bdy` trains only boundary loss; `bdy_embed` adds deep embeddings; `full` also
-aligns 32 HQ channels. Remaining shallow student channels learn through boundary loss.
-The default patch is `18×160×160`; custom XY dimensions must be divisible by 8.
-Targets are read as H5 patches rather than copying the whole feature volume to GPU memory.
-Resume requires matching teacher path, loss selection, patch, batch, and learning rate.
+Choose `bdy` for boundary loss, `bdy_embed` to add the deep embeddings or `full`
+to include the 32 HQ feature channels as well. The loader reads patches directly
+from HDF5. The default patch is `18 × 160 × 160` in ZYX order. Both XY dimensions
+must be divisible by eight.
 
-Enable secondary losses with `--secondary-weight 0.05 --epsilon 0.1` and provide
-`flow:(2,Z-1,Hraw/2,Wraw/2)` in HQ-feature pixel units. The convention aligns
-`current(x-fx,y-fy,z)` with `previous(x,y,z-1)`. Out-of-bounds samples are excluded
-from motion loss; epsilon is an explicit experiment parameter. An arbitrary optical-flow
-estimator is not automatically equivalent to the paper's dual-scale cross-correlation method.
+To continue an interrupted run, repeat the training command with
+`--resume outputs/student/last.pt`. Keep the teacher path, loss selection, patch
+size, batch size and learning rate unchanged. `--steps` specifies the total number
+of updates.
+
+For motion and smoothness losses, add `--secondary-weight 0.05 --epsilon 0.1`
+and supply a `flow` dataset of shape `(2, Z-1, H/2, W/2)`, where `H` and `W`
+refer to the student raw volume. The two components are in HQ feature pixels.
+The motion loss compares `current(x-fx, y-fy, z)` with `previous(x, y, z-1)`
+and excludes out-of-bounds samples.
 
 ## Inference and postprocessing
 
-Pass `--models ../SAvEM3-models` for the verified all-source student or
-`--checkpoint PATH` for a custom fit. For the [five-model release](../../models/README.md),
-the evaluation settings are `--patch 18 144 144 --overlap 6 48 48 --channels-last-3d`.
-The command below uses the student trained in this guide.
+Use an independent raw block at student resolution. The raw reader accepts HDF5
+(key `main` by default), TIFF and NumPy files. The student averages overlapping
+windows and accumulates the complete output block in memory.
 
 ~~~bash
-python repro/savem3/distill.py infer --raw outputs/teacher.h5 --raw-key raw \
-  --checkpoint outputs/student/last.pt --output outputs/boundary.h5
+python repro/savem3/distill.py infer --raw test_raw.h5 \
+  --checkpoint outputs/student/last.pt --output outputs/boundary.h5 --device auto
 ./repro/env/run_postprocess.sh repro/savem3/distill_postprocess.py \
   --affs outputs/boundary.h5 --input-kind boundary --out-dir outputs/post --method both
 ~~~
 
-Sliding-window inference averages overlaps and pads edges. It accumulates the full
-ROI in memory and is intended for demo/experiment blocks, not petabyte scheduling.
-The student remains `savem3/model/model_superhuman.py::UNetST_PNI`.
-
-Reusing teacher raw above checks connectivity of the software pipeline only.
-Use independent student-resolution test ROIs for evaluation. H5/TIFF/NPY inputs
-can be passed to `--raw`; the default H5 key is `main`.
+To inspect the teacher block itself, pass `--raw outputs/teacher.h5 --raw-key raw`.
+For the [pretrained student](../../models/README.md), replace `--checkpoint PATH`
+with `--models ../SAvEM3-models` and use
+`--patch 18 144 144 --overlap 6 48 48 --channels-last-3d`.
 
 ## Segmentation outputs
 
-The script applies watershed within each XY section, then uses a 2D multicut
-to merge fragments within that section. With `--method both`, WaterZ and
-the local 3D multicut independently group the same fragments across Z.
-Each method produces its own instance labels.
+Watershed produces fragments in each XY section. A 2D multicut then merges
+fragments within each section. With `--method both`, WaterZ and a local 3D
+multicut independently group the same fragments across sections.
 
 | File under `--out-dir` | Contents |
 | --- | --- |
-| `seg_lmc.hdf` | 3D neuron instances from a Kernighan–Lin multicut on the local region adjacency graph |
-| `seg_waterz_t0.3.hdf`, `seg_waterz_t0.4.hdf`, `seg_waterz_t0.5.hdf` | Alternative 3D segmentations at the default WaterZ merge thresholds |
+| `seg_lmc.hdf` | Instances from a local 3D multicut on the region adjacency graph |
+| `seg_waterz_t0.3.hdf`, `seg_waterz_t0.4.hdf`, `seg_waterz_t0.5.hdf` | Instances at each default WaterZ threshold |
 | `fragments_ws.h5` | Watershed fragments with distinct IDs across sections |
 | `seg_mc2d.hdf` | Fragments after the 2D multicut |
-| `fragments.h5` | Fragments passed to the 3D methods |
-| `affinities.h5` | Neighbor affinities in CZYX order with channels for −Z, −Y and −X |
-| `report.json` | Input, geometry, processing settings and optional metrics from `--gt` |
+| `fragments.h5` | Input fragments for both 3D methods |
+| `affinities.h5` | CZYX affinities to neighbours along −Z, −Y and −X |
+| `report.json` | Geometry, settings and optional metrics when `--gt` is supplied |
 
-Read the HDF5 dataset `main` in a 3D segmentation file to obtain a
-`uint64` array in ZYX order. Each positive ID identifies a predicted
-neuron instance within that volume. Zero is reserved for background.
-The historical filename `seg_lmc.hdf` denotes a local multicut without
-lifted edges.
+Read `main` from an instance file to obtain `uint64` labels in ZYX order.
+Positive IDs identify instances within the block. Zero denotes background.
+Use `--thresholds` to change WaterZ merge thresholds. With `--skip-2d-mc`,
+`fragments.h5` contains the watershed result and `seg_mc2d.hdf` is omitted.
 
-Use `--thresholds` to set the WaterZ thresholds. To skip the 2D multicut,
-pass `--skip-2d-mc`. In that case, `fragments.h5` contains the watershed
-fragments and the script omits `seg_mc2d.hdf`.
+See the [evaluation guide](../evaluate/README.md) for dense labels and skeletons.

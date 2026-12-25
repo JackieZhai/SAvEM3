@@ -1,31 +1,32 @@
-# SAM 2 fine-tuning for NeuroSAM 2
+# Fine-tune SAM2 on neuron sections
 
-This optional training path adapts the SAM 2 prompt encoder and mask decoder
-while keeping the image encoder frozen. The [SAEM² section weights](../../models/README.md)
-use a different architecture. For interactive tracing only, start with the
-[viewer](../README_windows.md).
+[train_sam2_neuron.py](train_sam2_neuron.py) fits the prompt encoder and mask
+decoder on annotated sections. The image encoder stays frozen by default.
+This optional training path produces SAM2 weights. For the SAEM² section
+decoder, see [SAEM² training](../../saem2/README.md#training).
 
-## Data
+## Prepare paired images and masks
 
-Install [SAM 2 with Probe-EM](../INSTALL.md#sam-21-and-microsam2). Extract
-[EMNeuron](https://huggingface.co/datasets/yanchaoz/EMNeuron) and prepare paired
-sections and integer instance labels. Reserve ID 0 for background. Keep
-validation regions separate when preparing the examples.
+[Install SAM 2.1 and Probe-EM](../INSTALL.md#sam-21-and-microsam2). Export
+paired sections and integer instance labels from your training regions.
+For example, arrange [EMNeuron](https://huggingface.co/datasets/yanchaoz/EMNeuron)
+sections with matching basenames as follows.
 
 ~~~text
-data_root/
+sections/
   imgs/
     sample_001_raw.tif
   masks/
     sample_001_label.tif
 ~~~
 
-OpenCV must be able to read each image. Set `--image-dir`, `--mask-dir`,
-`--raw-suffix` and `--label-suffix` if you use another naming convention.
+Reserve label 0 for background and keep validation tissue separate.
+Check that OpenCV can read each pair. Override the defaults with
+`--image-dir`, `--mask-dir`, `--raw-suffix` and `--label-suffix`.
 
 ## Training
 
-Run from the SAvEM3 root with prepared data and a matching SAM 2 checkpoint.
+Match the checkpoint to its Hydra configuration. Run from the repository root.
 
 ~~~bash
 python probe-em/finetune_sam2/train_sam2_neuron.py \
@@ -35,14 +36,26 @@ python probe-em/finetune_sam2/train_sam2_neuron.py \
   --max-iterations 25000 --batch-size 16 --lr 1e-5 --weight-decay 4e-5
 ~~~
 
-`--area-num` limits instances per image. `--min-pixel-area` filters small
-components. `--safety-margin` sets the erosion radius used to place positive
-prompts inside an object. `--save-every` controls the checkpoint interval.
+| Option | Default | Effect |
+| --- | ---: | --- |
+| `--area-num` | 1 | Maximum sampled instances per image |
+| `--min-pixel-area` | 100 | Minimum component area in pixels |
+| `--safety-margin` | 3 | Erosion radius for placing interior positive prompts |
+| `--batch-size` | 16 | Effective batch size through gradient accumulation |
+| `--save-every` | 1000 | Iterations between checkpoints |
 
-The output directory contains `sam2_iter_<iteration>.pt` and `training_log.txt`.
-Weights & Biases logging is opt-in with `--use-wandb`. Tracing uses fixed weights.
+The trainer combines focal, Dice and mask-score losses. Use `--train-adapters`
+to include adapter parameters when the model exposes them. Weights & Biases
+logging is opt-in with `--use-wandb`.
+
+## Outputs
+
+Check `training_log.txt` for the loss terms. The trainer writes model state
+dictionaries to `sam2_iter_<iteration>.pt` at each save interval and the
+last iteration. Keep the matching model configuration with the weights.
+Evaluate on held-out sections before using a checkpoint for tracing.
 
 ## Citation
 
-Credit [SegNeuron](../../README.md#segneuron-and-emneuron) for EMNeuron,
-the original tissue sources and [Probe-EM](../README.md#citation) for tracing.
+Credit [SegNeuron and the original tissue sources](../../README.md#segneuron-and-emneuron)
+for EMNeuron data and [Probe-EM](../README.md#citation) for tracing.

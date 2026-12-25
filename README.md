@@ -1,107 +1,90 @@
 # <img src="docs/saem.svg" width="38" height="38" align="top" alt="">&nbsp;&thinsp;SAEM²-SAvEM³
 
-Trace neurons and nuclei across electron microscopy (EM) sections in
-[Probe-EM](probe-em/README.md) or segment neurons throughout a 3D EM volume
-with [SAvEM³](https://doi.org/10.1109/BIBM62325.2024.10822494).
+Trace individual neurons and nuclei across electron microscopy (EM) sections in
+[Probe-EM](probe-em/README.md), or segment a whole EM volume with
+[SAvEM³](savem3/README.md). [SAEM²](saem2/README.md) predicts the outline of a
+structure on a section from a point or a box.
 
-[Model guide](models/README.md) · [Prediction examples](docs/EMNEURON_INFERENCE.md) · [Fish-X demo](probe-em/README_windows.md) · [Training](docs/WORKFLOW.md) · [All guides](docs/README.md) · [Citations](#citation)
+[Fish-X LC-NE Test](docs/LC_NE_TEST.md) · [Models](models/README.md) · [Prediction examples](docs/EMNEURON_INFERENCE.md) · [Training](docs/WORKFLOW.md) · [All guides](docs/README.md) · [Citations](#citation)
 
 ## Choose a workflow
 
-| Workflow | Input | Result |
+| Workflow | Start with | Result |
 | --- | --- | --- |
-| [Neuron tracing](#neuron-tracing) | A box around a neuron profile or a point inside it | A mask of the selected process across neighboring sections |
-| [Bidirectional nucleus tracing](#bidirectional-nucleus-tracing) | One positive point at the center of each nucleus | One 3D mask per nucleus, traced in both directions along Z |
-| [3D neuron segmentation](#3d-neuron-segmentation) | A raw EM volume (no prompts required) | A 3D label volume with a distinct ID for each predicted neuron instance |
+| [Neuron tracing](#neuron-tracing) | A box around a process or a point inside it | An editable mask across adjacent sections |
+| [Bidirectional nucleus tracing](#bidirectional-nucleus-tracing) | One click at each nucleus center | A 3D label for every confirmed nucleus |
+| [3D neuron segmentation](#3d-neuron-segmentation) | A grayscale EM volume | A volume of neuron instance IDs, without prompts |
 
 ## Explore Fish-X in Neuroglancer
 
-Follow the [Probe-EM installation guide](probe-em/INSTALL.md) in a separate
-environment. Run this command from the repository root to inspect the saved
-[Fish-X LC-NE Test](docs/LC_NE_TEST.md) examples without downloading model weights.
+[Install the viewer](probe-em/INSTALL.md), then run this command from the
+repository root. The bundled examples include saved predictions and reference
+labels. You can inspect them without downloading weights or the full dataset.
 
 ~~~bash
 python probe-em/scripts/demo_windows.py --dataset examples \
   --output-dir .cache/fish-x-review --open
 ~~~
 
-The [viewer](probe-em/README_windows.md#display-and-session-options) opens in
-the orthographic `4panel-alt` layout with visible axes. `showSlices=false`
-hides section planes in 3D. The GPU and system cache limits are **4 G** and
-**8 G**, respectively.
+Select **Overlay** to compare the saved SAEM² tracing with `lc_GT`, the
+reference for processes at least 30 µm from each soma. **Full LC** shows all
+five neurons. The overview includes 688 boxes and two positive points.
+The three green windows mark the regions with bundled raw images.
 
 ### Neuron tracing
 
-The [overview](probe-em/README_windows.md#inspect-the-saved-overview-tracing)
-shows the saved SAEM² traces of five neurons and the prompts used to
-produce them (688 boxes and two positive points). Select **lc_GT** for the
-reference labels or **Overlay** to compare them with the prediction.
-**lcpre** and **lcsyn** show the corresponding labels and 3D meshes.
+1. Choose **Test window 2 (LC 30004)** in the top bar. Follow the process
+   across sections with **D/F**. Press **R** to toggle local realignment.
+2. Select **Points** and click inside a profile, or select **Box** and drag
+   around it in the XY panel. Each gesture starts a trace in the background.
+3. Review the preview and press **C** to keep it as a new object with its
+   prompts. To refine a prompt before running, turn off **Auto trace** and
+   follow the [interactive controls](probe-em/README_interactive.md).
 
-Start with [Test window 2](docs/DEMO_REGIONS.md) for a gently sloping process.
-Window 1 follows a sharp bend and window 3 shows a broad process at the
-crop boundary. Each window opens on one box and shows both the prediction
-and the reference across 63 sections. Use **Locate window** to find that
-box in the overview.
+The first new prediction uses MicroSAM2 Tiny by default. To trace with the
+same SAEM² P2 decoder as the saved example, [install the decoder and encoder](probe-em/README_windows.md#local-saem2-section-models).
+SAM2 Tiny tracks the mask along Z and supplies a box to P2 on each new section.
 
-In the XY panel, click inside the process or turn on **Box** and drag a
-rectangle around it. Each gesture starts a separate trace. To combine a
-box with positive (**P**) and negative (**N**) points, turn **Auto trace**
-off. Press **I** to predict one section or **V** to trace across sections.
-Press **C** to save completed previews.
-
-The [example command](#explore-fish-x-in-neuroglancer) uses MicroSAM2 Tiny
-for new traces. To use SAEM² P2 as in the saved example, [install the
-SAEM² weights and shared HQ-SAM encoder](probe-em/README_windows.md#local-saem2-section-models)
-and add `--emneuron-dir ../SAvEM3-models` to the command.
-
-[SAEM²](probe-em/README_windows.md#tracing-across-em-sections) segments the
-section you mark. SAM2 Tiny tracks that mask along Z. For each neighboring
-section, the viewer computes a bounding box from the proposed mask and
-uses it to prompt SAEM² automatically.
+Try [window 1 for a bend or window 3 for a cropped profile](docs/DEMO_REGIONS.md).
+For raw images at every overview position, download [Fish-X LC-NE Test on Hugging Face](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test).
+Follow the [restoration instructions](docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face),
+then launch the viewer with `--dataset full --data-root /data/Fish-X-LC-NE-Test`.
 
 ### Bidirectional nucleus tracing
 
 **Show nuclei** displays the saved example with 600 centers and 599 labels.
-Two centers share a label after a merge. To trace new nuclei, follow the
-[raw data setup](docs/LC_NE_TEST.md#3-nucleus-segmentation-on-the-32-nm-overview)
-and launch the [nucleus view](probe-em/README_nuclei.md).
+Two centers share one label after a merge. To trace new nuclei, prepare the
+[raw overview scale](docs/LC_NE_TEST.md#3-nucleus-segmentation-on-the-32-nm-overview)
+and open the editable view.
 
 ~~~bash
 python probe-em/scripts/demo_windows.py --dataset nuclei \
   --data-root /data/Fish-X-LC-NE-Test --output-dir .cache/fish-x-review --open
 ~~~
 
-Click once at the center of each nucleus. The viewer traces from the
-marked section toward both lower and higher Z while you place more points.
-Review the masks and meshes, then press **C** to save ready previews as
-separate labels in `nuclei_saved`.
-
-With the [full dataset](docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face),
-switch between **Fish-X LC-NE Test overview** and **Fish-X LC-NE Test nuclei**
-to inspect the same location in either view.
+Click once at the center of each nucleus. The viewer predicts toward lower
+and higher Z while you place more centers. Inspect the meshes and press
+**C** to save ready masks as separate IDs in `nuclei_saved`.
+See [nucleus review and merging](probe-em/README_nuclei.md).
 
 ## 3D neuron segmentation
 
-SAvEM³ predicts a membrane probability for each voxel. Watershed splits
-each XY section into fragments, and a 2D multicut merges fragments within
-each section. WaterZ or a 3D multicut then groups the fragments across
-sections into neuron instances.
+SAvEM³ predicts membrane probabilities. Watershed and a 2D multicut create
+fragments within each section. WaterZ or a 3D multicut then connects the
+fragments across sections.
 
 ### Predict membranes
 
-Use Python 3.12 from the repository root. Choose the [PyTorch build](https://pytorch.org/get-started/locally/)
-for your device. Extract the [model ZIP](models/README.md#installation)
-beside the checkout. The weight loader also accepts the combined
-`EMNeuron-Recommended` kit. The example uses a small volume from
-Fish-X window 1.
+Use a separate Python 3.12 environment. The example uses a crop from Fish-X
+window 1 and the [SAvEM³ checkpoint](models/README.md#installation) in
+`../SAvEM3-models/`. Choose the [PyTorch build](https://pytorch.org/get-started/locally/)
+for your device.
 
 ~~~bash
 python3.12 -m venv .venvs/inference
 source .venvs/inference/bin/activate
 python -m pip install torch==2.14.1 torchvision==0.29.1
 python -m pip install -r models/requirements.txt
-python -m repro.emneuron.weights ../SAvEM3-models
 python -m repro.emneuron.example .cache/fish-x-inputs
 python repro/savem3/distill.py infer --models ../SAvEM3-models \
   --raw .cache/fish-x-inputs/volume.npy --output .cache/membranes.h5 \
@@ -110,7 +93,7 @@ python repro/savem3/distill.py infer --models ../SAvEM3-models \
 
 ### Generate neuron labels
 
-Set up the [postprocessing environment](repro/env/README.md#native-postprocessing)
+[Install native postprocessing](repro/env/README.md#native-postprocessing)
 once, then run both methods on the same membrane map.
 
 ~~~bash
@@ -119,21 +102,20 @@ once, then run both methods on the same membrane map.
   --out-dir .cache/neuron-instances --method both
 ~~~
 
-Open `.cache/neuron-instances/seg_lmc.hdf` for the 3D multicut result.
-WaterZ writes a separate segmentation for each threshold, for example
-`seg_waterz_t0.4.hdf`. Each file stores the instance IDs in the HDF5 dataset
-`main` in ZYX order. See [supported input formats](docs/EMNEURON_INFERENCE.md#volume)
-and the [full list of output files](repro/savem3/README.md#segmentation-outputs).
+Read `main` in `.cache/neuron-instances/seg_lmc.hdf` for the 3D multicut
+labels or `seg_waterz_t0.4.hdf` for WaterZ at threshold 0.4. Both arrays
+use ZYX order. See [volume inputs](docs/EMNEURON_INFERENCE.md#volume) and
+[segmentation outputs](repro/savem3/README.md#segmentation-outputs).
 
 ## Repository layout
 
 | Directory | Contents |
 | --- | --- |
-| [models](models/README.md) | Five model descriptions, checksums and inference dependencies |
-| [saem2](saem2/README.md) · [sam-hq](sam-hq/README.md) | Section decoder, native refinement and the shared image encoder |
-| [savem3](savem3/README.md) | 3D network, losses and training configurations |
-| [repro](repro/README.md) | Prediction, data preparation, training, postprocessing and evaluation |
 | [probe-em](probe-em/README.md) | Neuroglancer viewer, tracing and Fish-X examples |
+| [models](models/README.md) | Weight manifest, model selection and evaluation |
+| [saem2](saem2/README.md) · [sam-hq](sam-hq/README.md) | Section decoders, refinement and the shared image encoder |
+| [savem3](savem3/README.md) | 3D network, losses and AC4 configurations |
+| [repro](repro/README.md) | Data preparation, training, prediction and evaluation |
 | [docs](docs/README.md) · [tests](docs/TESTING.md) | Guides and regression checks |
 
 ## Acknowledgements and license

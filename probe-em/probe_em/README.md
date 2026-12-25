@@ -1,78 +1,87 @@
-# Probe-EM modules
+# Probe-EM Python modules
 
-For the user-facing workflow see [Probe-EM](../README.md). The [model guide](../../models/README.md)
-describes the four SAEM² section decoders and the separate 3D student.
+The [window launcher](../scripts/demo_windows.py) builds the Fish-X browser.
+The [standalone viewer](../scripts/demo.py) opens one cache. The
+[fragment tracer](../scripts/run_probe_em.py) works from a skeleton and seed
+ID. See the [script guide](../scripts/README.md) for commands.
+
+## Window and layer state
 
 | Module | Responsibility |
 | --- | --- |
-| `emneuron_models.py` | Verify local weights, share one encoder and record the decoder used for each mask |
-| `interactive.py` | Manual signed points, boxes, asynchronous predictions and confirmation |
-| `neuron_queue.py` | Independent neuron jobs, stable IDs and colors, recovery and selective confirmation |
-| `neuron_tracing.py` | Native overview crops, box transforms, video proposals and section decoding |
-| `nucleus_example.py` | Portable review import and a read-only nucleus overlay in neuron overviews |
-| `review_objects.py` | Saved object colors and point layers, native-mask unions, and review manifests |
-| `starter_session.py` | Validated installation of bundled reviews into fresh output directories and native/aligned view restoration |
-| `nuclei.py` | Bounded 32 nm raw reads and center-outward SAM2 nucleus propagation |
-| `nucleus_session.py` | Background queue, one positive center layer, and per-nucleus review controls |
-| `nucleus_labels.py` | Resolve overlaps, write sparse precomputed labels and update meshes for changed masks |
-| `nucleus_pyramid.py` | Downsample instance IDs on the overview grids and update affected segmentation chunks |
-| `nucleus_mesh.py` | Read preview surfaces on demand and encode multiresolution Draco meshes for confirmed nuclei |
-| `nucleus_workers.py` | Independent SAM2 processes, cancellation, idle shutdown, and cached 3D meshes |
-| `nucleus_review.py` | Stable nucleus IDs, saved previews, queue recovery, and original centers and masks for merged labels |
-| `point_refinement.py` | SAM2 candidate selection and mask refinement using positive/negative points |
-| `model_catalog.py` | Three model presets, checkpoint verification, shared predictors and per-model ONNX directories |
-| `microsam2.py` | Per-channel microscopy contrast, aspect-preserving image and video geometry, and lazy frame transforms |
-| `prompt_models.py` | SAM, HQ-SAM, SAEM², SAM2 and MicroSAM2 adapters and corrected-mask video initialization |
-| `propagation.py` | Video input grids, frame encoding, and native-coordinate output mapping |
-| `window_browser.py`, `window_browser.html` | Persistent sessions, window selector, review queue, and confirmation of pairwise merges |
-| `fish_x_lc_ne.py` | Bundled lc/box extraction, full-dataset validation, and stable per-neuron review folders |
-| `overview.py` | Multiscale image/label layers and process-window boxes |
-| `precomputed_files.py` | Scoped volume serving, portable mesh filenames, and disk chunk cache |
-| `viewer_navigation.py`, `viewer_navigation.js` | D/F navigation during dragging and tab-specific selection of saved centers, masks and meshes |
-| `viewer_status.py` | Live toolbar messages |
-| `sam2_acceleration.py` | Reuse of position grids, MPS mixed precision, feature storage and ONNX Runtime I/O binding |
-| `mps_patch.py` | Real-valued rotary encoding with broadcast memory grids on Apple MPS |
+| [fish_x_lc_ne.py](fish_x_lc_ne.py) | Verify archives, check volume geometry, assemble datasets and select per-neuron review paths |
+| [window_browser.py](window_browser.py) · [window_browser.html](window_browser.html) | Load views on demand, switch sessions, synchronize overview positions and present queue controls |
+| [overview.py](overview.py) · [overview_example.py](overview_example.py) | Build multiscale overview layers and locate saved boxes, points, predictions and reference masks |
+| [starter_session.py](starter_session.py) · [nucleus_example.py](nucleus_example.py) | Seed fresh reviews and load the read-only nucleus overlay |
+| [precomputed_files.py](precomputed_files.py) | Serve registered volumes, map portable mesh filenames and cache requested chunks |
+| [viewer_defaults.py](viewer_defaults.py) · [viewer_status.py](viewer_status.py) | Set the layout, cache limits and toolbar messages |
+| [viewer_navigation.py](viewer_navigation.py) · [viewer_navigation.js](viewer_navigation.js) | Route D/F navigation, pointer gestures and saved-ID selection to the active view |
 
-## Tracing and geometry
+## Prompted neuron tracing
 
-| Module | Inputs, outputs, and responsibilities |
+1. [interactive.py](interactive.py) collects manual prompts and dispatches
+   prediction and acceptance actions. [neuron_queue.py](neuron_queue.py)
+   assigns IDs, colors and the model selected when each job was submitted.
+2. [neuron_tracing.py](neuron_tracing.py) prepares overview crops and tracks
+   a profile across sections. [propagation.py](propagation.py) maps the
+   model's input grid and outputs to native voxels.
+3. [prompt_models.py](prompt_models.py) adapts the section and tracking
+   backends. [point_refinement.py](point_refinement.py) uses signed points
+   to select and refine a mask. [emneuron_models.py](emneuron_models.py)
+   shares the ViT-H encoder across SAEM² decoders.
+4. [review_objects.py](review_objects.py) preserves masks, nonempty prompt
+   layers and object colors. It computes a union in native coordinates
+   after [final acceptance](../README_interactive.md#multiple-objects-and-final-acceptance).
+
+Each job starts with fresh tracking memory. An inference lock protects
+models shared by different windows. [model_catalog.py](model_catalog.py)
+resolves checkpoints and runtime options. [microsam2.py](microsam2.py)
+handles microscopy normalization and aspect-preserving transforms.
+[device.py](device.py), [sam2_acceleration.py](sam2_acceleration.py) and
+[mps_patch.py](mps_patch.py) implement device selection, feature caching,
+ONNX execution and Apple MPS support.
+
+## Nucleus tracing and storage
+
+| Module | Responsibility |
 | --- | --- |
-| `get_endpoints_vectors.py` | Physical-nm skeletons to endpoint coordinates/directions at the selected mip |
-| `get_neighbors.py` | Candidates within a 500 nm endpoint sphere, including non-touching fragments; coordinates returned at mip 0 |
-| `get_slices.py` | Same-section image pairs and cross-section pseudo-videos; read failures propagate to tracing status |
-| `find_merge_candidates.py` | PEC: bidirectional prompts, five randomized trials by default, at least four passes |
-| `find_merge_candidates_3d_region.py` | ASP: SAM 2 video propagation and candidate-coverage checks |
-| `trace_inputs.py` | Anchored components, multislice gaps, dense frames and unsupported-case reporting |
-| `trace_verification.py` | Auditable ASP coverage/precision/temporal gates and reverse-cycle overlap |
-| `topology.py` | Pre-acceptance candidate skeleton QC; complex labels become review proposals before a budget stop |
-| `runtime.py` | Lazy image/video predictor construction once per tracing task, reused across nodes |
-| `device.py` | CUDA/MPS/CPU selection, two generations of SAM 2 Hydra resources, CUDA AMP |
-| `z_align.py` | Affine fields and aligned cutouts; exact uint64 label warping |
-| `demo_alignment.py` | Demo alignment, coordinate/cache validation, expanded grids, synchronized skeleton transforms |
-| `registration.py` | Physical-nm limits, coarse-to-fine ECC, NCC/overlap gates, adjacent/skip-section displacement graph, unobserved-section flags |
-| `sofima_registration.py` | Optional isolated SOFIMA flow/elastic-mesh refinement, physical limits and adjacent-pair quality guards |
-| `alignment_field.py` | Portable affine/elastic field loading, invertible dense coordinates, raw/uint64 resampling and interactive transform artifacts |
-| `viewer_defaults.py` | Orthographic `4panel-alt`, axes, 3D slice visibility and Neuroglancer chunk cache limits |
-| `meshes.py` | Default near-isotropic mesh sampling from actual resolution; unchanged native slices/origin, uint64 IDs, per-ID fallback, content-addressed geometry cache |
+| [nucleus_session.py](nucleus_session.py) | Maintain the shared center layer, preview visibility, confirmation and ID picking |
+| [nucleus_workers.py](nucleus_workers.py) · [nuclei.py](nuclei.py) | Run independent predictors on bounded raw crops, propagate from each center and cancel work |
+| [nucleus_review.py](nucleus_review.py) | Recover queue state, preserve stable IDs and retain original records after a merge |
+| [nucleus_labels.py](nucleus_labels.py) | Resolve overlapping masks by physical center distance and write changed precomputed chunks |
+| [nucleus_pyramid.py](nucleus_pyramid.py) · [nucleus_mesh.py](nucleus_mesh.py) | Update coarser segmentation scales and encode multiresolution Draco meshes |
 
-## Coordinates
+See the [saved review format](../README_nuclei.md#saved-results) for label
+ownership, scale selection and CloudVolume access.
 
-CloudVolume arrays use XYZ order, skeleton vertices use absolute nanometers,
-and model masks use YX/ZYX order. Preserve resolution and nonzero offsets when
-converting between them. Raw and labels must share a physical grid.
+## Fragment tracing
 
-Saved alignment fields map native voxel coordinates into the registered display.
-Images, labels, points, and meshes use the same field. Interactive outputs are
-saved in native coordinates. See [local realignment](../docs/alignment.md).
+The tracer converts skeletons to endpoint directions in
+[get_endpoints_vectors.py](get_endpoints_vectors.py), searches nearby labels in
+[get_neighbors.py](get_neighbors.py) and prepares image pairs and section stacks
+with [get_slices.py](get_slices.py) and [trace_inputs.py](trace_inputs.py).
 
-## State and runtime
+[find_merge_candidates.py](find_merge_candidates.py) checks same-section
+connections in both directions. [find_merge_candidates_3d_region.py](find_merge_candidates_3d_region.py)
+tracks candidates across sections. [trace_verification.py](trace_verification.py)
+scores coverage, precision and reverse overlap. [topology.py](topology.py)
+checks candidate skeletons before acceptance. [runtime.py](runtime.py)
+reuses predictors across nodes of the same trace.
+See [verification and recovery](../docs/trace-quality.md).
 
-Each neuron window queues independent jobs and records the model selected
-at submission. An inference lock protects shared model state across windows.
-Each propagation starts with fresh temporal memory. The optional SAEM² disk
-cache stores features keyed by encoder and image content. Nucleus prediction
-uses separate worker processes.
+## Coordinates and geometry
 
-Tracing records running, complete, limited, and failed states. Resume requires
-matching data and configuration. See [verification](../docs/trace-quality.md)
-and [configuration](../configs/README.md).
+CloudVolume arrays use XYZ order. Skeleton vertices are absolute nanometers.
+Model masks use YX or ZYX order. Preserve the voxel offset and resolution
+when converting among them. An overview can mix scales if they cover the
+same physical extent. A local raw and label pair must share a grid.
+
+- [demo_alignment.py](demo_alignment.py) validates cached fields and builds
+  the registered display grid. [registration.py](registration.py) estimates
+  ECC displacements, and [sofima_registration.py](sofima_registration.py)
+  manages the optional elastic worker.
+- [z_align.py](z_align.py) and [alignment_field.py](alignment_field.py)
+  map images, labels and points between native and registered coordinates.
+  Reviews persist in native coordinates.
+- [meshes.py](meshes.py) chooses a sampling grid from the physical resolution
+  and caches surfaces by content. See [local realignment](../docs/alignment.md).

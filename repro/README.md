@@ -1,32 +1,40 @@
-# Prediction, training and evaluation scripts
+# Prediction, training and evaluation
 
-Run the commands in these guides from the repository root.
-For the pretrained models, start with the [examples](../docs/EMNEURON_INFERENCE.md).
-For training, follow the [workflow](../docs/WORKFLOW.md).
+For pretrained inference, start with the [command-line examples](../docs/EMNEURON_INFERENCE.md).
+For a new model, follow the [training workflow](../docs/WORKFLOW.md).
+Run commands from the repository root unless a guide changes directories.
 
-| Module | Purpose |
-| --- | --- |
-| [emneuron](../docs/EMNEURON_INFERENCE.md) | Verify checkpoints, extract a bundled example and predict a section |
-| [data_engine](data_engine/README.md) | Read CloudVolume layers, align volumes and prepare training labels |
-| [saem2](saem2/README.md) | Link SAM weights, create membrane targets and launch decoder training |
-| [savem3](savem3/README.md) | Export teacher targets, train a 3D student and infer or postprocess membranes |
-| [graph_cut](graph_cut/README.md) | Derive edge features from prompted masks and aggregate fragments |
-| [evaluate](evaluate/README.md) | Compute dense instance metrics, evaluate sparse regions and measure ERL |
-| [env](env/README.md) | Set up training and compiled postprocessing tools |
-| [mps_adapt](mps_adapt/README.md) | Run CUDA-specific AC4 scripts on Apple Silicon |
+## Choose a starting point
 
-## Data flow
+| What you have | Guide | What you get |
+| --- | --- | --- |
+| A section, a prompt and a trained decoder | [Section prediction](../docs/EMNEURON_INFERENCE.md#single-section) | A profile mask on the input grid |
+| A raw EM volume and a trained 3D student | [3D segmentation](savem3/README.md#inference-and-postprocessing) | Membrane probabilities, fragments and instance labels |
+| CloudVolume images and labels | [Data preparation](data_engine/README.md) | Matched sections and optional cleaned labels |
+| Membrane targets and SAM weights | [SAEM² records](saem2/README.md) · [Decoder training](../saem2/README.md#training) | Cached encoder features and a trained section decoder |
+| A trained SAEM² teacher | [Export and distillation](savem3/README.md) | An aligned teacher bundle and a 3D student checkpoint |
+| Fragments and matching teacher features | [Prompt-guided graph cut](graph_cut/README.md) | Instances merged with appearance or prompt evidence |
+| Predicted instances and references | [Evaluation](evaluate/README.md) | Dense instance errors or expected run length |
 
-1. Set `SAVEM3_DATA_ROOT` to the data bank. Choose disjoint training and validation
-   regions before extracting sections. Keep [Fish-X LC-NE Test](../docs/LC_NE_TEST.md)
-   for evaluation.
-2. Use the same physical field of view and XY resolution for the membrane
-   targets, instance labels and cached SAM embeddings.
-3. Train the SAEM² decoder, then export its membrane probabilities together
-   with the frozen HQ features and SAM embeddings.
-4. Distill the teacher outputs into a 3D student. Run it at the student resolution.
-5. Convert membrane probabilities into instances before measuring segmentation
-   quality or [tracing a neuron](../probe-em/README.md#tracing).
+## Keep the grids aligned
 
-For the data sources and references used by the released checkpoints, see
-[model provenance](../models/README.md#data-and-citations).
+- `repro/volume.py` reads ZYX volumes and CZYX features. The default HDF5
+  dataset is `main`. Label 0 is background. Higher boundary probabilities
+  indicate a stronger membrane.
+- CloudVolume stores XYZ voxels. Record the physical resolution and absolute
+  origin before cropping. Use identical XY spacing and crop centers for the
+  membrane targets and cached embeddings.
+- The teacher renders several grids over the same physical field. Run student
+  inference at the student resolution. Use a held-out volume for evaluation.
+- [Export predicted instances](../probe-em/scripts/README.md#export-a-segmented-volume)
+  for inspection or fragment tracing in Neuroglancer.
+
+## Environments
+
+Use the [inference environment](../docs/EMNEURON_INFERENCE.md#environment)
+for pretrained weights, [training dependencies](../docs/DEPENDENCIES.md#training-environment)
+for fitting, and the [native launcher](env/README.md#native-postprocessing)
+for WaterZ and ELF. The [Apple Silicon adapter](mps_adapt/README.md)
+supports AC4 scripts that call CUDA methods directly.
+
+[Checkpoint sources](../models/README.md#data-and-citations) · [Regression tests](../docs/TESTING.md) · [Citations](../README.md#citation)

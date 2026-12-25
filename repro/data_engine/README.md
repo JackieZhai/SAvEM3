@@ -1,39 +1,55 @@
-# Data engine
+# Prepare EM volumes for training
 
-Dataset locations come from `sam-hq/train/utils/location.py`; `SAVEM3_DATA_ROOT`
-selects the physical data root. The configuration is loaded under a unique module
-name to avoid collisions with training scripts' `utils` packages. CloudVolume
-reads are strict: missing chunks raise errors instead of becoming zero-valued background.
+The data engine reads local precomputed volumes described in
+[location.py](../../sam-hq/train/utils/location.py). Set `SAVEM3_DATA_ROOT`
+to the absolute directory containing the data bank. [common.py](common.py)
+resolves layer paths, XYZ voxel bounds and physical resolution. Source
+reads require the requested chunks to exist.
 
-| Script | Purpose | Decisions still required |
+## Select the input and output layers
+
+Choose the operations your dataset needs. Each writes a separate result.
+Check the paths used by the next stage before switching from original
+volumes to derived layers.
+
+| Tool | Purpose | Output |
 | --- | --- | --- |
-| `resample_to_8nm.py` | Resample XY while retaining Z resolution | Target resolution and ROI |
-| `realign_cremi.py` | CREMI registration helper | Misalignment/defect identification and validation |
-| `mask_myelin_glia.py` | Apply myelin/glia/defect exclusions | Dataset blacklists are not complete manual annotations |
-| `sam_refine.py` | Eroded mask prompts, SAM refinement, manual-review list | Review low-IoU masks |
-| `unify_iter.py` | Replace boundaries above IoU 0.7 | Retraining and acceptance criteria for the two-round loop |
-| `select_training_set.py` | Group by imaging method and produce sampling lists | Same-superset exclusion and verification of the actual 188K samples |
+| [resample_to_8nm.py](resample_to_8nm.py) | Change XY spacing while retaining Z spacing | Sibling layers suffixed by the target spacing, such as `8nm` |
+| [mask_myelin_glia.py](mask_myelin_glia.py) | Apply dataset-specific excluded labels and optional myelin or defect masks | Clean labels and a validity mask with suffix `_clean` |
+| [realign_cremi.py](realign_cremi.py) | Estimate translations between adjacent CREMI sections | Image and label layers with suffix `_al` and a displacement array |
+| [sam_refine.py](sam_refine.py) | Refine eroded masks using HQ-SAM | `seg_refine` and a JSONL list of low-IoU masks for review |
+| [unify_iter.py](unify_iter.py) | Update boundaries of matched labels above the IoU threshold | `seg_unified` |
+| [select_training_set.py](select_training_set.py) | Collect source IDs by imaging method and volume quota | A section-to-ID record and a sampling manifest |
+
+## Example commands
+
+Run from the repository root in the [training environment](../../docs/DEPENDENCIES.md#training-environment).
+Use configured dataset names and replace the checkpoint path with your local file.
 
 ~~~bash
-export SAVEM3_DATA_ROOT=/absolute/path/to/data-bank
+export SAVEM3_DATA_ROOT=/data/em-bank
 python repro/data_engine/resample_to_8nm.py --datasets snemi,ac3 --target 8
 python repro/data_engine/sam_refine.py --datasets snemi \
-  --checkpoint /absolute/path/to/sam_hq_vit_h.pth --device auto
+  --checkpoint /models/sam_hq_vit_h.pth --device auto
 python repro/data_engine/unify_iter.py --datasets snemi --seg-layer seg \
-  --pred-layer seg_refine --out-layer seg_unified --round 1
+  --pred-layer seg_refine --out-layer seg_unified --iou-threshold 0.7
 ~~~
 
-Refinement explicitly converts CloudVolume XY planes to image YX. Overlaps are
-assigned by prediction confidence. Ties preserve the earlier assignment. Unification
-updates replaced boundaries and protects labels that fail the threshold.
-Masks in a discrete label map do not overlap. NMS on overlapping mask proposals
-belongs in the model-output stage; label-map filtering is not a full SAM AMG NMS implementation.
+The refinement command reads the configured `img` and `seg` layers.
+It converts CloudVolume XY planes to YX images, assigns overlapping predictions
+by confidence and lists masks with IoU below 0.5 for manual review.
+The unification command keeps unmatched labels and updates accepted
+boundaries. `seg_refine` and `seg_unified` resolve to the original
+segmentation path with `_refine` and `_unified` appended.
 
-## Match the decoder and encoder inputs
+## Prepare matched sections
 
-Use the same `--xy-nm` for [target preparation](../saem2/README.md) and
-[feature export](../savem3/README.md). Both tools use a centered 1024 × 1024
-field at 4 nm by default. For an 8 nm experiment pass 8 to both commands and
-choose a region large enough to cover that physical field.
-`seg_refine` and `seg_unified` map to sibling layers suffixed `_refine` and `_unified`
-relative to the original segmentation path.
+Use the same `--xy-nm` for [membrane targets](../saem2/README.md#matched-sections-and-features)
+and [encoder features](../savem3/README.md). Both use a centered 1024 × 1024
+field at 4 nm by default. For 8 nm inputs, pass 8 to both commands and
+choose a region covering at least 8.192 µm on each XY axis.
+
+Check exclusions and keep training and validation tissue separate. Source
+segment IDs can differ from connected-component IDs derived from membrane
+TIFFs. For decoder training with those TIFFs, [generate the records from the
+same masks](../saem2/README.md#create-training-records).

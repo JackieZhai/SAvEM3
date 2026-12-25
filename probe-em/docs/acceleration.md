@@ -25,18 +25,18 @@ in `demo_windows.py` or `--prompt-device` in `demo.py`.
 | Device | Automatic inference |
 | --- | --- |
 | `cuda` or `cuda:N` | PyTorch mixed precision uses BF16 when supported and FP16 otherwise. The host feature cache is off by default to avoid transferring each image to the CPU. |
-| `mps` on Apple Silicon | PyTorch uses FP16 autocasting inside video memory attention. The image predictor, rotary arithmetic and mask decoder retain FP32 precision. |
+| `mps` on Apple Silicon | PyTorch uses FP16 autocasting during SAM2 memory attention. The image predictor, rotary arithmetic and mask decoder retain FP32 precision. |
 | `cpu` | PyTorch uses FP32. Concurrent nucleus workers divide the available Torch threads. |
 
 The three models reuse their fixed position grids across slices. A new
-propagation run starts with fresh video memory. Use `--sam2-runtime torch`
+propagation run starts with a fresh SAM2 memory state. Use `--sam2-runtime torch`
 for the original PyTorch settings, including FP32 on MPS and CPU and
 mixed precision on CUDA. Small changes in numerical precision can affect
 mask boundaries and the stopping section of a trace. Inspect previews before
 accepting them. These options apply to interactive inference. The tracing
 and training commands keep their own settings.
 
-SAM2 Tiny uses an optional CUDA extension to fill small holes in video masks.
+SAM2 Tiny uses an optional CUDA extension to fill small holes in propagated masks.
 On CPU and MPS, SAM2 can report that it skipped this step. Both MicroSAM2
 models run without this postprocessing step.
 
@@ -118,11 +118,11 @@ The default process-window host cache is 512 MiB on CPU and MPS, and zero on
 CUDA. A 1024 × 1024 FP32 feature pyramid occupies about 16 MiB. The cache
 identifies normalized pixels, geometry, precision and device within each model.
 It returns independent copies to the predictor. Model weights, position grids
-and video state use additional memory.
+and propagation state use additional memory.
 
 The [nuclei view](../README_nuclei.md) uses two isolated workers by default.
 Automatic MicroSAM2 workers skip the feature cache because contrast is
-normalized separately for each video block. Other workers divide the cache
+normalized separately for each block of sections. Other workers divide the cache
 budget. Set `--feature-cache-mb N` to override it, including zero to disable
 caching. Use `--nuclei-workers 1` to reduce peak memory. Idle workers exit
 after two minutes. With multiple workers, `--onnx-threads 0` divides the Torch

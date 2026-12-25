@@ -1,14 +1,53 @@
 # Prompt-guided graph cut
 
-This module implements the EM-fragment workflow associated with SAvEM³ Section 2.3.
-DST point selection, predicted IoU, and mask selection reference
-[SAM-Graph](https://github.com/zju3dv/SAM-Graph). The inputs here are oversegmented EM sections.
+Use image features and prompted masks to score contacts between EM fragments.
+This module follows the fragment-merging approach in SAvEM³ and draws on
+[SAM-Graph](https://github.com/zju3dv/SAM-Graph) for distance-transform
+point prompts and mask selection.
+
+## Inputs
+
+Prepare [fragments and affinities](../savem3/README.md#segmentation-outputs)
+from the same region as the [teacher bundle](../savem3/README.md#teacher-contract).
+Keep the fragment IDs identical in every step.
+
+| Input | Dataset | Layout |
+| --- | --- | --- |
+| `fragments.h5` | `main` | ZYX integer labels with distinct IDs across sections |
+| `affinities.h5` | `main` | CZYX probabilities for the preceding Z, Y and X voxels |
+| `teacher.h5` | `features` | 32-channel HQ features over the same physical field |
+| `teacher.h5` | `raw` | Grayscale ZYX images aligned with the labels |
+
+## Compute edge evidence
+
+Run from the repository root in the training environment with a
+[full HQ-SAM checkpoint](../../sam-hq/README.md).
 
 ~~~bash
 python repro/graph_cut/prompt_graph_cut.py \
   --fragments outputs/post/fragments.h5 --feats outputs/teacher.h5 --feats-key features \
   --img outputs/teacher.h5 --img-key raw --checkpoint sam-hq/pretrained_checkpoint/sam_hq_vit_h.pth \
   --device auto --out-dir outputs/graph
+~~~
+
+The script interpolates features to the label grid and computes a mean
+feature vector per fragment. `node_feats.h5` uses the original IDs as
+dataset names. `edge_feats.json` uses `"u,v"` keys for cosine similarity
+and optional overlap measurements.
+
+By default, the script erodes each mask by one pixel. If a thin mask
+disappears, it uses the original. `--prompt-mode points` selects interior
+points by distance transform. `--no-prompt-iou` runs the cosine-only variant.
+
+For each edge, the script compares both predicted masks on the same target
+section. It weights their overlap by the product of prediction confidences.
+`n_sections` counts the sections contributing evidence.
+
+## Merge fragments
+
+Run one or both commands with the [native environment](../env/README.md#native-postprocessing).
+
+~~~bash
 ./repro/env/run_postprocess.sh repro/graph_cut/lmc_prompt.py \
   --fragments outputs/post/fragments.h5 --affs outputs/post/affinities.h5 \
   --edge-feats outputs/graph/edge_feats.json --out-dir outputs/prompt
@@ -17,43 +56,12 @@ python repro/graph_cut/prompt_graph_cut.py \
   --edge-feats outputs/graph/edge_feats.json --out-dir outputs/prompt
 ~~~
 
-The [postprocessing guide](../savem3/README.md#inference-and-postprocessing)
-explains where the fragment and affinity files come from. Keep their shape,
-coordinate system and fragment IDs aligned with the teacher features.
-For the encoder weights, see [HQ-SAM](../../sam-hq/README.md).
+- **Local multicut** writes `seg_lmc_prompt.hdf`. Higher similarity raises
+  the cost of cutting a contact. `--w-cos` and `--w-iou` default to 1.
+  `--w-ioa` and `--w-iob` default to 0. The graph contains local contacts only.
+- **WaterZ** writes `seg_waterz_iou_t<value>.hdf` per threshold. It boosts
+  directional affinities at the actual interface of the two fragments
+  and aggregates them using the median histogram quantile.
 
-## Interfaces and algorithm
-
-All steps must use the same globally identified `ZYX` fragment volume.
-Features have shape `32ZYX` and may have lower XY resolution but must cover the
-same ROI. Node means accumulate section by section and channel by channel,
-avoiding a whole-volume scan for every instance. Features are interpolated to the
-label grid; integer labels are never converted to floating point. The example
-reads one teacher H5 directly; standalone H5 files default to dataset `main`.
-
-Mask prompts are transformed through image resize/padding into `1×256×256`
-floating-point logits. Prediction uses the native `(masks, scores, logits)` result.
-`--prompt-mode points` selects DST points; default `mask` erodes by one pixel
-and falls back to the original mask if erosion removes a thin target.
-
-For each target section, seeds may originate in that section or an adjacent one.
-Both predictions for an edge are compared on the same target section and weighted
-by the product of prediction confidences. Image encoding occurs once per section;
-`n_sections` records the actual number of evidence sections.
-
-`edge_feats.json` uses `"u,v"` keys and contains cosine plus optional IoU/IoA/IoB.
-Dataset names in `node_feats.h5` are original fragment IDs. Without model weights,
-explicitly select `--no-prompt-iou` for a cosine-only ablation; missing weights are
-not silently treated as completed prompt inference.
-
-## Aggregation semantics
-
-Positive ELF costs penalize cutting an edge. High similarity therefore increases
-the cost. No extra lifted edges are currently added, so this local multicut is
-not a complete lifted-multicut experiment. `--w-cos` and `--w-iou` default to 1;
-IoA/IoB weights default to 0. These are tunable implementation parameters.
-
-WaterZ boosts only the directional affinity at actual u/v interfaces, not every
-channel throughout dilated regions. This is a voxel-interface approximation of
-edge-score modification, using the 50% histogram quantile. Select thresholds on
-an independent validation set. Reserve test labels for the final measurement.
+Tune thresholds on validation tissue. Use the [instance metrics](../evaluate/README.md)
+on an independent region for the final comparison.

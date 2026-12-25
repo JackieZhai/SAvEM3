@@ -1,88 +1,105 @@
-# Probe-EM scripts
+# Probe-EM command-line tools
 
-Run commands from the repository root after [installation](../INSTALL.md).
-[Fish-X LC-NE Test](../../docs/LC_NE_TEST.md) is the supplied demo dataset.
+Run from the repository root in the [viewer environment](../INSTALL.md).
+Use `python probe-em/scripts/<script>.py --help` for all options.
 
-Use [the model guide](../../models/README.md) to enable the SAEM² section
-presets in `demo_windows.py`. The [prediction CLI](../../docs/EMNEURON_INFERENCE.md)
-also accepts boxes and runs the SAvEM³ volume model.
+## Open a viewer
 
-## Entry points
-
-| Script | Purpose |
+| Script | Use it for |
 | --- | --- |
-| `demo_windows.py` | Fish-X LC-NE Test lc overview and three examples; full mode adds whole-volume raw and editable nuclei |
-| `demo.py` | Interactive prediction or trace review on a local cache |
-| `run_probe_em.py` | Seed-based fragment tracing from a JSON configuration |
-| `export_savem3.py` | H5 raw and instances to precomputed volumes and optional skeletons |
-| `evaluate_local_gt.py` | Bounded SAM2 evaluation against local neuron masks |
-| `evaluate_tracing.py` | Traced segment-set evaluation |
-| `verify_traces_neuroglancer.py` | Segment-set annotation and review |
-| `compare_alignment.py` | Local raw/ECC/SOFIMA geometry comparison |
-| `sofima_worker.py` | Isolated SOFIMA execution |
-| `export_sam2_onnx.py` | Export one or all three image encoders as FP32 or CPU INT8 for ONNX Runtime |
-| `benchmark_sam2_runtime.py` | Measure encoder and propagation performance |
+| [demo_windows.py](demo_windows.py) | [Fish-X LC-NE Test](../README_windows.md) or a custom manifest of precomputed volumes |
+| [demo.py](demo.py) | [One local cache](../README_interactive.md#standalone-session), optionally with a completed fragment trace |
+| [verify_traces_neuroglancer.py](verify_traces_neuroglancer.py) | Annotating the segment IDs that belong to a neuron |
 
-Use `python probe-em/scripts/SCRIPT.py --help` for complete arguments.
+The bundled demo includes the overview and three process windows. Add
+`--prepare-only` in place of `--open` to validate the input archives offline.
 
-## Fish-X LC-NE Test browser
-
-```bash
-python probe-em/scripts/demo_windows.py \
-  --dataset examples \
+~~~bash
+python probe-em/scripts/demo_windows.py --dataset examples \
   --output-dir .cache/fish-x-review --open
-```
+~~~
 
-This default option opens the bundled lc labels/meshes and `test_windows` boxes,
-with the three local examples in the selector. After
-[downloading and extracting the full dataset](../../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face),
-replace `--dataset examples` with `--dataset full --data-root /data/Fish-X-LC-NE-Test`
-to add whole-volume raw images and an editable nucleus view. `--prepare-only` prepares and
-checks data without a model or server. `--windows PATH` accepts a custom manifest.
-Fresh review directories load the bundled saved objects and points. Use
-`--no-starter-session` with a new output directory to start blank.
-`--dataset nuclei --data-root PATH` opens the 32 x 32 x 30 nm overview.
-Each center click starts background segmentation and mesh generation.
-The default is **MicroSAM2 Tiny**. Use `--model` or the
-[model selector](../README_windows.md#prediction-models) to change it.
-Automatic mode selects CUDA, Apple MPS or CPU. The [runtime guide](../docs/acceleration.md)
-covers ONNX export, CPU INT8 and benchmarks on a bundled example.
-`--nuclei-workers` limits concurrent predictions (default 2, range 1–8).
-`--no-nuclei-auto-run` lets you place multiple centers before pressing **V**.
-See the [nucleus guide](../README_nuclei.md).
-See the
-[window guide](../README_windows.md) and [interactive controls](../README_interactive.md).
+## Export a segmented volume
 
-## Meshes
+[export_savem3.py](export_savem3.py) converts a grayscale uint8 volume and
+nonnegative instance IDs from ZYX arrays to XYZ precomputed volumes.
+Supply the actual XYZ resolution in nanometers and absolute XYZ voxel offset.
+The arrays must share a grid. HDF5 keys default to `main`. For an aligned
+teacher bundle use `--raw-key raw`.
 
-Meshes use a near-isotropic grid selected from the source resolution. For
-8 x 8 x 30 nm data, the mesh grid is 32 x 32 x 30 nm. The viewer's raw and
-label slices retain their source resolution and coordinate origin.
-
-`demo.py --no-mesh-isotropic` uses native-grid meshing. `--mesh-target-nm 64`
-sets a different target. Small labels lost during sampling fall back to native
-meshing; fine branches may still be simplified. The geometry cache includes
-label content, sampling, and alignment settings. Dataset overview meshes are
-served from their precomputed volume.
-
-## Local realignment
-
-`demo.py --align-field field.npz` loads a saved field. Otherwise the viewer
-estimates a bounded ECC field. `--align-motion` selects translation, euclidean,
-or affine motion; `--align-backend sofima` uses the optional elastic worker.
-`--no-align-z` disables local realignment. See the
-[alignment guide](../docs/alignment.md) for controls and coordinate behavior.
-
-## Export model results
-
-```bash
+~~~bash
 python probe-em/scripts/export_savem3.py \
-  --raw raw.h5 --seg instances.h5 --resolution 8 8 30 --offset 0 0 0 \
-  --output /data/exported-roi --skeletonize --seed 1 \
+  --raw raw.h5 --seg instances.hdf --resolution 8 8 30 --offset 0 0 0 \
+  --output .cache/exported-roi --skeletonize --seed 1 \
   --checkpoint /models/sam2_checkpoint.pt --model-config sam2_hiera_t.yaml
-```
+~~~
 
-Inputs are ZYX arrays with matching shapes. Supply the actual resolution and
-absolute voxel offset. The exporter writes raw and segmentation precomputed
-volumes, optional skeletons, and a tracing configuration. Review model paths
-and budgets before starting a trace. It requires a new output directory.
+The output contains `raw/`, `seg/` and `manifest.json`. With
+`--skeletonize` it includes skeletons and `traced_skeletons.json`.
+Choose a real foreground ID with a skeleton. Supplying the checkpoint
+and seed also writes `trace_config.json` for a bounded run.
+
+## Cache precomputed regions
+
+Use [cache_regions.py](cache_regions.py) when the raw and segmented data are
+already in CloudVolume. Supply local paths or URIs for single-channel mip-0
+volumes. In `regions.json`, list nonoverlapping regions in absolute XYZ voxels.
+
+~~~json
+[
+  {"name": "branch", "offset": [512, 512, 64], "shape": [512, 512, 63]}
+]
+~~~
+
+~~~bash
+python probe-em/scripts/cache_regions.py --raw-path /data/raw \
+  --seg-path /data/seg --regions regions.json --output-dir .cache/regions
+~~~
+
+Use a unique directory name per region and at most 128 million voxels per
+region. The tool writes `<name>/cache/`, a local alignment field and
+`region.json` with source coordinates, checksums and a suggested seed.
+It favors central, uncut skeletons with interior endpoints. If the region has
+no suitable seed, choose a larger or differently placed crop and a fresh
+output directory. Reruns verify completed caches before reuse.
+
+## Review a fragment trace
+
+[run_probe_em.py](run_probe_em.py) follows neighboring segments from a
+seed ID. See [configuration](../configs/README.md) for the input paths,
+limits and resume behavior.
+
+~~~bash
+python probe-em/scripts/run_probe_em.py --config .cache/exported-roi/trace_config.json
+python probe-em/scripts/snapshot_trace.py \
+  --source .cache/exported-roi/trace_results/1_results_sam \
+  --output-dir .cache/trace-review
+~~~
+
+After the worker stops, [snapshot_trace.py](snapshot_trace.py) copies the
+last error-free checkpoint to a new directory. It reports accepted IDs,
+pending work and uncertain candidates in `review.json`. Add `--check-topology`
+to recheck candidates using the source segmentation. Resume from the
+original run directory.
+
+After [annotating the reference IDs](../configs/README.md#configure-segment-review),
+use [evaluate_tracing.py](evaluate_tracing.py) for a segment-set report.
+
+~~~bash
+python probe-em/scripts/evaluate_tracing.py --seg-path .cache/exported-roi/seg \
+  --gt-folder gt_labels --results-dir .cache/exported-roi/trace_results \
+  --suffix sam --output-dir .cache/trace-metrics
+~~~
+
+## Compare methods and runtimes
+
+| Tool | Measurement |
+| --- | --- |
+| [evaluate_local_gt.py](evaluate_local_gt.py) | [Mask Dice, IoU, precision and recall](../docs/local-ground-truth.md) against local instance labels |
+| [compare_alignment.py](compare_alignment.py) | [Registration comparison](../docs/sofima.md) on pixels shared by the unregistered, ECC and SOFIMA views |
+| [sofima_worker.py](sofima_worker.py) | Isolated worker launched by the [SOFIMA adapter](../probe_em/sofima_registration.py) |
+| [export_sam2_onnx.py](export_sam2_onnx.py) | [FP32 or CPU INT8 encoder export](../docs/acceleration.md#export-onnx-encoders) |
+| [benchmark_sam2_runtime.py](benchmark_sam2_runtime.py) | Encoder timing, propagation timing and prediction agreement on a fixed crop |
+
+For coordinate conventions, mesh sampling and session state, see the
+[Python module guide](../probe_em/README.md).

@@ -1,53 +1,48 @@
-# EMNeuron and zebrafish models
+# SAEM² and SAvEM³ checkpoints
 
-[Run the examples](../docs/EMNEURON_INFERENCE.md) · [File manifest](manifest.json) · [Citations](../CITATIONS.bib)
+[Command-line examples](../docs/EMNEURON_INFERENCE.md) · [Neuroglancer setup](../probe-em/README_windows.md#local-saem2-section-models) · [File manifest](manifest.json) · [Evaluation](#evaluation)
 
 ## Choose a model
 
-| Input and task | Filename | CLI selection | Output |
-| --- | --- | --- | --- |
-| General EMNeuron section | `saem2-j4.pth` | `--preset recommended` | Prompted mask |
-| Fish-X LC profile, one click or a box | `saem2-p2.pth` | `--preset profile` | Wider neuron outline |
-| Native MiRA-ZF outline | `saem2-zf2.pth` | `--preset specialist` | Prompted mask |
-| Zebrafish correction session | `saem2-c1.pth` with ZF2 | `--preset signed` | Mask from all current points |
-| Grayscale EM volume | `savem3-emneuron.pt` | `distill.py infer --models` | 3D membrane probabilities |
+For a single section, choose a decoder that matches the outline you want.
+All four SAEM² decoders share the HQ-SAM ViT-H encoder. The SAvEM³ student
+takes a raw volume directly.
 
-For [3D neuron segmentation](../docs/EMNEURON_INFERENCE.md#volume), run
-watershed and fragment merging on the SAvEM³ membrane probabilities.
-The 3D Dice scores below evaluate the membrane map before this step.
+| Task | Required model files | CLI selection |
+| --- | --- | --- |
+| General EMNeuron profile | `saem2-j4.pth` | `--preset recommended` |
+| Fish-X LC profile from a point or box | `saem2-p2.pth` | `--preset profile` |
+| Native MiRA-ZF outline | `saem2-zf2.pth` | `--preset specialist` |
+| Zebrafish profile with corrections | `saem2-zf2.pth` and `saem2-c1.pth` | `--preset signed` |
+| Membrane probabilities across a volume | `savem3-emneuron.pt` | `distill.py infer --models DIR` |
 
-Start with **signed** if you expect to correct a mask. ZF2 handles one positive
-point or a box. The second point activates C1 even when both points are positive.
-Give C1 all the points on the section. P2 targets wider profiles and works best
-with a single prompt.
+Use **profile** for the wider LC outlines in the Fish-X demo. Use **signed**
+to refine an outline with multiple clicks. ZF2 handles the first positive
+point or a box. A second point activates C1 even if both points are positive.
+Pass the complete set of points each time you [update the mask](../docs/EMNEURON_INFERENCE.md#corrections).
+
+For [3D neuron segmentation](../docs/EMNEURON_INFERENCE.md#volume), follow
+membrane prediction with watershed and fragment merging. The 3D Dice scores
+below measure membrane quality before instance segmentation.
 
 ## Installation
 
-Use either of the following local layouts. Run commands from the
-**SAvEM3 repository root**. The verifier checks each file against the
-SHA-256 digests in this checkout's [manifest](manifest.json).
+The checkout contains the [expected filenames and SHA-256 digests](manifest.json).
+Keep weights outside the repository. The command-line examples use
+`--models ../SAvEM3-models` and the viewer uses `--emneuron-dir ../SAvEM3-models`.
 
-If you already have the combined `EMNeuron-Recommended` kit, point the
-loader to the extracted folder containing `emneuron_runs/`. The same
-folder works with `--models` and the viewer's `--emneuron-dir`.
+### Standalone model directory
 
-~~~bash
-python -m repro.emneuron.weights ../EMNeuron-Recommended --encoder
-~~~
-
-For a standalone `SAvEM3-models.zip` archive, extract it beside the
-checkout. The five files sit directly inside `SAvEM3-models/`.
-Check [Releases](https://github.com/JackieZhai/SAvEM3/releases) for
-published archives.
+If you have `SAvEM3-models.zip`, extract it beside the checkout. The five
+files listed above belong directly in `SAvEM3-models/`. Run from the repository root.
 
 ~~~bash
 python -m zipfile -e ../SAvEM3-models.zip ..
 python -m repro.emneuron.weights ../SAvEM3-models
 ~~~
 
-For 2D prediction, place the [full ViT-H HQ-SAM file](https://huggingface.co/lkeab/hq-sam/blob/09b02a333b37772133eff3997bdba997867374b7/sam_hq_vit_h.pth)
-beside the five files. It is a separate 2.57 GB download. If you already have
-`sam_hq_vit_h.pth`, use that copy and run the second command to verify it.
+For SAEM², place the [full ViT-H checkpoint](https://huggingface.co/lkeab/hq-sam/blob/09b02a333b37772133eff3997bdba997867374b7/sam_hq_vit_h.pth)
+beside the decoders. Skip the 2.57 GB download if you already have this file.
 
 ~~~bash
 curl -fL --retry 3 -o ../SAvEM3-models/sam_hq_vit_h.pth \
@@ -55,11 +50,20 @@ curl -fL --retry 3 -o ../SAvEM3-models/sam_hq_vit_h.pth \
 python -m repro.emneuron.weights ../SAvEM3-models --encoder
 ~~~
 
-SAvEM³ requires only `savem3-emneuron.pt`. For a partial installation, prediction
-verifies the files it uses. The viewer offers only presets whose required files
-are present. Keep the directory outside Git and install the
-[inference dependencies](../docs/EMNEURON_INFERENCE.md#environment) or
-[viewer dependencies](../probe-em/INSTALL.md#optional-saem2-section-models).
+### Combined kit or partial installation
+
+For `EMNeuron-Recommended`, supply the directory containing `emneuron_runs/`
+to either interface. Keep the kit's internal layout intact.
+
+~~~bash
+python -m repro.emneuron.weights ../EMNeuron-Recommended --encoder
+~~~
+
+The verifier checks **all five** model files and optionally the encoder.
+For a partial installation, go directly to [inference](../docs/EMNEURON_INFERENCE.md#environment).
+Each predictor checks the files it uses. The [viewer](../probe-em/INSTALL.md#optional-saem2-section-models)
+offers only presets with all required files. Inspecting the bundled Fish-X
+traces requires no model files.
 
 ## Evaluation
 
