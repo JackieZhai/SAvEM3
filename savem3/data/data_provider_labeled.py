@@ -25,7 +25,6 @@ from utils.seg_util import genSegMalis
 from utils.utils import center_crop
 from data.data_segmentation import seg_widen_border, weight_binary_ratio
 from data.data_affinity import seg_to_aff
-# from utils.affinity_official import seg2affs
 from utils.affinity_ours import gen_affs_mutex_3d
 
 from utils.augmentation import IntensityAugment
@@ -393,8 +392,6 @@ class Train2(Dataset):
             lb = lb[self.net_padding[0]:-self.net_padding[0], \
                     self.net_padding[1]:-self.net_padding[1], \
                     self.net_padding[2]:-self.net_padding[2]]
-        # lb = genSegMalis(lb, 1)
-        # lb_affs = seg_to_affgraph(lb, mknhood3d(1), pad='replicate').astype(np.float32)
         if self.shift_channels is None:
             if self.output_nc == 3:
                 lb_affs = seg_to_aff(lb).astype(np.float32)
@@ -415,14 +412,6 @@ class Train2(Dataset):
         else:
             lb_affs = gen_affs_mutex_3d(lb, shift=self.shift_channels,
                                         padding=True, background=True)
-        # lb = lb.astype(np.uint64)
-        # lb_affs = seg2affs(lb, offsets=[[-1, 0, 0], [0, -1, 0], [0, 0, -1]],
-        # 				retain_mask=False,
-        # 				ignore_label=0,
-        # 				retain_segmentation=False,
-        # 				segmentation_to_binary=False,
-        # 				map_to_foreground=True,
-        # 				learn_ignore_transitions=False)
         if self.if_aff_ema or self.if_aff:
             lb_affs_x4 = seg_to_aff(label_x4).astype(np.float32)
             lb_affs_x16 = seg_to_aff(label_x16).astype(np.float32)
@@ -431,10 +420,7 @@ class Train2(Dataset):
             assert embed.shape[2] == lb_affs_x16.shape[2]
             assert embed.shape[3] == lb_affs_x16.shape[3]
 
-        # generate weights map for affinity
-        # weight_factor = np.sum(lb_affs) / np.size(lb_affs)
-        # weight_factor = np.clip(weight_factor, 1e-3, 1)
-        # weightmap = lb_affs * (1 - weight_factor) / weight_factor + (1 - lb_affs)
+        # Compute weights for the affinity loss.
         def _weightmap_direct_downsample(weightmap):
             weightmap_x4 = np.zeros((weightmap.shape[0], weightmap.shape[1], weightmap.shape[2]//2, weightmap.shape[3]//2), dtype=weightmap.dtype)
             for c in range(weightmap.shape[0]):
@@ -484,11 +470,8 @@ class Train2(Dataset):
                 ema_imgs, rule = self.ema_flip(ema_imgs)
             else:
                 rule = np.asarray([0,0,0], dtype=np.float32)
-        
-        # Norm images
-        # if self.if_norm_images:
-        # 	imgs = (imgs - 0.5) / 0.5
-        # extend dimension
+
+        # Add a channel axis.
         imgs = imgs[np.newaxis, ...]
         imgs = np.ascontiguousarray(imgs, dtype=np.float32)
         lb_affs = np.ascontiguousarray(lb_affs, dtype=np.float32)
@@ -509,7 +492,6 @@ class Train2(Dataset):
                 lb_affs_x16 = np.ascontiguousarray(lb_affs_x16, dtype=np.float32)
                 return imgs, lb_affs, feat, embed, lb_affs_x4, lb_affs_x16, weightmap, weightmap_x4, weightmap_x16
             elif self.if_discriminative:
-                # lb = lb.astype(np.int32)
                 lb_x4 = label_x4.astype(np.int32)
                 lb_x16 = label_x16.astype(np.int32)
                 return imgs, lb_x4, lb_x16, lb_affs, feat, embed, weightmap, weightmap_x4, weightmap_x16
@@ -823,8 +805,6 @@ class Train(Dataset):
             lb = lb[self.net_padding[0]:-self.net_padding[0], \
                     self.net_padding[1]:-self.net_padding[1], \
                     self.net_padding[2]:-self.net_padding[2]]
-        # lb = genSegMalis(lb, 1)
-        # lb_affs = seg_to_affgraph(lb, mknhood3d(1), pad='replicate').astype(np.float32)
         if self.shift_channels is None:
             if self.output_nc == 3:
                 lb_affs = seg_to_aff(lb).astype(np.float32)
@@ -845,19 +825,8 @@ class Train(Dataset):
         else:
             lb_affs = gen_affs_mutex_3d(lb, shift=self.shift_channels,
                                         padding=True, background=True)
-        # lb = lb.astype(np.uint64)
-        # lb_affs = seg2affs(lb, offsets=[[-1, 0, 0], [0, -1, 0], [0, 0, -1]],
-        # 				retain_mask=False,
-        # 				ignore_label=0,
-        # 				retain_segmentation=False,
-        # 				segmentation_to_binary=False,
-        # 				map_to_foreground=True,
-        # 				learn_ignore_transitions=False)
 
-        # generate weights map for affinity
-        # weight_factor = np.sum(lb_affs) / np.size(lb_affs)
-        # weight_factor = np.clip(weight_factor, 1e-3, 1)
-        # weightmap = lb_affs * (1 - weight_factor) / weight_factor + (1 - lb_affs)
+        # Compute weights for the affinity loss.
         if self.separate_weight:
             weightmap = np.zeros_like(lb_affs)
             for i in range(lb_affs.shape[0]):
@@ -865,10 +834,7 @@ class Train(Dataset):
         else:
             weightmap = weight_binary_ratio(lb_affs)
 
-        # Norm images
-        # if self.if_norm_images:
-        # 	imgs = (imgs - 0.5) / 0.5
-        # extend dimension
+        # Add a channel axis.
         imgs = imgs[np.newaxis, ...]
         imgs = np.ascontiguousarray(imgs, dtype=np.float32)
         lb_affs = np.ascontiguousarray(lb_affs, dtype=np.float32)
@@ -945,7 +911,6 @@ def collate_fn(batchs):
 
 class Provider(object):
     def __init__(self, stage, cfg):
-            #patch_size, batch_size, num_workers, is_cuda=True):
         self.stage = stage
         if self.stage == 'train':
             self.data = Train(cfg)
@@ -956,7 +921,6 @@ class Provider(object):
             self.batch_size = cfg.TRAIN.batch_size
             self.num_workers = cfg.TRAIN.num_workers
         elif self.stage == 'valid':
-            # return valid(folder_name, kwargs['data_list'])
             pass
         else:
             raise AttributeError('Stage must be train/valid')

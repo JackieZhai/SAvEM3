@@ -36,7 +36,6 @@ def produce_simple_aug(data, rule):
         data = data.transpose(0, 2, 1)
     return data
 
-########################################################################
 def create_identity_transformation(shape, subsample=1):
     dims = len(shape)
     subsample_shape = tuple(max(1, int(s/subsample)) for s in shape)
@@ -134,16 +133,6 @@ def random_offset(max_misalign):
 def misalign(transformation, prob_slip, prob_shift, max_misalign):
     num_sections = transformation[0].shape[0]
     shifts = [Coordinate((0, 0, 0))]*num_sections
-    # orginal
-    # for z in range(num_sections):
-    #     r = random.random()
-    #     if r <= prob_slip:
-    #         shifts[z] = random_offset(max_misalign)
-    #     elif r <= prob_slip + prob_shift:
-    #         offset = random_offset(max_misalign)
-    #         for zp in range(z, num_sections):
-    #             shifts[zp] += offset
-    
     # written by Wei Huang
     if random.random() > 0.5:
         # slip type
@@ -177,8 +166,6 @@ def apply_transformation(image,
                             order=order,
                             mode='constant',
                             cval=outside_value)
-
-########################################################################
 
 
 class SimpleAugment(object):
@@ -370,18 +357,6 @@ class ElasticAugment(object):
                 self.jitter_sigma,
                 subsample=self.subsample)
 
-        # rotation = random.random()*self.rotation_max_amount + self.rotation_start
-        # if rotation != 0:
-        #     transformation += create_rotation_transformation(
-        #         target_shape,
-        #         rotation,
-        #         subsample=self.subsample)
-
-        # if self.subsample > 1:
-        #     transformation = upscale_transformation(
-        #         transformation,
-        #         tuple(target_shape))
-
         if self.prob_slip + self.prob_shift > 0 and np.random.rand() < self.ratio:
             misalign(transformation, self.prob_slip,
                      self.prob_shift, self.max_misalign)
@@ -414,8 +389,6 @@ class ElasticAugment(object):
                                          interpolate=False,
                                          outside_value=0,  # mask.dtype.type(-1)
                                          output=np.zeros(mask.shape, dtype=np.uint16))  # dtype=np.float32
-        # seg_transform[seg_transform < 0] = 0
-        # seg_transform[seg_transform > 60000] = 0
         if self.padding is not None and self.padding != 0:
             img_transform = img_transform[:, self.padding:-self.padding, self.padding:-self.padding]
             seg_transform = seg_transform[:, self.padding:-self.padding, self.padding:-self.padding]
@@ -613,18 +586,6 @@ def elastic_deform_3d_cuda(image_in,
         random_state = np.random.RandomState(None)
     
     shape = image_in.shape
-    
-    #rdx = torch.Tensor(random_state.rand(*shape) * 2 - 1).unsqueeze(0).unsqueeze(0).to(self.device)
-    #rdy = torch.Tensor(random_state.rand(*shape) * 2 - 1).unsqueeze(0).unsqueeze(0).to(self.device)
-    #rdz = torch.Tensor(random_state.rand(*shape) * 2 - 1).unsqueeze(0).unsqueeze(0).to(self.device)
-    #dx = self.gaussian_filter(rdx) * alpha
-    #dy = self.gaussian_filter(rdy) * alpha
-    #dz = self.gaussian_filter(rdz) * alpha
-    
-    #dx = np.squeeze(dx.data.cpu().numpy())
-    #dy = np.squeeze(dy.data.cpu().numpy())
-    #dz = np.squeeze(dz.data.cpu().numpy())
-    
     dx = gaussian_filter((random_state.rand(*shape) * 2 - 1), sigma, order=0, mode='constant', cval=0) * alpha
     dy = gaussian_filter((random_state.rand(*shape) * 2 - 1), sigma, order=0, mode='constant', cval=0) * alpha
     dz = gaussian_filter((random_state.rand(*shape) * 2 - 1), sigma, order=0, mode='constant', cval=0) * alpha
@@ -637,11 +598,6 @@ def elastic_deform_3d_cuda(image_in,
     gx = 2.0*def_grid_x/(shape[2]-1)-1.
     gy = 2.0*def_grid_y/(shape[1]-1)-1.
     gz = 2.0*def_grid_z/(shape[0]-1)-1.
-    
-    #indices = np.reshape(def_grid_y, (-1, 1)), np.reshape(def_grid_x, (-1, 1)), np.reshape(def_grid_z, (-1, 1))
-    #out = map_coordinates(image_in, indices, order=1).reshape(shape)
-    
-    # torch_grid = torch.Tensor(np.stack((gx,gy,gz),3)).unsqueeze(0).to(device)
     torch_grid = torch.Tensor(np.stack((gz,gx,gy),3)).unsqueeze(0).to(device)
     torch_im = torch.Tensor(np.expand_dims(np.expand_dims(image_in, axis=0), axis=0).copy()).to(device)
     torch_lb = torch.Tensor(np.expand_dims(label_in, axis=0).copy()).to(device)

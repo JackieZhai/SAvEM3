@@ -79,7 +79,6 @@ def gen_seeds_2(labels, affs_xy, min_size=10):
 
     distance = mahotas.distance(boundary<0.5)
     seeds = np.zeros_like(labels)
-    # ite = 1
     for label in np.unique(labels):
         if label == 0:
             continue
@@ -88,7 +87,6 @@ def gen_seeds_2(labels, affs_xy, min_size=10):
         temp_dis = np.multiply(distance, label_mask)
         max_where = np.where(temp_dis == np.max(temp_dis))
         seeds[max_where[0][0], max_where[1][0]] = label
-        # ite += 1
     return seeds
 
 
@@ -275,7 +273,6 @@ def draw_fragments_seeds(out_path, k, pred, pred_seed, gt, gt_seed, f_txt, raw=N
         if gt_seed is not None:
             plt.scatter(gt_seeds_listy, gt_seeds_listx, c='k', marker='.')
         plt.axis('off')
-        # plt.show()
         plt.savefig(os.path.join(out_path, str(k).zfill(4)+'.png'), bbox_inches = 'tight')
     else:
         plt.figure(figsize=(20,20),dpi=100)
@@ -289,7 +286,6 @@ def draw_fragments_seeds(out_path, k, pred, pred_seed, gt, gt_seed, f_txt, raw=N
         if gt_seed is not None:
             plt.scatter(gt_seeds_listy, gt_seeds_listx, c='b')
         plt.axis('off')
-        # plt.show()
         plt.savefig(os.path.join(out_path, str(k).zfill(4)+'.png'), bbox_inches = 'tight')
     plt.close('all')
 

@@ -74,7 +74,7 @@ def main(train_datasets, valid_datasets, args):
     np.random.seed(seed)
     random.seed(seed)
 
-    ### --- Step 1: Train or Valid dataset ---
+    # Prepare the training and validation data.
     if not args.eval:
         print("--- create training dataloader ---")
         train_im_gt_list = get_im_gt_name_dict(train_datasets, flag="train")
@@ -93,14 +93,13 @@ def main(train_datasets, valid_datasets, args):
                                                           training=False)
     print(len(valid_dataloaders), " valid dataloaders created")
 
-    # len(valid_dataloaders) * args.batch_size_valid ~~ len(valid_im_gt_list)
     sam = sam_model_registry_fast_fine[args.model_type](checkpoint=args.checkpoint)
     _ = sam.to(device=args.device)
     try:
         sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
     except:
         sam = nn.DataParallel(sam, device_ids=[args.gpu])
-    ### --- Step 3: Train or Evaluate ---
+    # Run training or evaluation.
     if not args.eval:
         print("--- define optimizer ---")
         optimizer = optim.Adam(sam.module.mask_decoder.parameters(), lr=args.learning_rate, betas=(0.9, 0.999), eps=1e-08, weight_decay=0)
@@ -109,8 +108,6 @@ def main(train_datasets, valid_datasets, args):
 
         train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_scheduler)
     else:
-        # sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
-
         if args.restore_model:
             print("restore model from:", args.restore_model)
             if torch.cuda.is_available():
@@ -131,20 +128,12 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
     for epoch in range(epoch_start,epoch_num):
         print("epoch:   ",epoch, "  learning rate:  ", optimizer.param_groups[0]["lr"])
         metric_logger = misc.MetricLogger(delimiter="  ")
-        # train_dataloaders.batch_sampler.sampler.set_epoch(epoch)
         try:
             train_dataloaders.batch_sampler.sampler.set_epoch(epoch)
         except:
             pass
-            # shuffled_indices = torch.randperm(len(gos_dataset))
-            # new_sampler = RandomSampler(shuffled_indices)
-            # dataloader = DataLoader(gos_dataset, batch_size=batch_size, sampler=new_sampler)
         for data in metric_logger.log_every(train_dataloaders,1000):
             gt_c, mem_c, embed_c, embed0_c = data['gt_c'], data['mem_c'], data['embed_c'], data['embed0_c']
-
-            # from skimage import io
-            # sample_id = 1
-            # #####
 
             if torch.cuda.is_available():
                 gt_c = gt_c.cuda()
@@ -152,13 +141,13 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
                 embed_c = embed_c.cuda()
                 embed0_c = embed0_c.cuda()
 
-            # input prompt
+            # Select the prompt type for each example.
             input_keys = ['box','point','noise_mask']
             labels_box = misc.masks_to_boxes(gt_c[:,0,:,:])
             try:
                 labels_points = misc.masks_sample_points(gt_c[:,0,:,:])
             except:
-                # less than 10 points
+                # Skip point prompts if sampling fails.
                 input_keys = ['box','noise_mask']
             labels_256 = F.interpolate(gt_c, size=(256, 256), mode='bilinear')
             labels_noisemask = misc.masks_noise(labels_256)
@@ -209,7 +198,6 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
                     input_size=image_record["original_size"],
                     original_size=image_record["original_size"],
                 )
-                # masks = masks > sam.module.mask_threshold
                 mask_outputs.append(masks)
             masks_hq = torch.cat(mask_outputs, 0)
 
@@ -249,7 +237,7 @@ def train(args, sam, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
     # Finish training
     print("Training Reaches The Maximum Epoch Number")
 
-    # merge sam and fine_mask_decoder
+    # Combine the SAM weights and the fine-tuned mask decoder.
     if misc.is_main_process():
         sam_ckpt = torch.load(args.checkpoint)
         fine_mask_decoder = torch.load(args.output + model_name)
@@ -339,7 +327,6 @@ def evaluate(args, sam, valid_dataloaders, visualize=False):
                         input_size=image_record["original_size"],
                         original_size=image_record["original_size"],
                     )
-                    # masks = masks > sam.module.mask_threshold
                     mask_outputs.append(masks)
             masks_hq = torch.cat(mask_outputs, 0)
 
@@ -352,7 +339,7 @@ def evaluate(args, sam, valid_dataloaders, visualize=False):
 
 
         print('============================')
-        # gather the stats from all processes
+        # Collect metrics from all processes.
         metric_logger.synchronize_between_processes()
         print("Averaged stats:", metric_logger)
         resstat = {k: meter.global_avg for k, meter in metric_logger.meters.items() if meter.count > 0}

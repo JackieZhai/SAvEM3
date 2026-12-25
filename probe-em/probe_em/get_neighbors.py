@@ -10,32 +10,23 @@ import csv
 
 @jit(nopython=True)
 def traverse_local_block_xyz(segmentation, center_local, vector, resolution, target_label, max_dist_nm):
-    
     res_x, res_y, res_z = resolution
     x_dim, y_dim, z_dim = segmentation.shape
     cx, cy, cz = center_local
 
-    
     x_rad = int(max_dist_nm / res_x) + 1
     y_rad = int(max_dist_nm / res_y) + 1
     z_rad = int(max_dist_nm / res_z) + 1
 
-    
-    # cos_theta_threshold = 0.94
-    # cos_theta_threshold = 0.70
-    # cos_theta_threshold = 0.50
-    # cos_theta_threshold = 0.0
     cos_theta_threshold = -2
 
-    
     # Key: Label ID (int64)
-    
+
     stats = Dict.empty(
         key_type=types.uint64,
         value_type=types.float64[:]
     )
 
-    
     x_min = max(0, cx - x_rad)
     x_max = min(x_dim, cx + x_rad + 1)
     y_min = max(0, cy - y_rad)
@@ -46,14 +37,11 @@ def traverse_local_block_xyz(segmentation, center_local, vector, resolution, tar
     for ix in range(x_min, x_max):
         for iy in range(y_min, y_max):
             for iz in range(z_min, z_max):
-
                 neighbor_label = segmentation[ix, iy, iz]
 
-                
                 if neighbor_label == 0 or neighbor_label == target_label:
                     continue
 
-                
                 dx = (ix - cx) * res_x
                 dy = (iy - cy) * res_y
                 dz = (iz - cz) * res_z
@@ -61,32 +49,27 @@ def traverse_local_block_xyz(segmentation, center_local, vector, resolution, tar
 
                 if dist > max_dist_nm: continue
 
-                
                 if dist > 0:
-                    
                     dot = vector[0] * (dx / dist) + vector[1] * (dy / dist) + vector[2] * (dz / dist)
                     if dot < cos_theta_threshold: continue
 
-                
                 is_touching = False
 
-                
                 if ix > 0 and segmentation[ix - 1, iy, iz] == target_label:
                     is_touching = True
                 elif ix < x_dim - 1 and segmentation[ix + 1, iy, iz] == target_label:
                     is_touching = True
-                
+
                 elif iy > 0 and segmentation[ix, iy - 1, iz] == target_label:
                     is_touching = True
                 elif iy < y_dim - 1 and segmentation[ix, iy + 1, iz] == target_label:
                     is_touching = True
-                
+
                 elif iz > 0 and segmentation[ix, iy, iz - 1] == target_label:
                     is_touching = True
                 elif iz < z_dim - 1 and segmentation[ix, iy, iz + 1] == target_label:
                     is_touching = True
 
-                
                 # HSS must also propose spatially close fragments across a gap;
                 # restricting candidates to touching labels prevents ASP recovery.
                 if is_touching or dist <= max_dist_nm:
@@ -106,20 +89,13 @@ def traverse_local_block_xyz(segmentation, center_local, vector, resolution, tar
     return stats
 
 
-# ==========================================
-
-# ==========================================
 def process_single_endpoint_xyz(vol, endpoint_vox_xyz, vector_xyz, target_id, endpoint_id, search_dist_nm=500):
-    
     res_xyz = np.array(vol.resolution)
 
-    
     padding_vox = (search_dist_nm / res_xyz).astype(int) + 2
 
-    
     center = np.round(endpoint_vox_xyz).astype(int)
 
-    
     vol_size = vol.bounds.maxpt  
     start = np.maximum(center - padding_vox, vol.bounds.minpt)
     end = np.minimum(center + padding_vox + 1, vol_size)
@@ -127,21 +103,15 @@ def process_single_endpoint_xyz(vol, endpoint_vox_xyz, vector_xyz, target_id, en
         return []
 
     try:
-        
-        # vol[x_start:x_end, y_start:y_end, z_start:z_end]
         cutout = vol[start[0]:end[0], start[1]:end[1], start[2]:end[2]]
 
-
-        # cutout = np.array(cutout).squeeze()
         cutout = np.asarray(cutout)[..., 0]
 
         if cutout.ndim != 3:
             return []
 
-        
         center_local = center - start
 
-        
         stats = traverse_local_block_xyz(
             cutout,
             center_local,  # (cx, cy, cz)
@@ -151,11 +121,9 @@ def process_single_endpoint_xyz(vol, endpoint_vox_xyz, vector_xyz, target_id, en
             search_dist_nm
         )
 
-        
         results = []
         for label, arr in stats.items():
             count = arr[3]
-
 
             global_x, global_y, global_z = arr[4:7] + start
 
@@ -185,18 +153,14 @@ def save_connections_to_csv(connections, filename):
 
     print(f"Saving {len(connections)} connections to {filename} ...")
 
-    
     headers = ['target_id', 'neighbor_id', 'contact_x', 'contact_y', 'contact_z',
                'endpoint_id', 'distance_nm', 'endpoint_x', 'endpoint_y', 'endpoint_z']
 
-    
     with open(filename, mode='w', newline='', encoding='utf-8') as f:
         writer = csv.writer(f)
 
-        
         writer.writerow(headers)
 
-        
         for conn in connections:
             writer.writerow([
                 conn['target_id'],
@@ -212,22 +176,17 @@ def save_connections_to_csv(connections, filename):
 
 
 def evaluate_performance(ans_list, connections):
-    
     predicted_ids = set()
     for conn in connections:
         predicted_ids.add(conn['neighbor_id'])
 
-    
     ground_truth = set(ans_list)
 
-    
     matched = ground_truth.intersection(predicted_ids)
     missed = ground_truth - predicted_ids
 
-    
     score = (len(matched) / len(ground_truth)) * 100.0
 
-    
     print("-" * 40)
     print(f"Matched IDs  : {sorted(list(matched))} (Count: {len(matched)})")
     print(f"Missed IDs   : {sorted(list(missed))} (Count: {len(missed)})")
@@ -238,9 +197,6 @@ def evaluate_performance(ans_list, connections):
     return score
 
 
-# ==========================================
-
-# ==========================================
 def find_neighbors(cloud_path, target_id, endpoints_xyz, vectors_xyz, skel_resolution_xyz,
                    max_workers=8, z_field=None):
     """Find geometric neighbors near the skeleton endpoints.
@@ -272,7 +228,6 @@ def find_neighbors(cloud_path, target_id, endpoints_xyz, vectors_xyz, skel_resol
 
     all_connections = []
 
-    
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = []
         for i in range(len(endpoints_mip0)):
@@ -289,7 +244,6 @@ def find_neighbors(cloud_path, target_id, endpoints_xyz, vectors_xyz, skel_resol
         for i, f in enumerate(futures):
             res = f.result()
             if res:
-                # print(f"  [Endpoint {i}] Found {len(res)} neighbors: {[r['neighbor_id'] for r in res]}")
                 all_connections.extend(res)
 
     return all_connections

@@ -162,7 +162,6 @@ def resume_params(cfg, model, optimizer, resume):
         if os.path.isfile(model_path):
             checkpoint = torch.load(model_path)
             model.load_state_dict(checkpoint['model_weights'])
-            # optimizer.load_state_dict(checkpoint['optimizer_weights'])
         else:
             raise AttributeError('No checkpoint found at %s' % model_path)
         print('Done (time: %.2fs)' % (time.time() - t1))
@@ -234,9 +233,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
         optimizer.zero_grad()
         if 'triplet' in cfg.MODEL.model_type:
             pred, pred_feat, pred_embed = model(inputs)
-            # print('pred:', pred.shape, 'target:', target.shape, 'weightmap:', weightmap.shape)
-            # print('pred_feat:', pred_feat.shape, 'target_feat:', target_feat.shape, 'weightmap_x4:', weightmap_x4.shape)
-            # print('pred_embed:', pred_embed.shape, 'target_embed:', target_embed.shape, 'weightmap_x16:', weightmap_x16.shape)
             loss = criterion(pred, target, weightmap)
             if cfg.MODEL.model_type in ['superhuman_devo-t3_triplet-MSE_shallow']:
                 loss_feat = criterion_feat(pred_feat[:, :32, :, :, :], target_feat, weightmap_x4)
@@ -249,7 +245,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
             pred = model(inputs)
             loss = criterion(pred, target, weightmap)
             loss.backward()
-        ##############
 
         if cfg.TRAIN.weight_decay is not None:
             for group in optimizer.param_groups:
@@ -371,7 +366,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
                     arand_waterz = 0.0
                     voi_sum_lmc = 0.0
                     arand_lmc = 0.0
-                ##############
 
                 # MSE
                 whole_mse = np.sum(np.square(out_affs - gt_affs)) / np.size(gt_affs)
@@ -380,7 +374,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
                 whole_bce = np.sum(bce) / np.size(gt_affs)
                 out_affs[out_affs <= 0.5] = 0
                 out_affs[out_affs > 0.5] = 1
-                # whole_f1 = 1 - f1_score(gt_affs.astype(np.uint8).flatten(), out_affs.astype(np.uint8).flatten())
                 whole_f1 = f1_score(1 - gt_affs.astype(np.uint8).flatten(), 1 - out_affs.astype(np.uint8).flatten())
                 print('model-%d, valid-loss=%.6f, MSE-loss=%.6f, BCE-loss=%.6f, F1-score=%.6f, VOI-waterz=%.6f, ARAND-waterz=%.6f, VOI-lmc=%.6f, ARAND-lmc=%.6f' % \
                     (iters, epoch_loss, whole_mse, whole_bce, whole_f1, voi_sum_waterz, arand_waterz, voi_sum_lmc, arand_lmc), flush=True)
@@ -439,8 +432,6 @@ if __name__ == "__main__":
         model = build_model(cfg, writer)
         optimizer = torch.optim.Adam(model.parameters(), lr=cfg.TRAIN.base_lr, betas=(0.9, 0.999),
                                  eps=0.01, weight_decay=1e-6, amsgrad=True)
-        # optimizer = optim.Adam(model.parameters(), lr=cfg.TRAIN.base_lr, betas=(0.9, 0.999), eps=1e-8, amsgrad=False)
-        # optimizer = optim.Adamax(model.parameters(), lr=cfg.TRAIN.base_l, eps=1e-8)
         model, optimizer, init_iters = resume_params(cfg, model, optimizer, cfg.TRAIN.resume)
         loop(cfg, train_provider, valid_provider, model, nn.L1Loss(), optimizer, init_iters, writer)
         writer.close()

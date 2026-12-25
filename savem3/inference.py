@@ -96,7 +96,6 @@ if __name__ == "__main__":
     new_state_dict = OrderedDict()
     state_dict = checkpoint['model_weights']
     for k, v in state_dict.items():
-        # name = k[7:] # remove module.
         name = k
         new_state_dict[name] = v
     
@@ -159,7 +158,6 @@ if __name__ == "__main__":
         import waterz
         print('Waterz segmentation...')
         fragments = watershed(output_affs, 'maxima_distance')
-        # sf = 'OneMinus<HistogramQuantileAffinity<RegionGraphType, 50, ScoreValue, 256>>'
         sf = 'OneMinus<EdgeStatisticValue<RegionGraphType, MeanAffinityProvider<RegionGraphType, ScoreValue>>>'
         segmentation = list(waterz.agglomerate(output_affs, [0.50],
                                             fragments=fragments,

@@ -60,19 +60,15 @@ def simple_augment_reverse_torch(data, rule):
     assert len(data.shape) == 4
     # transpose in xy
     if rule[3]:
-        # data = np.transpose(data, (0, 1, 2, 4, 3))
         data = data.permute(0, 1, 3, 2)
     # y reflection
     if rule[2]:
-        # data = data[:, :, :, ::-1, :]
         data = torch.flip(data, [2])
     # x reflection
     if rule[1]:
-        # data = data[:, :, :, :, ::-1]
         data = torch.flip(data, [3])
     # z reflection
     if rule[0]:
-        # data = data[:, :, ::-1, :, :]
         data = torch.flip(data, [1])
     return data
 
@@ -80,7 +76,6 @@ def order_aug(imgs, num_patch=4):
     assert imgs.shape[-1] % num_patch == 0
     patch_size = imgs.shape[-1] // num_patch
     new_imgs = np.zeros_like(imgs, dtype=np.float32)
-    # ran_order = np.random.shuffle(np.arange(num_patch**2))
     ran_order = np.random.permutation(num_patch**2)
     for k in range(num_patch**2):
         xid_new = k // num_patch
@@ -151,10 +146,6 @@ def add_gauss_blur(imgs, kernel_size=5, sigma=0):
     return outs
 
 def add_intensity(imgs, contrast_factor=0.1, brightness_factor=0.1):
-    # imgs *= 1 + (np.random.rand() - 0.5) * contrast_factor
-    # imgs += (np.random.rand() - 0.5) * brightness_factor
-    # imgs = np.clip(imgs, 0, 1)
-    # imgs **= 2.0**(np.random.rand()*2 - 1)
     imgs *= 1 + contrast_factor
     imgs += brightness_factor
     imgs = np.clip(imgs, 0, 1)
@@ -192,7 +183,6 @@ def convert_consistency_scale(gt, det_size):
             mask = torch.zeros_like(gt_padding)
             gt_padding[0,:,:,shift:-shift,shift:-shift] = gt_temp
             mask[0,:,:,shift:-shift,shift:-shift] = 1
-            # gt_padding = F.interpolate(gt_padding, size=(D, int(gt_temp.shape[-1]), int(gt_temp.shape[-1])), mode='trilinear', align_corners=True)
             gt_padding = interp_5d(gt_padding, int(gt_temp.shape[-1]), mode='bilinear')
             mask = F.interpolate(mask, size=(D, int(gt_temp.shape[-1]), int(gt_temp.shape[-1])), mode='nearest')
             gt_padding = torch.squeeze(gt_padding, dim=0)
@@ -205,7 +195,6 @@ def convert_consistency_scale(gt, det_size):
             mask[:,:,shift:-shift,shift:-shift] = 1
             gt_padding = gt_temp[:,:,shift:-shift,shift:-shift]
             gt_padding = gt_padding[None, ...]
-            # gt_padding = F.interpolate(gt_padding, size=(D, int(gt_temp.shape[-1]), int(gt_temp.shape[-1])), mode='trilinear', align_corners=True)
             gt_padding = interp_5d(gt_padding, int(gt_temp.shape[-1]), mode='bilinear')
             gt_padding = torch.squeeze(gt_padding, dim=0)
             out_gt.append(gt_padding)

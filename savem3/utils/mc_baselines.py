@@ -89,7 +89,6 @@ def lifted_multicut(n_nodes, local_uvs, local_costs, lifted_uvs, lifted_costs, t
     lifted_obj = nlmc.liftedMulticutObjective(graph)
     lifted_obj.setCosts(local_uvs, local_costs)
     lifted_obj.setCosts(lifted_uvs, lifted_costs)
-    # visitor = lifted_obj.verboseVisitor(100)
     solver_ehc = lifted_obj.liftedMulticutGreedyAdditiveFactory().create(lifted_obj)
     node_labels = solver_ehc.optimize()
     solver_kl = lifted_obj.liftedMulticutKernighanLinFactory().create(lifted_obj)

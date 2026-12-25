@@ -179,7 +179,6 @@ class MetricLogger(object):
     def __str__(self):
         loss_str = []
         for name, meter in self.meters.items():
-            # print(name, str(meter))
             if meter.count > 0:
                 loss_str.append(
                     "{}: {}".format(name, str(meter))
@@ -450,7 +449,6 @@ def masks_sample_points(masks,k=10):
     y = y.to(masks)
     x = x.to(masks)
 
-    # k = 10
     samples = []
     for b_i in range(len(masks)):
         select_mask = (masks[b_i]>128)
@@ -482,7 +480,6 @@ def masks_sample_same_points(masks, k=10):
     y = y.to(masks)
     x = x.to(masks)
 
-    # k = 10
     select_mask = (masks>128)
     x_idx = torch.masked_select(x,select_mask)
     y_idx = torch.masked_select(y,select_mask)

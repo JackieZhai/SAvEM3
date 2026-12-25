@@ -27,7 +27,6 @@ class JaccardLoss(nn.Module):
             intersection = (iflat * tflat).sum()
             loss += 1 - ((intersection + self.smooth) / 
                     ( iflat.sum() + tflat.sum() - intersection + self.smooth))
-            #print('loss:',intersection, iflat.sum(), tflat.sum())
 
         # size_average=True for the jaccard loss
         return loss / float(pred.size()[0])
@@ -38,11 +37,9 @@ class JaccardLoss(nn.Module):
         intersection = (iflat * tflat).sum()
         loss = 1 - ((intersection + self.smooth) / 
                ( iflat.sum() + tflat.sum() - intersection + self.smooth))
-        #print('loss:',intersection, iflat.sum(), tflat.sum())
         return loss
 
     def forward(self, pred, target):
-        #_assert_no_grad(target)
         if not (target.size() == pred.size()):
             raise ValueError("Target size ({}) must be the same as pred size ({})".format(target.size(), pred.size()))
         if self.reduce:
@@ -93,7 +90,6 @@ class DiceLoss(nn.Module):
         return loss
 
     def forward(self, pred, target):
-        #_assert_no_grad(target)
         if not (target.size() == pred.size()):
             raise ValueError("Target size ({}) must be the same as pred size ({})".format(target.size(), pred.size()))
 
@@ -120,7 +116,6 @@ class WeightedMSE(nn.Module):
             return torch.sum(weight * (pred - target) ** 2) / norm_term
 
     def forward(self, pred, target, weight=None):
-        #_assert_no_grad(target)
         return self.weighted_mse_loss(pred, target, weight)
 
 class MSELoss(nn.Module):
@@ -156,7 +151,6 @@ class WeightedBCE(nn.Module):
         self.reduce = reduce
 
     def forward(self, pred, target, weight=None):
-        #_assert_no_grad(target)
         return F.binary_cross_entropy(pred, target, weight)
 
 class WeightedCE(nn.Module):

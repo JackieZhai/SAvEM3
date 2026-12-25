@@ -281,8 +281,7 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
                 inputs, target, target_feat, target_embed, weightmap, weightmap_x4, weightmap_x16 = train_provider.next()
         else:
             inputs, target, weightmap = train_provider.next()
-        # print('time cost now [provider]: {:.5f}s'.format(time.time() - t1))
-        
+
         # decay learning rate
         if cfg.TRAIN.end_lr == cfg.TRAIN.base_lr:
             current_lr = cfg.TRAIN.base_lr
@@ -296,10 +295,7 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
         optimizer.zero_grad()
         if 'triplet' in cfg.MODEL.model_type:
             pred, pred_feat, pred_embed = model(inputs)
-            # print('pred:', pred.shape, 'target:', target.shape, 'weightmap:', weightmap.shape)
-            # print('pred_feat:', pred_feat.shape, 'target_feat:', target_feat.shape, 'weightmap_x4:', weightmap_x4.shape)
-            # print('pred_embed:', pred_embed.shape, 'target_embed:', target_embed.shape, 'weightmap_x16:', weightmap_x16.shape)
-            
+
             def _loss_aff_pred_postprocess(pred):
                     shift = 1
                     pred[:, 1, :, :shift, :] = pred[:, 1, :, shift:shift*2, :]
@@ -334,7 +330,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
             
             if cfg.TRAIN.loss_discriminative_func is not None:
                 loss_discriminative_feat = criterion_discriminative(pred_feat, target_gt_x4, background=True)
-                # loss_discriminative_embed = criterion_discriminative(pred_embed, target_gt_x16, background=True)
                 loss_discriminative_embed = criterion_discriminative(F.interpolate(pred_embed, scale_factor=(1, 4, 4), mode='trilinear', align_corners=True), 
                                                                      target_gt_x4, background=True)
                 loss += cfg.TRAIN.loss_discriminative_feat * loss_discriminative_feat + cfg.TRAIN.loss_discriminative_embed * loss_discriminative_embed
@@ -389,15 +384,13 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
             pred = model(inputs)
             loss = criterion(pred, target, weightmap)
             loss.backward()
-        ##############
 
         if cfg.TRAIN.weight_decay is not None:
             for group in optimizer.param_groups:
                 for param in group['params']:
                     param.data.mul_(1.0 - cfg.TRAIN.weight_decay * group['lr'])
         optimizer.step()
-        # print('time cost now [provider+optimizer]: {:.5f}s'.format(time.time() - t1))
-        
+
         # log
         sum_loss += loss.item()
         if 'triplet' in cfg.MODEL.model_type:
@@ -587,7 +580,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
                 arand_waterz = 0.0
                 voi_sum_lmc = 0.0
                 arand_lmc = 0.0
-            ##############
 
             # MSE
             whole_mse = np.sum(np.square(out_affs - gt_affs)) / np.size(gt_affs)
@@ -596,7 +588,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
             whole_bce = np.sum(bce) / np.size(gt_affs)
             out_affs[out_affs <= 0.5] = 0
             out_affs[out_affs > 0.5] = 1
-            # whole_f1 = 1 - f1_score(gt_affs.astype(np.uint8).flatten(), out_affs.astype(np.uint8).flatten())
             whole_f1 = f1_score(1 - gt_affs.astype(np.uint8).flatten(), 1 - out_affs.astype(np.uint8).flatten())
             print('model-%d, valid-loss=%.6f, MSE-loss=%.6f, BCE-loss=%.6f, F1-score=%.6f, VOI-waterz=%.6f, ARAND-waterz=%.6f, VOI-lmc=%.6f, ARAND-lmc=%.6f' % \
                 (iters, epoch_loss, whole_mse, whole_bce, whole_f1, voi_sum_waterz, arand_waterz, voi_sum_lmc, arand_lmc), flush=True)
@@ -669,8 +660,6 @@ if __name__ == "__main__":
         model = build_model(cfg, writer)
         optimizer = torch.optim.Adam(model.parameters(), lr=cfg.TRAIN.base_lr, betas=(0.9, 0.999),
                                  eps=0.01, weight_decay=1e-6, amsgrad=True)
-        # optimizer = optim.Adam(model.parameters(), lr=cfg.TRAIN.base_lr, betas=(0.9, 0.999), eps=1e-8, amsgrad=False)
-        # optimizer = optim.Adamax(model.parameters(), lr=cfg.TRAIN.base_l, eps=1e-8)
         model, optimizer, init_iters = resume_params(cfg, model, optimizer, cfg.TRAIN.resume)
         loop(cfg, train_provider, valid_provider, model, nn.L1Loss(), optimizer, init_iters, writer)
         writer.close()

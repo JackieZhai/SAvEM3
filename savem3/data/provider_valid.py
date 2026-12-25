@@ -5,7 +5,6 @@ from torch.utils.data import Dataset
 from utils.seg_util import genSegMalis
 from data.data_segmentation import seg_widen_border, weight_binary_ratio
 from data.data_affinity import seg_to_aff
-# from utils.affinity_official import seg2affs
 from utils.affinity_ours import gen_affs_mutex_3d
 
 class Provider_valid(Dataset):
@@ -68,9 +67,6 @@ class Provider_valid(Dataset):
             self.sub_path = 'cremi'
             self.train_datasets = ['cremiC_inputs_interp.h5']
             self.train_labels = ['cremiC_labels.h5']
-            # self.sub_path = 'cremi'
-            # self.train_datasets = ['cremiA_inputs_interp.h5', 'cremiB_inputs_interp.h5', 'cremiC_inputs_interp.h5']
-            # self.train_labels = ['cremiA_labels.h5', 'cremiB_labels.h5', 'cremiC_labels.h5']
         elif valid_dataset_name == 'isbi':
             self.sub_path = 'snemi3d'
             self.train_datasets = ['isbi_inputs.h5']
@@ -98,10 +94,7 @@ class Provider_valid(Dataset):
         self.folder_name = os.path.join(cfg.DATA.data_folder, self.sub_path)
         assert len(self.train_datasets) == len(self.train_labels)
 
-        # split validation data
-        # if valid_dataset_name == 'snemi3d-ac4':
-        #     self.test_split = 100
-        # else:
+        # Split the validation sections.
         if test_split is None:
             self.test_split = cfg.DATA.test_split
         else:
@@ -141,7 +134,6 @@ class Provider_valid(Dataset):
         self.gt_affs = []
         for k in range(len(self.labels)):
             temp = self.labels[k]
-            # self.gt_affs.append(seg_to_affgraph(temp, mknhood3d(1), pad='replicate').astype(np.float32))
             self.gt_affs.append(seg_to_aff(temp).astype(np.float32))
 
         # padding by 'reflect' mode for inference
@@ -211,7 +203,6 @@ class Provider_valid(Dataset):
         self.iters_num = self.num_per_dataset * len(self.dataset)
 
     def __getitem__(self, index):
-        # print(index)
         pos_data = index // self.num_per_dataset
         pre_data = index % self.num_per_dataset
         pos_z = pre_data // (self.num_zyx[1] * self.num_zyx[2])
@@ -248,8 +239,6 @@ class Provider_valid(Dataset):
             lb = lb[self.net_padding[0]:-self.net_padding[0], \
                     self.net_padding[1]:-self.net_padding[1], \
                     self.net_padding[2]:-self.net_padding[2]]
-        # lb = genSegMalis(lb, 1)
-        # lb_affs = seg_to_affgraph(lb, mknhood3d(1), pad='replicate').astype(np.float32)
         if self.shift_channels is None:
             if self.output_nc == 3:
                 lb_affs = seg_to_aff(lb).astype(np.float32)
@@ -271,10 +260,7 @@ class Provider_valid(Dataset):
             lb_affs = gen_affs_mutex_3d(lb, shift=self.shift_channels,
                                         padding=True, background=True)
 
-        # generate weights map for affinity
-        # weight_factor = np.sum(lb_affs) / np.size(lb_affs)
-        # weight_factor = np.clip(weight_factor, 1e-3, 1)
-        # weightmap = lb_affs * (1 - weight_factor) / weight_factor + (1 - lb_affs)
+        # Compute weights for the affinity loss.
         if self.separate_weight:
             weightmap = np.zeros_like(lb_affs)
             for i in range(lb_affs.shape[0]):
@@ -355,10 +341,6 @@ class Provider_valid(Dataset):
         return self.gt_affs[num_data]
 
     def get_gt_lb(self, num_data=0):
-        # lbs = self.labels_origin[num_data].copy()
-        # lbs = lbs[self.valid_padding[0]:-self.valid_padding[0], \
-        #           self.valid_padding[1]:-self.valid_padding[1], \
-        #           self.valid_padding[2]:-self.valid_padding[2]]
         return self.labels_origin[num_data]
 
     def get_raw_data(self, num_data=0):

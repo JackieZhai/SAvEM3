@@ -260,9 +260,6 @@ class Sam_fast(nn.Module):
                 shape BxCxHxW, where H=W=256. Can be passed as mask input
                 to subsequent iterations of prediction.
         """
-        # input_images = torch.stack([self.preprocess(x["image"]) for x in batched_input], dim=0)
-        
-        # image_embeddings, interm_embeddings = self.image_encoder(input_images)
 
         # image_embeddings: torch.Size([4, 256, 64, 64]) torch.float32, interm_embeddings[0]: torch.Size([4, 64, 64, 768]) torch.float32
         image_embeddings, interm_embeddings = batched_input[0]["image"]
@@ -286,12 +283,7 @@ class Sam_fast(nn.Module):
                 dense_prompt_embeddings=dense_embeddings,
                 multimask_output=multimask_output
             )
-            
-            # masks = self.postprocess_masks(
-            #     low_res_masks,
-            #     input_size=image_record["image"].shape[-2:],
-            #     original_size=image_record["original_size"],
-            # )
+
             masks = self.postprocess_masks(
                 low_res_masks,
                 input_size=image_record["original_size"],
@@ -434,9 +426,6 @@ class Sam_fast_fine(nn.Module):
                 shape BxCxHxW, where H=W=256. Can be passed as mask input
                 to subsequent iterations of prediction.
         """
-        # input_images = torch.stack([self.preprocess(x["image"]) for x in batched_input], dim=0)
-        
-        # image_embeddings, interm_embeddings = self.image_encoder(input_images)
 
         # image_embeddings: torch.Size([4, 256, 64, 64]) torch.float32, interm_embeddings[0]: torch.Size([4, 64, 64, 768]) torch.float32
         image_embeddings, interm_embeddings = batched_input[0]["image"]
@@ -460,12 +449,7 @@ class Sam_fast_fine(nn.Module):
                 dense_prompt_embeddings=dense_embeddings,
                 multimask_output=multimask_output
             )
-            
-            # masks = self.postprocess_masks(
-            #     low_res_masks,
-            #     input_size=image_record["image"].shape[-2:],
-            #     original_size=image_record["original_size"],
-            # )
+
             masks = self.postprocess_masks(
                 low_res_masks,
                 input_size=image_record["original_size"],

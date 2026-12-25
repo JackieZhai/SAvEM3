@@ -191,7 +191,6 @@ def show_affs2(iters, inputs, pred, target, cache_path):
 def show_affs3(iters, inputs, pred, target, cache_path, model_type='mala'):
     pred = pred[0].data.cpu().numpy()
     inputs = inputs[0].data.cpu().numpy()
-    # target = target[0].data.cpu().numpy()
     inputs = np.squeeze(inputs)
     if model_type == 'mala':
         inputs = inputs[14:-14, 106:-106, 106:-106]
@@ -201,7 +200,6 @@ def show_affs3(iters, inputs, pred, target, cache_path, model_type='mala'):
     target = np.transpose(target, (1,2,3,0))
     inputs[inputs<0]=0; inputs[inputs>1]=1
     pred[pred<0]=0; pred[pred>1]=1
-    # target[target<0]=0; target[target>1]=1
     inputs_img = show(inputs)
     pred_img = show(pred)
     target_img = show(target)
@@ -239,13 +237,11 @@ def show_affs_pseudo(iters, inputs, pred, target, mask, cache_path, model_type='
     affs_x = class_color(target[:, :, :, 2]) * mask[2][:,:,:,np.newaxis]
     inputs_img = show(inputs)
     pred_img = show(pred)
-    # target_img = show(target)
     mask = np.transpose(mask, (1,2,3,0))
     mask_img = show(mask)
     affs_z_img = show(affs_z)
     affs_y_img = show(affs_y)
     affs_x_img = show(affs_x)
-    # im_cat = np.concatenate([inputs_img, pred_img, target_img], axis=1)
     im_cat1 = np.concatenate([inputs_img, pred_img], axis=1)
     im_cat2 = np.concatenate([mask_img, affs_z_img], axis=1)
     im_cat3 = np.concatenate([affs_y_img, affs_x_img], axis=1)

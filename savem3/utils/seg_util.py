@@ -164,9 +164,7 @@ def genSegMalis(gg3,iter_num): # given input seg map, widen the seg border
     gg3_dx = np.zeros(gg3.shape).astype(np.uint32)
     gg3_dx[:,:,1:] = (np.diff(gg3,axis=2))
     gg3g = ((gg3_dx+gg3_dy)>0)
-    #stel=np.array([[1, 1],[1,1]]).astype(bool)
     stel=np.array([[1,1,1], [1,1,1], [1,1,1]]).astype(bool)
-    #stel=np.array([[1,1,1,1],[1, 1, 1, 1],[1,1,1,1],[1,1,1,1]]).astype(bool)
     gg3gd=np.zeros(gg3g.shape)
     for i in range(gg3g.shape[0]):
         gg3gd[i,:,:]=binary_dilation(gg3g[i,:,:],structure=stel,iterations=iter_num)

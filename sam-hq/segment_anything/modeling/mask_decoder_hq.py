@@ -142,7 +142,7 @@ class MaskDecoderHQ(nn.Module):
             masks_multi = masks[:, mask_slice, :, :]
             masks_sam = masks_multi[torch.arange(masks_multi.size(0)),max_iou_idx].unsqueeze(1)
         else:
-            # singale mask output, default
+            # Return the default single mask.
             mask_slice = slice(0, 1)
             iou_pred = iou_pred[:,mask_slice]
             masks_sam = masks[:,mask_slice]

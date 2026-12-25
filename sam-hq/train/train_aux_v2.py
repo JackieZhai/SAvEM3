@@ -170,7 +170,7 @@ class MaskDecoderHQ(MaskDecoder):
             masks_multi = masks[:, mask_slice, :, :]
             masks_sam = masks_multi[torch.arange(masks_multi.size(0)),max_iou_idx].unsqueeze(1)
         else:
-            # singale mask output, default
+            # Return the default single mask.
             mask_slice = slice(0, 1)
             masks_sam = masks[:,mask_slice]
 
@@ -324,7 +324,7 @@ def main(net, args):
     np.random.seed(seed)
     random.seed(seed)
 
-    ### --- Step 1: Train or Valid dataset ---
+    # Prepare the training and validation data.
     if not args.eval:
         print("--- create training dataloader ---")
         data_name_list = [
@@ -352,14 +352,14 @@ def main(net, args):
     for i in range(len(valid_dataloaders)):
         print("dataloader {:d}:".format(i+1), len(valid_dataloaders[i]), "steps created")
     
-    ### --- Step 2: DistributedDataParallel---
+    # Set up distributed training.
     if torch.cuda.is_available():
         net.cuda()
     net = torch.nn.parallel.DistributedDataParallel(net, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
     net_without_ddp = net.module
 
  
-    ### --- Step 3: Train or Evaluate ---
+    # Run training or evaluation.
     if not args.eval:
         print("--- define optimizer ---")
         optimizer = optim.Adam(net_without_ddp.parameters(), lr=args.learning_rate, betas=(0.9, 0.999), eps=1e-08, weight_decay=0)
@@ -411,7 +411,7 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
                 embeds = embeds.cuda()
                 intembeds = intembeds.cuda()
 
-            # input prompt
+            # Pair a full-image box with foreground points for each section.
             labels_box = torch.Tensor([0, 0, labels.shape[-1], labels.shape[-2]], device=labels.device).view(1, 4).expand(labels.shape[0], 4)
             labels_points = misc.kimimaro_masks_sample_points(labels[:,0,:,:], labels_list)
             
@@ -477,9 +477,7 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
 
 
         lr_scheduler.step()
-        # test_stats = evaluate(args, net, sam, valid_dataloaders)
-        # train_stats.update(test_stats)
-        
+
         net.train()  
 
         if epoch % args.model_save_fre == 0:
@@ -490,7 +488,7 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
     # Finish training
     print("Training Reaches The Maximum Epoch Number")
     
-    # merge sam and hq_decoder
+    # Combine the SAM weights and the trained HQ decoder.
     if misc.is_main_process():
         sam_ckpt = torch.load(args.checkpoint)
         hq_decoder = torch.load(args.output + model_name)
@@ -596,7 +594,7 @@ def evaluate(args, net, sam, valid_dataloaders, visualize=False):
 
 
         print('============================')
-        # gather the stats from all processes
+        # Collect metrics from all processes.
         metric_logger.synchronize_between_processes()
         print("Averaged stats:", metric_logger)
         resstat = {k: meter.global_avg for k, meter in metric_logger.meters.items() if meter.count > 0}

@@ -76,7 +76,6 @@ class MaskDecoderHQ(MaskDecoder):
                         iou_head_depth= 3,
                         iou_head_hidden_dim= 256,)
         assert model_type in ["vit_b","vit_l","vit_h"]
-        # checkpoint_dict = {"vit_b":'pretrained_checkpoint/sam_vit_b_maskdecoder.pth',
         checkpoint_dict = {"vit_b":'pretrained_checkpoint/sam_vit_b_maskdecoder.pth',
                            "vit_l":'pretrained_checkpoint/sam_vit_l_maskdecoder.pth',
                            'vit_h':'pretrained_checkpoint/sam_vit_h_maskdecoder.pth'}
@@ -89,9 +88,6 @@ class MaskDecoderHQ(MaskDecoder):
         transformer_dim=256
         vit_dim_dict = {"vit_b":768,"vit_l":1024,"vit_h":1280}
         vit_dim = vit_dim_dict[model_type]
-        # self.hf_token = nn.Embedding(1, transformer_dim)
-        # self.hf_mlp = MLP(transformer_dim, transformer_dim, transformer_dim // 8, 3)
-        # self.num_mask_tokens = self.num_mask_tokens + 1
         self.hf_token = nn.Embedding(1, transformer_dim)
         self.mem_token = nn.Embedding(1, transformer_dim)
         self.hf_mlp = MLP(transformer_dim, transformer_dim, transformer_dim // 8, 3)
@@ -171,7 +167,7 @@ class MaskDecoderHQ(MaskDecoder):
             masks_multi = masks[:, mask_slice, :, :]
             masks_sam = masks_multi[torch.arange(masks_multi.size(0)),max_iou_idx].unsqueeze(1)
         else:
-            # singale mask output, default
+            # Return the default single mask.
             mask_slice = slice(0, 1)
             masks_sam = masks[:,mask_slice]
 
@@ -324,7 +320,7 @@ def main(net, train_datasets, valid_datasets, args):
     np.random.seed(seed)
     random.seed(seed)
 
-    ### --- Step 1: Train or Valid dataset ---
+    # Prepare the training and validation data.
     if not args.eval:
         print("--- create training dataloader ---")
         train_im_gt_list = get_im_gt_name_dict(train_datasets, flag="train")
@@ -342,12 +338,8 @@ def main(net, train_datasets, valid_datasets, args):
                                                           training=False)
     print(len(valid_dataloaders), " valid dataloaders created")
 
-    # len(valid_dataloaders) = valid datasets_name
-    # len(train_dataloaders)* args.batch_size_valid ~~ len(train_im_gt_list)
-    ### --- Step 2: DistributedDataParallel---
     if torch.cuda.is_available():
         net.cuda()
-    # net = torch.nn.parallel.DistributedDataParallel(net, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
     try:
         net = torch.nn.parallel.DistributedDataParallel(net, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
     except:
@@ -355,7 +347,7 @@ def main(net, train_datasets, valid_datasets, args):
     net_without_ddp = net.module
 
 
-    ### --- Step 3: Train or Evaluate ---
+    # Run training or evaluation.
     if not args.eval:
         print("--- define optimizer ---")
         optimizer = optim.Adam(net_without_ddp.parameters(), lr=args.learning_rate, betas=(0.9, 0.999), eps=1e-08, weight_decay=0)
@@ -366,7 +358,6 @@ def main(net, train_datasets, valid_datasets, args):
     else:
         sam = sam_model_registry_fast[args.model_type](checkpoint=args.checkpoint)
         _ = sam.to(device=args.device)
-        # sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
         try:
             sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
         except:
@@ -394,7 +385,6 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
 
     sam = sam_model_registry_fast[args.model_type](checkpoint=args.checkpoint)
     _ = sam.to(device=args.device)
-    # sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
     try:
         sam = torch.nn.parallel.DistributedDataParallel(sam, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
     except:
@@ -403,20 +393,12 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
     for epoch in range(epoch_start,epoch_num):
         print("epoch:   ",epoch, "  learning rate:  ", optimizer.param_groups[0]["lr"])
         metric_logger = misc.MetricLogger(delimiter="  ")
-        # train_dataloaders.batch_sampler.sampler.set_epoch(epoch)
         try:
             train_dataloaders.batch_sampler.sampler.set_epoch(epoch)
         except:
             pass
-            # shuffled_indices = torch.randperm(len(gos_dataset))
-            # new_sampler = RandomSampler(shuffled_indices)
-            # dataloader = DataLoader(gos_dataset, batch_size=batch_size, sampler=new_sampler)
         for data in metric_logger.log_every(train_dataloaders,1000):
             gt_c, mem_c, embed_c, embed0_c = data['gt_c'], data['mem_c'], data['embed_c'], data['embed0_c']
-
-            # from skimage import io
-            # sample_id = 1
-            # #####
 
             if torch.cuda.is_available():
                 gt_c = gt_c.cuda()
@@ -424,13 +406,13 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
                 embed_c = embed_c.cuda()
                 embed0_c = embed0_c.cuda()
 
-            # input prompt
+            # Select the prompt type for each example.
             input_keys = ['box','point','noise_mask']
             labels_box = misc.masks_to_boxes(gt_c[:,0,:,:])
             try:
                 labels_points = misc.masks_sample_points(gt_c[:,0,:,:])
             except:
-                # less than 10 points
+                # Skip point prompts if sampling fails.
                 input_keys = ['box','noise_mask']
             labels_256 = F.interpolate(gt_c, size=(256, 256), mode='bilinear')
             labels_noisemask = misc.masks_noise(labels_256)
@@ -509,7 +491,7 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
     # Finish training
     print("Training Reaches The Maximum Epoch Number")
 
-    # merge sam and hq_decoder
+    # Combine the SAM weights and the trained HQ decoder.
     if misc.is_main_process():
         sam_ckpt = torch.load(args.checkpoint)
         hq_decoder = torch.load(args.output + model_name)
@@ -601,7 +583,7 @@ def evaluate(args, net, sam, valid_dataloaders, visualize=False):
 
 
         print('============================')
-        # gather the stats from all processes
+        # Collect metrics from all processes.
         metric_logger.synchronize_between_processes()
         print("Averaged stats:", metric_logger)
         resstat = {k: meter.global_avg for k, meter in metric_logger.meters.items() if meter.count > 0}

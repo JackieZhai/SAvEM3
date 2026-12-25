@@ -18,7 +18,7 @@ from torchvision.transforms.functional import normalize
 import torch.nn.functional as F
 from torch.utils.data.distributed import DistributedSampler
 
-#### --------------------- dataloader online ---------------------####
+# Load samples on demand.
 
 def get_im_gt_name_dict(datasets, flag='valid'):
     print("------------------------------", flag, "--------------------------------")

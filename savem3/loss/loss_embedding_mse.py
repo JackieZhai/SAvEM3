@@ -90,19 +90,16 @@ def embedding_loss_norm2(embedding, target, weightmap, criterion, affs0_weight=1
     affs0 = (affs0 + 1) / 2
     affs0 = torch.clamp(affs0, 0.0, 1.0)
     loss0 = criterion(affs0, target[:, 0:1, shift:, :, :], weightmap[:, 0:1, shift:, :, :])
-    # loss0 = criterion(affs0, target[:, 0:1, shift:, :, :])
 
     affs1 = torch.sum(embedding[:, :, :, shift:, :]*embedding[:, :, :, :H-shift, :], dim=1, keepdim=True)
     affs1 = (affs1 + 1) / 2
     affs1 = torch.clamp(affs1, 0.0, 1.0)
     loss1 = criterion(affs1, target[:, 1:2, :, shift:, :], weightmap[:, 1:2, :, shift:, :])
-    # loss1 = criterion(affs1, target[:, 1:2, :, shift:, :])
 
     affs2 = torch.sum(embedding[:, :, :, :, shift:]*embedding[:, :, :, :, :W-shift], dim=1, keepdim=True)
     affs2 = (affs2 + 1) / 2
     affs2 = torch.clamp(affs2, 0.0, 1.0)
     loss2 = criterion(affs2, target[:, 2:3, :, :, shift:], weightmap[:, 2:3, :, :, shift:])
-    # loss2 = criterion(affs2, target[:, 2:3, :, :, shift:])
 
     loss = affs0_weight * loss0 + loss1 + loss2
 
@@ -127,19 +124,16 @@ def ema_embedding_loss_norm2(embedding, ema_embedding, target, weightmap, criter
     affs0 = (affs0 + 1) / 2
     affs0 = torch.clamp(affs0, 0.0, 1.0)
     loss0 = criterion(affs0, target[:, 0:1, shift:, :, :], weightmap[:, 0:1, shift:, :, :])
-    # loss0 = criterion(affs0, target[:, 0:1, shift:, :, :])
 
     affs1 = torch.sum(embedding[:, :, :, shift:, :]*ema_embedding[:, :, :, :H-shift, :], dim=1, keepdim=True)
     affs1 = (affs1 + 1) / 2
     affs1 = torch.clamp(affs1, 0.0, 1.0)
     loss1 = criterion(affs1, target[:, 1:2, :, shift:, :], weightmap[:, 1:2, :, shift:, :])
-    # loss1 = criterion(affs1, target[:, 1:2, :, shift:, :])
 
     affs2 = torch.sum(embedding[:, :, :, :, shift:]*ema_embedding[:, :, :, :, :W-shift], dim=1, keepdim=True)
     affs2 = (affs2 + 1) / 2
     affs2 = torch.clamp(affs2, 0.0, 1.0)
     loss2 = criterion(affs2, target[:, 2:3, :, :, shift:], weightmap[:, 2:3, :, :, shift:])
-    # loss2 = criterion(affs2, target[:, 2:3, :, :, shift:])
 
     loss = affs0_weight * loss0 + loss1 + loss2
 
@@ -166,9 +160,6 @@ def embedding_single_offset_loss(embedding, order, shift, target, weightmap, cri
         affs_temp = torch.sum(embedding[:, :, :, :, shift:]*embedding[:, :, :, :, :W-shift], dim=1, keepdim=True)
     else:
         raise NotImplementedError
-
-    # affs_temp = (affs_temp + 1) / 2
-    # affs_temp = torch.clamp(affs_temp, 0.0, 1.0)
 
     if order_shift == 0:
         loss_temp = criterion(affs_temp, target[:, order:order+1, shift:, :, :], weightmap[:, order:order+1, shift:, :, :])
@@ -230,7 +221,6 @@ def inf_embedding_loss_norm5(embedding):
     embedding = F.normalize(embedding, p=2, dim=1)
     B, C, D, H, W = embedding.shape
 
-    # affs = torch.zeros_like(target)
     affs = torch.zeros((B,12,D,H,W), dtype=embedding.dtype, device=embedding.device)
     shifts = [1, 1, 1, 2, 3, 3, 3, 9, 9, 4, 27, 27]
 
@@ -259,9 +249,6 @@ def ema_embedding_single_offset_loss(embedding, ema_embedding, order, shift, tar
         affs_temp = torch.sum(embedding[:, :, :, :, shift:]*ema_embedding[:, :, :, :, :W-shift], dim=1, keepdim=True)
     else:
         raise NotImplementedError
-
-    # affs_temp = (affs_temp + 1) / 2
-    # affs_temp = torch.clamp(affs_temp, 0.0, 1.0)
 
     if order_shift == 0:
         loss_temp = criterion(affs_temp, target[:, order:order+1, shift:, :, :], weightmap[:, order:order+1, shift:, :, :])

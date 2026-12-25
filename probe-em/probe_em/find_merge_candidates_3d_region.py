@@ -5,7 +5,6 @@ import numpy as np
 import torch
 import matplotlib
 
-
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from sam2.build_sam import build_sam2_video_predictor
@@ -21,13 +20,9 @@ from probe_em.trace_inputs import nearest_component
 
 from probe_em.device import resolve_device, inference_autocast, sam2_config_name
 
-
 warnings.filterwarnings("ignore")
 
 
-# ==========================================
-
-# ==========================================
 def show_mask(mask, ax, color_code=[30, 144, 255]):
     if mask is None: return
     color = np.array([color_code[0] / 255, color_code[1] / 255, color_code[2] / 255, 0.6])
@@ -39,13 +34,9 @@ def show_mask(mask, ax, color_code=[30, 144, 255]):
 def calculate_collision(pred_mask, seg_npy, target_id, min_pixels=50, coverage_threshold=0.1):
     if pred_mask is None or seg_npy is None: return {}
 
-    
     mask_bool = pred_mask > 0
 
-    
-    
     if seg_npy.shape != mask_bool.shape:
-        
         # OpenCV cannot resize uint64 labels without losing segment IDs.
         rows = np.arange(mask_bool.shape[0]) * seg_npy.shape[0] // mask_bool.shape[0]
         columns = np.arange(mask_bool.shape[1]) * seg_npy.shape[1] // mask_bool.shape[1]
@@ -55,23 +46,17 @@ def calculate_collision(pred_mask, seg_npy, target_id, min_pixels=50, coverage_t
 
     if len(covered_pixels) == 0: return {}
 
-    
     unique_ids, counts = np.unique(covered_pixels, return_counts=True)
 
     results = {}
 
     for uid, count in zip(unique_ids, counts):
-        
         if uid == 0 or uid == target_id:
             continue
 
-        
         if count < min_pixels:
             continue
 
-        
-        
-        
         total_area = np.sum(seg_npy == uid)
         coverage = count / total_area if total_area > 0 else 0
 
@@ -81,14 +66,10 @@ def calculate_collision(pred_mask, seg_npy, target_id, min_pixels=50, coverage_t
     return results
 
 
-# ==========================================
-
-# ==========================================
 def process_single_video_folder_collision(folder_path, predictor, output_root,
                                          allowed_ids=None, verification_policy='guarded'):
     base_name = os.path.basename(folder_path)
 
-    
     try:
         target_id = int(base_name.split('_')[0])
     except (ValueError, IndexError) as error:
@@ -98,15 +79,11 @@ def process_single_video_folder_collision(folder_path, predictor, output_root,
     seg_dir = os.path.join(folder_path, "segmentation_data")  
     prompt_path = os.path.join(folder_path, "prompt_mask_00000.png")
 
-    
-    
     if not os.path.exists(video_dir) or not os.path.exists(seg_dir):
         raise FileNotFoundError(f'Incomplete ASP case: {folder_path}')
 
-    
     inference_state = predictor.init_state(video_path=video_dir)
 
-    
     if not os.path.exists(prompt_path):
         raise FileNotFoundError(prompt_path)
     prompt_img = cv2.imread(prompt_path, cv2.IMREAD_UNCHANGED)
@@ -119,15 +96,12 @@ def process_single_video_folder_collision(folder_path, predictor, output_root,
         mask=prompt_bool
     )
 
-    
     found_connections = {}  # {id: max_score}
     frame_labels = {}
 
-    
     frame_files = sorted([f for f in os.listdir(video_dir) if f.endswith(".jpg")])
     num_frames = len(frame_files)
 
-    
     video_segments = {}
     video_segments[0] = (out_mask_logits[0] > 0.0).cpu().numpy().squeeze()
 
@@ -135,8 +109,6 @@ def process_single_video_folder_collision(folder_path, predictor, output_root,
         pred_mask = (out_mask_logits[0] > 0.0).cpu().numpy().squeeze()
         video_segments[out_frame_idx] = pred_mask
 
-        
-        
         seg_npy_path = os.path.join(seg_dir, f"{out_frame_idx:05d}_seg.npy")
         if not os.path.isfile(seg_npy_path):
             raise FileNotFoundError(seg_npy_path)
@@ -145,17 +117,14 @@ def process_single_video_folder_collision(folder_path, predictor, output_root,
             seg_npy = np.load(seg_npy_path)  # uint64 array
             frame_labels[out_frame_idx] = seg_npy
 
-            
             collisions = calculate_collision(pred_mask, seg_npy, target_id)
 
-            
             for uid, score in collisions.items():
                 if uid not in found_connections:
                     found_connections[uid] = score
                 else:
                     found_connections[uid] = max(found_connections[uid], score)
 
-    
     plt.figure(figsize=(4 * num_frames, 5))
     ids_str = ", ".join([str(k) for k in list(found_connections.keys())[:3]])  
     if len(found_connections) > 3: ids_str += "..."
@@ -168,7 +137,6 @@ def process_single_video_folder_collision(folder_path, predictor, output_root,
         img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
         ax.imshow(img)
 
-        
         if i in video_segments:
             show_mask(video_segments[i], ax, color_code=[30, 144, 255])
 
@@ -180,7 +148,6 @@ def process_single_video_folder_collision(folder_path, predictor, output_root,
     plt.savefig(save_path)
     plt.close()
 
-    
     if allowed_ids is None:
         allowed_ids = [int(base_name.split('_')[1])]
     result_list = occupancy_evidence(video_segments, frame_labels, target_id,
@@ -218,9 +185,6 @@ def process_single_video_folder_collision(folder_path, predictor, output_root,
     return result_list
 
 
-# ==========================================
-
-# ==========================================
 def find_merge_candidates_3d_region(checkpoint, model_cfg, input_dir, output_dir, save_temp=False,
                                     device=None, predictor=None, strict=True,
                                     allowed_ids=None, verification_policy='guarded'):
@@ -235,7 +199,6 @@ def find_merge_candidates_3d_region(checkpoint, model_cfg, input_dir, output_dir
     else:
         sam2_predictor = predictor() if callable(predictor) else predictor
 
-    
     subfolders = sorted(glob.glob(os.path.join(input_dir, "*")))
     subfolders = [f for f in subfolders if os.path.isdir(f)]
 
@@ -248,7 +211,6 @@ def find_merge_candidates_3d_region(checkpoint, model_cfg, input_dir, output_dir
     with torch.inference_mode(), inference_autocast(device):
         for folder in tqdm(subfolders, desc="SAM2 3D Collision"):
             try:
-                
                 digest = hashlib.sha256()
                 for path in sorted(Path(folder).rglob('*')):
                     if path.suffix in ('.jpg', '.png', '.npy'):
@@ -267,10 +229,9 @@ def find_merge_candidates_3d_region(checkpoint, model_cfg, input_dir, output_dir
                         folder, sam2_predictor, output_dir, allowed_ids, verification_policy)
                     inference_cache[key] = connections
 
-                
                 for item in connections:
                     all_logs.append(item)
-                    
+
                     if item['is_connected']:
                         connected_neighbors.add(item['neighbor_id'])
 
@@ -281,7 +242,6 @@ def find_merge_candidates_3d_region(checkpoint, model_cfg, input_dir, output_dir
                 if strict:
                     raise
 
-    
     if os.path.exists(input_dir) and (not save_temp):
         try:
             shutil.rmtree(input_dir)
@@ -289,7 +249,6 @@ def find_merge_candidates_3d_region(checkpoint, model_cfg, input_dir, output_dir
         except OSError as e:
             print(f"Error deleting temp dir: {e}")
 
-    
     if all_logs:
         df = pd.DataFrame(all_logs)
         df.to_csv(os.path.join(output_dir, "3d_collision_report.csv"), index=False)

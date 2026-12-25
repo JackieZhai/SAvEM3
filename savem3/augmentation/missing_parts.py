@@ -88,7 +88,6 @@ class MissingParts(DataAugment):
         section = image2d.squeeze()
         mean = section.mean()
 
-        #interpolation=3
         section = map_coordinates(section, (flow_y, flow_x), mode='constant', 
                         order=3).reshape(int(flow_x.shape[0]**0.5),int(flow_x.shape[0]**0.5))
         section = np.clip(section, 0., 1.)

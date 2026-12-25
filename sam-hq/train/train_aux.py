@@ -169,7 +169,7 @@ class MaskDecoderHQ(MaskDecoder):
             masks_multi = masks[:, mask_slice, :, :]
             masks_sam = masks_multi[torch.arange(masks_multi.size(0)),max_iou_idx].unsqueeze(1)
         else:
-            # singale mask output, default
+            # Return the default single mask.
             mask_slice = slice(0, 1)
             masks_sam = masks[:,mask_slice]
 
@@ -323,7 +323,7 @@ def main(net, train_datasets, valid_datasets, args):
     np.random.seed(seed)
     random.seed(seed)
 
-    ### --- Step 1: Train or Valid dataset ---
+    # Prepare the training and validation data.
     if not args.eval:
         print("--- create training dataloader ---")
         train_im_gt_list = get_im_gt_name_dict(train_datasets, flag="train")
@@ -346,14 +346,14 @@ def main(net, train_datasets, valid_datasets, args):
                                                           training=False)
     print(len(valid_dataloaders), " valid dataloaders created")
     
-    ### --- Step 2: DistributedDataParallel---
+    # Set up distributed training.
     if torch.cuda.is_available():
         net.cuda()
     net = torch.nn.parallel.DistributedDataParallel(net, device_ids=[args.gpu], find_unused_parameters=args.find_unused_params)
     net_without_ddp = net.module
 
  
-    ### --- Step 3: Train or Evaluate ---
+    # Run training or evaluation.
     if not args.eval:
         print("--- define optimizer ---")
         optimizer = optim.Adam(net_without_ddp.parameters(), lr=args.learning_rate, betas=(0.9, 0.999), eps=1e-08, weight_decay=0)
@@ -405,13 +405,13 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
 
             imgs = inputs.permute(0, 2, 3, 1).cpu().numpy()
             
-            # input prompt
+            # Select the prompt type for each example.
             input_keys = ['box','point','noise_mask']
             labels_box = misc.masks_to_boxes(labels[:,0,:,:])
             try:
                 labels_points = misc.masks_sample_points(labels[:,0,:,:])
             except:
-                # less than 10 points
+                # Skip point prompts if sampling fails.
                 input_keys = ['box','noise_mask']
             labels_256 = F.interpolate(labels, size=(256, 256), mode='bilinear')
             labels_noisemask = misc.masks_noise(labels_256)
@@ -492,7 +492,7 @@ def train(args, net, optimizer, train_dataloaders, valid_dataloaders, lr_schedul
     # Finish training
     print("Training Reaches The Maximum Epoch Number")
     
-    # merge sam and hq_decoder
+    # Combine the SAM weights and the trained HQ decoder.
     if misc.is_main_process():
         sam_ckpt = torch.load(args.checkpoint)
         hq_decoder = torch.load(args.output + model_name)
@@ -598,7 +598,7 @@ def evaluate(args, net, sam, valid_dataloaders, visualize=False):
 
 
         print('============================')
-        # gather the stats from all processes
+        # Collect metrics from all processes.
         metric_logger.synchronize_between_processes()
         print("Averaged stats:", metric_logger)
         resstat = {k: meter.global_avg for k, meter in metric_logger.meters.items() if meter.count > 0}
@@ -610,7 +610,7 @@ def evaluate(args, net, sam, valid_dataloaders, visualize=False):
 
 if __name__ == "__main__":
 
-    ### --------------- Configuring the Train and Valid datasets ---------------
+    # Prepare the training and validation data.
 
     dataset_dis = {"name": "DIS5K-TR",
                  "im_dir": "./data/DIS5K/DIS-TR/im",

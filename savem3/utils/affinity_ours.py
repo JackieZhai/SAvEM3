@@ -25,10 +25,8 @@ def gen_affs(map1, map2=None, dir=0, shift=1, padding=True, background=False):
         out[map2 == 0] = 0
     if padding:
         if dir == 1:
-            # out[:shift, :] = (map1[:shift, :] > 0).astype(np.float32)
             out[:shift, :] = out[2*shift:shift:-1, :]
         if dir == 2:
-            # out[:, :shift] = (map1[:, :shift] > 0).astype(np.float32)
             out[:, :shift] = out[:, 2*shift:shift:-1]
     else:
         if dir == 1:
@@ -118,7 +116,6 @@ def gen_affs_3d(labels, shift=1, padding=True, background=False):
     for i in range(labels.shape[0]):
         if i == 0:
             if padding:
-                # affs0 = (labels[0] > 0).astype(np.float32)
                 affs0 = gen_affs(labels[i], labels[i+1], dir=0, shift=shift, padding=padding, background=background)
             else:
                 affs0 = np.zeros_like(labels[0], dtype=np.float32)

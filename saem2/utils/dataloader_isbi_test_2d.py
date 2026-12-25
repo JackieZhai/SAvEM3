@@ -15,7 +15,7 @@ from torch.utils.data import Dataset, DataLoader, ConcatDataset, RandomSampler, 
 from torchvision import transforms
 from torch.utils.data.distributed import DistributedSampler
 
-#### --------------------- dataloader online ---------------------####
+# Load samples on demand.
 
 def get_im_gt_name_dict(datasets, flag='valid', max_train=3000000, max_val=1000000, val_r = 10):
     print("------------------------------", flag, "--------------------------------")
@@ -75,46 +75,6 @@ def get_im_gt_name_dict(datasets, flag='valid', max_train=3000000, max_val=10000
 
     return name_im_gt_list
 
-# def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training=False):
-#     gos_dataloaders = []
-#     gos_datasets = []
-
-#     if(len(name_im_gt_list)==0):
-#         return gos_dataloaders, gos_datasets
-
-#     num_workers_ = 1
-#     if(batch_size>1):
-#         num_workers_ = 2
-#     if(batch_size>4):
-#         num_workers_ = 4
-#     if(batch_size>8):
-#         num_workers_ = 8
-
-
-#     if training:
-#         for i in range(len(name_im_gt_list)):   
-#             gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms))
-#             gos_datasets.append(gos_dataset)
-
-#         gos_dataset = ConcatDataset(gos_datasets)
-#         sampler = DistributedSampler(gos_dataset)
-#         batch_sampler_train = torch.utils.data.BatchSampler(
-#             sampler, batch_size, drop_last=True)
-#         dataloader = DataLoader(gos_dataset, batch_sampler=batch_sampler_train, num_workers=num_workers_)
-
-#         gos_dataloaders = dataloader
-#         gos_datasets = gos_dataset
-
-#     else:
-#         for i in range(len(name_im_gt_list)):   
-#             gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms), eval_ori_resolution = True)
-#             sampler = DistributedSampler(gos_dataset, shuffle=False)
-#             dataloader = DataLoader(gos_dataset, batch_size, sampler=sampler, drop_last=False, num_workers=num_workers_)
-
-#             gos_dataloaders.append(dataloader)
-#             gos_datasets.append(gos_dataset)
-
-#     return gos_dataloaders, gos_datasets
 
 def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training=False):
     gos_dataloaders = []
@@ -136,14 +96,11 @@ def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training
             gos_datasets.append(gos_dataset)
 
         gos_dataset = ConcatDataset(gos_datasets)
-        # sampler = DistributedSampler(gos_dataset)
         try:
             # Try DistributedSampler.
             sampler = DistributedSampler(gos_dataset)
-            # print("Using DistributedSampler")
         except:
             # Fall back to RandomSampler on failure.
-            # print("DistributedSampler not available, using RandomSampler")
             sampler = RandomSampler(gos_dataset)
         batch_sampler_train = torch.utils.data.BatchSampler(
             sampler, batch_size, drop_last=True)
@@ -156,14 +113,11 @@ def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training
         num_workers_ = 0
         for i in range(len(name_im_gt_list)):   
             gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms), eval_ori_resolution = True)
-            # sampler = DistributedSampler(gos_dataset, shuffle=False)
             try:
                 # Try DistributedSampler.
                 sampler = DistributedSampler(gos_dataset, shuffle=False)
-                # print("Using DistributedSampler")
             except:
                 # Fall back to SequentialSampler on failure.
-                # print("DistributedSampler not available, using SequentialSampler")
                 sampler = SequentialSampler(gos_dataset)
             dataloader = DataLoader(gos_dataset, batch_size, sampler=sampler, drop_last=False, num_workers=num_workers_)
 
@@ -199,19 +153,12 @@ class OnlineDataset(Dataset):
         self.datasets["label"] = da_label_list
 
         self.eval_ori_resolution = eval_ori_resolution
-        # self.data_value={}
 
     def __len__(self):
         return len(self.datasets["dataset_name"])
     
     def read_tensor_from_folder(self, folder_path, layer, label, flag='gt'):
         img_c = io.imread(os.path.join(folder_path, '%05d.tif'%(layer)))
-        # image_name = os.path.join(folder_path, '%05d.tif'%(layer))
-        # if image_name in self.data_value:
-        #     img_c = self.data_value[image_name].copy()
-        # else:
-        #     img_c = io.imread(image_name)
-        #     self.data_value[image_name] = img_c.copy()
 
         if flag=='gt':
             img_c = (img_c == label).astype(np.uint8) * 255

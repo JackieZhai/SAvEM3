@@ -45,8 +45,7 @@ class UNet3D_MALA(nn.Module):
 		self.conv17 = nn.Conv3d(12, 12, 3, stride=1, padding=0, dilation=1, groups=1, bias=True)
 		
 		self.conv18 = nn.Conv3d(12, output_nc, 1, stride=1, padding=0, dilation=1, groups=1, bias=True)
-		# self.apply(self._weight_init)
-		# Initialization
+		# Initialize the convolution weights.
 		for m in self.modules():
 			if isinstance(m, nn.Conv3d) or isinstance(m, nn.ConvTranspose3d):
 				if self.init_mode == 'kaiming':
@@ -146,8 +145,7 @@ class UNet3D_MALA_embedding(nn.Module):
 		self.conv17 = nn.Conv3d(12, 12, 3, stride=1, padding=0, dilation=1, groups=1, bias=True)
 		
 		self.conv18 = nn.Conv3d(12, self.emd, 1, stride=1, padding=0, dilation=1, groups=1, bias=True)
-		# self.apply(self._weight_init)
-		# Initialization
+		# Initialize the convolution weights.
 		for m in self.modules():
 			if isinstance(m, nn.Conv3d) or isinstance(m, nn.ConvTranspose3d):
 				if self.init_mode == 'kaiming':
@@ -201,12 +199,6 @@ class UNet3D_MALA_embedding(nn.Module):
 		conv16 = F.leaky_relu(self.conv16(mc3), 0.005)
 		conv17 = F.leaky_relu(self.conv17(conv16), 0.005)
 		output = self.conv18(conv17)
-		# if self.if_sigmoid:
-		# 	output = torch.sigmoid(output)
-		# if self.show_feature:
-		# 	return conv8, conv11, conv14, conv17, output
-		# else:
-		# 	return output
 		return output
 
 
@@ -248,8 +240,7 @@ class UNet3D_MALA_deep(nn.Module):
 		self.conv17 = nn.Conv3d(12, 12, 3, stride=1, padding=0, dilation=1, groups=1, bias=True)
 		
 		self.conv18 = nn.Conv3d(12, self.emd, 1, stride=1, padding=0, dilation=1, groups=1, bias=True)
-		# self.apply(self._weight_init)
-		# Initialization
+		# Initialize the convolution weights.
 		for m in self.modules():
 			if isinstance(m, nn.Conv3d) or isinstance(m, nn.ConvTranspose3d):
 				if self.init_mode == 'kaiming':
@@ -306,10 +297,4 @@ class UNet3D_MALA_deep(nn.Module):
 		conv16 = F.leaky_relu(self.conv16(mc3), 0.005)
 		conv17 = F.leaky_relu(self.conv17(conv16), 0.005)
 		output = self.conv18(conv17)
-		# if self.if_sigmoid:
-		# 	output = torch.sigmoid(output)
-		# if self.show_feature:
-		# 	return conv8, conv11, conv14, conv17, output
-		# else:
-		# 	return output
 		return output

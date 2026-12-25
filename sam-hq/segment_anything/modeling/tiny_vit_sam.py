@@ -499,8 +499,6 @@ class TinyViT(nn.Module):
             kwargs = dict(dim=embed_dims[i_layer],
                         input_resolution=(patches_resolution[0] // (2 ** (i_layer-1 if i_layer == 3 else i_layer)),
                                 patches_resolution[1] // (2 ** (i_layer-1 if i_layer == 3 else i_layer))),
-                        #   input_resolution=(patches_resolution[0] // (2 ** i_layer),
-                        #                     patches_resolution[1] // (2 ** i_layer)),
                           depth=depths[i_layer],
                           drop_path=dpr[sum(depths[:i_layer]):sum(depths[:i_layer + 1])],
                           downsample=PatchMerging if (
@@ -556,7 +554,6 @@ class TinyViT(nn.Module):
         # layers -> blocks (depth)
         depth = sum(self.depths)
         lr_scales = [decay_rate ** (depth - i - 1) for i in range(depth)]
-        #print("LR SCALES:", lr_scales)
 
         def _set_lr_scale(m, scale):
             for p in m.parameters():
@@ -608,7 +605,6 @@ class TinyViT(nn.Module):
         for i in range(start_i, len(self.layers)):
             layer = self.layers[i]
             x = layer(x)
-            # print('x shape:', x.shape, '---i:', i)
             if i == 1:
                 interm_embeddings.append(x.view(x.shape[0], 64, 64, -1))
 
@@ -620,9 +616,6 @@ class TinyViT(nn.Module):
 
     def forward(self, x):
         x, interm_embeddings = self.forward_features(x)
-        #x = self.norm_head(x)
-        #x = self.head(x)
-        # print('come to here is correct'* 3)
         return x, interm_embeddings
 
 

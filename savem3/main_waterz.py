@@ -6,23 +6,15 @@ import os
 import sys
 import yaml
 import time
-# import cv2
-# import h5py
-# import random
 import logging
 import argparse
 import numpy as np
-# from PIL import Image
 from attrdict import AttrDict
 from tensorboardX import SummaryWriter
-# from collections import OrderedDict
-# import multiprocessing as mp
 from sklearn.metrics import f1_score
 
 import torch
 import torch.nn as nn
-# import torch.optim as optim
-# import torch.nn.functional as F
 
 from data.data_provider_labeled import Provider
 from data.provider_valid import Provider_valid
@@ -35,7 +27,6 @@ from utils.utils import setup_seed
 from utils.shift_channels import shift_func
 
 from utils.fragment import watershed
-# import evaluate as ev
 from skimage.metrics import adapted_rand_error as adapted_rand_ref
 from skimage.metrics import variation_of_information as voi_ref
 import warnings
@@ -73,7 +64,6 @@ def init_project(cfg):
         model_name = prefix + '_' + cfg.NAME
     cfg.cache_path = os.path.join(cfg.TRAIN.cache_path, model_name)
     cfg.save_path = os.path.join(cfg.TRAIN.save_path, model_name)
-    # cfg.record_path = os.path.join(cfg.TRAIN.record_path, 'log')
     cfg.record_path = os.path.join(cfg.save_path, model_name)
     cfg.valid_path = os.path.join(cfg.save_path, 'valid')
     if cfg.TRAIN.resume is False:
@@ -144,7 +134,6 @@ def resume_params(cfg, model, optimizer, resume):
         if os.path.isfile(model_path):
             checkpoint = torch.load(model_path)
             model.load_state_dict(checkpoint['model_weights'])
-            # optimizer.load_state_dict(checkpoint['optimizer_weights'])
         else:
             raise AttributeError('No checkpoint found at %s' % model_path)
         print('Done (time: %.2fs)' % (time.time() - t1))
@@ -204,7 +193,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
         # LOSS
         loss = criterion(pred, target, weightmap)
         loss.backward()
-        ##############################
 
         if cfg.TRAIN.weight_decay is not None:
             for group in optimizer.param_groups:
@@ -262,7 +250,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
                 gt_seg = valid_provider.get_gt_lb()
                 valid_provider.reset_output()
                 out_affs = out_affs[:3]
-                # gt_affs = gt_affs[:, :3]
                 show_affs_whole(iters, out_affs, gt_affs, cfg.valid_path)
 
                 ##############
@@ -286,7 +273,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
                 else:
                     voi_sum_waterz = 0.0
                     arand_waterz = 0.0
-                ##############
 
                 # MSE
                 whole_mse = np.sum(np.square(out_affs - gt_affs)) / np.size(gt_affs)
@@ -295,7 +281,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
                 whole_bce = np.sum(bce) / np.size(gt_affs)
                 out_affs[out_affs <= 0.5] = 0
                 out_affs[out_affs > 0.5] = 1
-                # whole_f1 = 1 - f1_score(gt_affs.astype(np.uint8).flatten(), out_affs.astype(np.uint8).flatten())
                 whole_f1 = f1_score(1 - gt_affs.astype(np.uint8).flatten(), 1 - out_affs.astype(np.uint8).flatten())
                 print('model-%d, valid-loss=%.6f, MSE-loss=%.6f, BCE-loss=%.6f, F1-score=%.6f, VOI-waterz=%.6f, ARAND-waterz=%.6f' % \
                     (iters, epoch_loss, whole_mse, whole_bce, whole_f1, voi_sum_waterz, arand_waterz), flush=True)
@@ -322,7 +307,6 @@ def loop(cfg, train_provider, valid_provider, model, criterion, optimizer, iters
 
 
 if __name__ == "__main__":
-    # mp.set_start_method('spawn')
     parser = argparse.ArgumentParser()
     parser.add_argument('-c', '--cfg', type=str, default='seg_3d', help='Configuration name within config/, without .yaml')
     parser.add_argument('-m', '--mode', type=str, default='train', choices=['train'])
@@ -342,7 +326,6 @@ if __name__ == "__main__":
     cfg.path = cfg_file
     cfg.time = time_stamp
     if cfg.DATA.shift_channels is None:
-        # assert cfg.MODEL.output_nc == 3, "output_nc must be 3"
         cfg.shift = None
     else:
         assert cfg.MODEL.output_nc == cfg.DATA.shift_channels, "output_nc must be equal to shift_channels"
@@ -354,8 +337,6 @@ if __name__ == "__main__":
         model = build_model(cfg, writer)
         optimizer = torch.optim.Adam(model.parameters(), lr=cfg.TRAIN.base_lr, betas=(0.9, 0.999),
                                  eps=0.01, weight_decay=1e-6, amsgrad=True)
-        # optimizer = optim.Adam(model.parameters(), lr=cfg.TRAIN.base_lr, betas=(0.9, 0.999), eps=1e-8, amsgrad=False)
-        # optimizer = optim.Adamax(model.parameters(), lr=cfg.TRAIN.base_l, eps=1e-8)
         model, optimizer, init_iters = resume_params(cfg, model, optimizer, cfg.TRAIN.resume)
         loop(cfg, train_provider, valid_provider, model, nn.L1Loss(), optimizer, init_iters, writer)
         writer.close()

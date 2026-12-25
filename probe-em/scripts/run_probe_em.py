@@ -14,7 +14,6 @@ from cloudvolume import CloudVolume
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -313,10 +312,6 @@ class NeuronTracer:
             self.visited.add(current_id)
             process_count += 1
 
-            # print("\n" + "=" * 50)
-            # print(f"[Seed {seed_id} - node {process_count}] Processing ID: {current_id}")
-            # print("=" * 50)
-
             try:
                 # Stable per-segment prompt sampling, including after resumption.
                 node_seed = (self.random_seed + current_id) % (2**32)
@@ -329,7 +324,6 @@ class NeuronTracer:
                     raise RuntimeError(f'No readable skeleton for segment {current_id}; check mip and skeleton metadata')
                 print('finish endpoints')
 
-                # print(f"Voxel count: {voxel_count}")
                 self.voxel_counts[current_id] = int(voxel_count)
 
                 # A few endpoints in a small ROI give high endpoint density even
@@ -339,7 +333,6 @@ class NeuronTracer:
                 self.node_audit.append({'segment': str(current_id), 'endpoint_count': len(endpoints),
                                         'density_warning': bool(messy), 'pruned': bool(prune and current_id != seed_id)})
                 if (current_id != seed_id) and prune:
-                    # print("Pruned segment; downstream tracing skipped.")
                     if current_id in self.all_merged_ids:
                         self.all_merged_ids.remove(current_id)
                     if current_id in self.graph:
@@ -353,7 +346,6 @@ class NeuronTracer:
                 print('finish neighbors')
 
                 if not connections:
-                    # print("No geometric neighbors found.")
                     continue
 
                 # contact coordinates are in the ALIGNED space when alignment
@@ -381,7 +373,7 @@ class NeuronTracer:
                 if z_field is not None:
                     z_gap_conns = z_field.inverse_connections(z_gap_conns)
                 save_connections_to_csv(z_gap_conns, os.path.join(temp_vis3d_dir, 'neighbors_z.csv'))
-                
+
                 merged_candidates = find_merge_candidates(
                     self.sam_checkpoint, self.sam_cfg,
                     temp_slice_dir, temp_vis_dir, save_temp=self.keep_inputs,
@@ -401,13 +393,11 @@ class NeuronTracer:
                              'asp_accepted': [str(i) for i in merged_candidates_3d],
                              'coordinate_space': 'aligned' if z_field is not None else 'original'})
                 merged_candidates = list(set(merged_candidates).union(merged_candidates_3d))
-                # print(f"SAM 2 verified connections: {merged_candidates}")
 
                 for child_id_str in sorted(merged_candidates, key=int):
                     try:
                         child_id = int(child_id_str)
                     except ValueError:
-                        # print(f"Warning: could not convert ID {child_id_str} to int; skipping.")
                         continue
                     if child_id <= 0:
                         continue
@@ -419,14 +409,13 @@ class NeuronTracer:
                             continue
                     if child_id in self.visited and child_id not in self.all_merged_ids:
                         continue
-                    
+
                     if child_id not in self.visited:
                         self.graph.add_edge(current_id, child_id)
                     self.all_merged_ids.add(child_id)
 
                     if child_id not in self.visited and child_id not in self.stack:
                         self.stack.append(child_id)
-                        # print(f"Added to stack: {child_id}")
 
                 atomic_json(Path(save_path) / f'topology_{current_id}.json',
                             self.node_audit[-1].get('candidate_topology', []))
@@ -459,7 +448,6 @@ class NeuronTracer:
         os.makedirs(save_path, exist_ok=True)
         id_list = sorted(list(self.all_merged_ids))
         np.savetxt(os.path.join(save_path, f'trace_{seed_id}_ids.txt'), id_list, fmt='%d')
-        # print(f"Saved ID list: trace_{seed_id}_ids.txt ({len(id_list)} IDs)")
 
         segment_ids_str = [str(x) for x in id_list]
         ng_data = {"segments": segment_ids_str}
@@ -490,7 +478,7 @@ def run_one_seed(seed_id, config):
     Run tracing for one seed ID.
     """
     save_path = os.path.join(config.get("output_root", "trace_results"), f"{seed_id}_results_{config['suffix']}")
-    
+
     signature_config = {key: value for key, value in config.items()
                         if key not in ('resume', 'debug_limit', 'max_workers', 'seed_ids', 'seed_list_file')}
     signature_config['tracer_revision'] = 'guarded-tracing-v1'
@@ -537,7 +525,7 @@ def run_one_seed(seed_id, config):
         verification_policy=config.get('verification_policy', 'guarded'),
         keep_inputs=config.get('keep_inputs', False),
     )
-    
+
     try:
         final_ids = tracer.trace(seed_id, save_path, target_mip=config['target_mip'], resume=config.get('resume', False))
         tracer.save_results(seed_id, save_path)
@@ -555,7 +543,6 @@ def run_one_seed(seed_id, config):
         print(f"Seed {seed_id} failed: {e}")
         atomic_json(status_path, {'status': 'failed', 'config_hash': signature, 'seed': str(seed_id), 'error': str(e)})
         return seed_id, f"error: {e}"
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run Probe-EM tracing.")

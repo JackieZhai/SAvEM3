@@ -156,13 +156,6 @@ class UNet_PNI(nn.Module):  # deployed PNI model
         if self.if_sigmoid:
             out = torch.sigmoid(out)
 
-        # if self.show_feature:
-        #     down_features = [conv0, conv1, conv2, conv3]
-        #     center_features = [center]
-        #     up_features = [conv4, conv5, conv6, conv7]
-        #     return down_features, center_features, up_features, out
-        # else:
-        #     return out
         if self.show_feature:
             return embed_out
         else:
@@ -297,13 +290,6 @@ class UNetS_PNI(nn.Module):  # deployed PNI model
         if self.if_sigmoid:
             out = torch.sigmoid(out)
 
-        # if self.show_feature:
-        #     down_features = [conv0, conv1, conv2]
-        #     center_features = [center]
-        #     up_features = [conv4, conv5, conv6]
-        #     return down_features, center_features, up_features, out
-        # else:
-        #     return out
         if self.show_feature:
             return embed_out
         else:
@@ -438,13 +424,6 @@ class UNetST_PNI(nn.Module):  # deployed PNI model
         if self.if_sigmoid:
             out = torch.sigmoid(out)
 
-        # if self.show_feature:
-        #     down_features = [conv0, conv1, conv2]
-        #     center_features = [center]
-        #     up_features = [conv4, conv5, conv6]
-        #     return down_features, center_features, up_features, out
-        # else:
-        #     return out
         if self.show_feature:
             return embed_out
         else:
@@ -553,7 +532,6 @@ class UNet_PNI_embedding(nn.Module):  # deployed PNI model
                                         bn_momentum)
 
         self.out_put = conv3dBlock([int(filters2[0])], [self.emd], [(1, 1, 1)], init_mode=init_mode)
-        # self.sigmoid = nn.Sigmoid()
 
     def forward(self, x):
         # embedding
@@ -600,16 +578,6 @@ class UNet_PNI_embedding(nn.Module):  # deployed PNI model
         embed_out = self.embed_out(conv7)
         out = self.out_put(embed_out)
 
-        # if self.if_sigmoid:
-        #     out = torch.sigmoid(out)
-
-        # if self.show_feature:
-        #     down_features = [conv0, conv1, conv2, conv3]
-        #     center_features = [center]
-        #     up_features = [conv4, conv5, conv6, conv7]
-        #     return down_features, center_features, up_features, embed_out
-        # else:
-        #     return embed_out
         return out
 
 

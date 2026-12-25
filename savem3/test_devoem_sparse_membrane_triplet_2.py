@@ -209,14 +209,10 @@ def loop(cfg, train_provider, valid_provider, model, iters, writer):
             inputs, target, target_feat, target_embed, weightmap, weightmap_x4, weightmap_x16 = train_provider.next()
     else:
         inputs, target, weightmap = train_provider.next()
-    # print('time cost now [provider]: {:.5f}s'.format(time.time() - t1))
-    
+
     if 'triplet' in cfg.MODEL.model_type:
         pred, pred_feat, pred_embed = model(inputs)
-        # print('pred:', pred.shape, 'target:', target.shape, 'weightmap:', weightmap.shape)
-        # print('pred_feat:', pred_feat.shape, 'target_feat:', target_feat.shape, 'weightmap_x4:', weightmap_x4.shape)
-        # print('pred_embed:', pred_embed.shape, 'target_embed:', target_embed.shape, 'weightmap_x16:', weightmap_x16.shape)
-        
+
         if cfg.TRAIN.loss_aff_ema_func is not None:
             _, ema_pred_feat, ema_pred_embed = model(ema_inputs)
             
@@ -359,7 +355,6 @@ def loop(cfg, train_provider, valid_provider, model, iters, writer):
             arand_waterz = 0.0
             voi_sum_lmc = 0.0
             arand_lmc = 0.0
-        ##############
 
         # MSE
         whole_mse = np.sum(np.square(out_affs - gt_affs)) / np.size(gt_affs)
@@ -368,7 +363,6 @@ def loop(cfg, train_provider, valid_provider, model, iters, writer):
         whole_bce = np.sum(bce) / np.size(gt_affs)
         out_affs[out_affs <= 0.5] = 0
         out_affs[out_affs > 0.5] = 1
-        # whole_f1 = 1 - f1_score(gt_affs.astype(np.uint8).flatten(), out_affs.astype(np.uint8).flatten())
         whole_f1 = f1_score(1 - gt_affs.astype(np.uint8).flatten(), 1 - out_affs.astype(np.uint8).flatten())
         print('model-%d, valid-loss=%.6f, MSE-loss=%.6f, BCE-loss=%.6f, F1-score=%.6f, VOI-waterz=%.6f, ARAND-waterz=%.6f, VOI-lmc=%.6f, ARAND-lmc=%.6f' % \
             (iters, epoch_loss, whole_mse, whole_bce, whole_f1, voi_sum_waterz, arand_waterz, voi_sum_lmc, arand_lmc), flush=True)

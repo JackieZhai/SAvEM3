@@ -21,7 +21,6 @@ def adjacent_edge(segments):
 
     # Adjacency loops
     for i in range(bneighbors.shape[1]):
-        # if bneighbors[0, i]<bneighbors[1, i] and bneighbors[0, i]>0:
         if bneighbors[0, i]<bneighbors[1, i]:
             edge.append((int(bneighbors[0, i].item()), int(bneighbors[1, i].item())))
     return edge
@@ -47,7 +46,6 @@ def construct_graph(target_ins,emb_list,if_adjacent=False):
                 edge_list_b.append([(0,0)])
 
             ins_list = list(torch.unique(target_ins_b))
-            # ins_list.remove(0)
             ins_list.sort()
             h = torch.cat([torch.mean(emb_b[:,torch.tensor(target_ins_b[0])==id],dim=1).unsqueeze(0) for id in ins_list])
             h_list_b.append(h)
@@ -179,7 +177,6 @@ def calculate_mutual_node_similarity(h_list_T,h_list,edge_list,if_node=False,if_
                     loss_edge = torch.sum(torch.abs(edge_T-edge_S)**2)/torch.sum(adj == 1)*edge_weight
                 else:
                     loss_edge = torch.sum(torch.abs(edge_T - edge_S)**2) / (x_T.shape[0])/ (x_T.shape[0])*edge_weight
-                # loss_edge = torch.sum(torch.abs(edge_T - edge_S)) / torch.sum(adj == 1)
                 loss_all += loss_edge
                 loss_edge_all += loss_edge
 
@@ -192,7 +189,6 @@ def calculate_mutual_node_similarity(h_list_T,h_list,edge_list,if_node=False,if_
                 edge_discrepancy = torch.reshape(edge_discrepancy, (-1, ori_shape[-1]))  # (NxN)xF
                 edge_discrepancy = torch.norm(edge_discrepancy, dim=1)
                 edge_discrepancy = edge_discrepancy.reshape(ori_shape[:-1])  # NxN
-                # loss_edge = torch.sum(edge_discrepancy) / torch.sum(adj == 1)
                 if if_neighbor:
                     loss_edge = torch.sum(edge_discrepancy)/torch.sum(adj == 1)
                 else:
@@ -279,11 +275,8 @@ def calculate_mutual_node_similarity_cos(h_list_T,h_list,edge_list,if_node=False
                 edge_S = calculate_node_similarity_cos(x_S,adj,if_neighbor)# NxN
                 if if_neighbor:
                     loss_edge = torch.sum((edge_T-edge_S)**2)/torch.sum(adj == 1)+1e-6
-                    # loss_edge = torch.sum(torch.abs(edge_T - edge_S))/torch.sum(adj == 1)
                 else:
-                    # loss_edge = torch.sum(torch.abs(edge_T - edge_S)) / (x_T.shape[0]) / (x_T.shape[0])
                     loss_edge = torch.sum((edge_T - edge_S)**2) / (x_T.shape[0])/ (x_T.shape[0])+1e-6
-                # loss_edge = torch.sum(torch.abs(edge_T - edge_S)) / torch.sum(adj == 1)
                 loss_all += loss_edge
 
             if if_edge_discrepancy:
@@ -295,7 +288,6 @@ def calculate_mutual_node_similarity_cos(h_list_T,h_list,edge_list,if_node=False
                 edge_discrepancy = torch.reshape(edge_discrepancy, (-1, ori_shape[-1]))  # (NxN)xF
                 edge_discrepancy = torch.norm(edge_discrepancy, dim=1)
                 edge_discrepancy = edge_discrepancy.reshape(ori_shape[:-1])  # NxN
-                # loss_edge = torch.sum(edge_discrepancy) / torch.sum(adj == 1)
                 if if_neighbor:
                     loss_edge = torch.sum(edge_discrepancy)/torch.sum(adj == 1)
                 else:
@@ -336,12 +328,9 @@ def calculate_mutual_node_similarity_cos2(h_list_T,h_list,edge_list,if_node=Fals
                 edge_T = calculate_node_similarity_cos(x_T,adj,if_neighbor)# NxN
                 edge_S = calculate_node_similarity_cos(x_S,adj,if_neighbor)# NxN
                 if if_neighbor:
-                    # loss_edge = torch.sum((edge_T-edge_S)**2)/torch.sum(adj == 1)
                     loss_edge = torch.sum(torch.abs(edge_T - edge_S))/torch.sum(adj == 1)
                 else:
                     loss_edge = torch.sum(torch.abs(edge_T - edge_S)) / (x_T.shape[0]) / (x_T.shape[0])
-                    # loss_edge = torch.sum((edge_T - edge_S)**2) / (x_T.shape[0])/ (x_T.shape[0])
-                # loss_edge = torch.sum(torch.abs(edge_T - edge_S)) / torch.sum(adj == 1)
                 loss_all += loss_edge
 
             if if_edge_discrepancy:
@@ -353,7 +342,6 @@ def calculate_mutual_node_similarity_cos2(h_list_T,h_list,edge_list,if_node=Fals
                 edge_discrepancy = torch.reshape(edge_discrepancy, (-1, ori_shape[-1]))  # (NxN)xF
                 edge_discrepancy = torch.norm(edge_discrepancy, dim=1)
                 edge_discrepancy = edge_discrepancy.reshape(ori_shape[:-1])  # NxN
-                # loss_edge = torch.sum(edge_discrepancy) / torch.sum(adj == 1)
                 if if_neighbor:
                     loss_edge = torch.sum(edge_discrepancy)/torch.sum(adj == 1)
                 else:

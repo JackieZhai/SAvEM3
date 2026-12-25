@@ -86,7 +86,6 @@ def motion_loss(embedding, flow, interp=2, cosine=False, delta=0.5):
                     else:
                         loss += F.relu(torch.norm(embedding_z1[:, y1, x1] - embedding_z[:, y, x]) - delta)**2
 
-    # print(loss.data.cpu().numpy()/batch_size/D/H/W)
     loss = loss / batch_size
     return loss
 
@@ -121,7 +120,6 @@ def motion_loss_fast(embedding, flow, interp=2, cosine=False, delta=0.5):
         else:
             loss += torch.sum(F.relu(torch.abs(embedding_z1_f - embedding_z_f) * coord_mask.float() - delta) ** 2)
 
-    # print(loss.data.cpu().numpy()/B/C/D/H/W)
     loss /= B
     return loss
 
@@ -159,6 +157,5 @@ def motion_loss_fast_2(embedding, flow, interp=2, cosine=True, delta=0.5):
     else:
         loss = torch.sum(F.relu(torch.abs(embedding_z1_f - embedding_z_f) * coord_mask.float() - delta) ** 2)
 
-    # print(loss.data.cpu().numpy()/B/C/D/H/W)
     loss /= B
     return loss

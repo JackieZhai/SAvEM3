@@ -14,7 +14,7 @@ from torch.utils.data import Dataset, DataLoader, ConcatDataset, RandomSampler, 
 from torchvision import transforms
 from torch.utils.data.distributed import DistributedSampler
 
-#### --------------------- dataloader online ---------------------####
+# Load samples on demand.
 
 def get_im_gt_name_dict(datasets, flag='valid', max_samples=100000):
     print("------------------------------", flag, "--------------------------------")
@@ -33,7 +33,6 @@ def get_im_gt_name_dict(datasets, flag='valid', max_samples=100000):
             single_dataset_layer_list = []
             single_dataset_label_list = []
 
-            # print('Dataset: ', dataset_name, 'Number of neurons', len(json_data_value))
             select_value_list = list(json_data_value.items())
 
             for neu_layer, useful_label_list in select_value_list:
@@ -71,8 +70,6 @@ def get_im_gt_name_dict(datasets, flag='valid', max_samples=100000):
 
     return name_im_gt_list
 
-# def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training=False):
-
 
 def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training=False):
     gos_dataloaders = []
@@ -94,14 +91,11 @@ def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training
             gos_datasets.append(gos_dataset)
 
         gos_dataset = ConcatDataset(gos_datasets)
-        # sampler = DistributedSampler(gos_dataset)
         try:
             # Try DistributedSampler.
             sampler = DistributedSampler(gos_dataset)
-            # print("Using DistributedSampler")
         except:
             # Fall back to RandomSampler on failure.
-            # print("DistributedSampler not available, using RandomSampler")
             sampler = RandomSampler(gos_dataset)
         batch_sampler_train = torch.utils.data.BatchSampler(
             sampler, batch_size, drop_last=True)
@@ -114,14 +108,11 @@ def create_dataloaders(name_im_gt_list, my_transforms=[], batch_size=1, training
         num_workers_ = 0
         for i in range(len(name_im_gt_list)):
             gos_dataset = OnlineDataset([name_im_gt_list[i]], transform = transforms.Compose(my_transforms), eval_ori_resolution = True)
-            # sampler = DistributedSampler(gos_dataset, shuffle=False)
             try:
                 # Try DistributedSampler.
                 sampler = DistributedSampler(gos_dataset, shuffle=False)
-                # print("Using DistributedSampler")
             except:
                 # Fall back to SequentialSampler on failure.
-                # print("DistributedSampler not available, using SequentialSampler")
                 sampler = SequentialSampler(gos_dataset)
             dataloader = DataLoader(gos_dataset, batch_size, sampler=sampler, drop_last=False, num_workers=num_workers_)
 
@@ -155,7 +146,6 @@ class OnlineDataset(Dataset):
         self.datasets["label"] = da_label_list
 
         self.eval_ori_resolution = eval_ori_resolution
-        # self.data_value={}
 
     def __len__(self):
         return len(self.datasets["dataset_name"])
