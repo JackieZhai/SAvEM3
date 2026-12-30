@@ -12,11 +12,20 @@ from their soma centers. You can inspect the saved traces without downloading
 model weights or the full dataset.
 
 <p align="center">
-  <a href="docs/screenshots/fish-x-tracing.png"><img src="docs/screenshots/fish-x-tracing.png" width="28%" align="middle" alt="LC neurons with traced neurites in distinct colors"></a>
-  <a href="docs/screenshots/fish-x-reference.png"><img src="docs/screenshots/fish-x-reference.png" width="29%" align="middle" alt="The same LC neurons with reference neurites in pink"></a>
-  <a href="docs/screenshots/fish-x-nuclei.png"><img src="docs/screenshots/fish-x-nuclei.png" width="28%" align="middle" alt="Segmented nuclei on three EM planes and as 3D meshes"></a>
+  <a href="docs/screenshots/fish-x-tracing-comparison.webp"><picture><source
+    media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/fish-x-tracing.png"><img
+    src="docs/screenshots/fish-x-tracing-comparison.webp" width="36%" align="middle"
+    alt="SAEM² traces in distinct colors and the same neurites in pink for ground truth"></picture></a>
+  &nbsp;
+  <a href="docs/screenshots/fish-x-nuclei-views.webp"><picture><source
+    media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/fish-x-nuclei.png"><img
+    src="docs/screenshots/fish-x-nuclei-views.webp" width="36%" align="middle"
+    alt="Two views of segmented nuclei on three EM planes and as 3D meshes"></picture></a>
   <br>
-  <sub>Neuron tracing · Ground truth · Nucleus segmentation</sub>
+  <sub>Stills &nbsp; <a href="docs/screenshots/fish-x-tracing.png">Tracing</a> ·
+  <a href="docs/screenshots/fish-x-reference.png">Ground truth</a> ·
+  <a href="docs/screenshots/fish-x-nuclei.png">Nuclei 1</a> ·
+  <a href="docs/screenshots/fish-x-nuclei-2.png">Nuclei 2</a></sub>
 </p>
 
 <details>
