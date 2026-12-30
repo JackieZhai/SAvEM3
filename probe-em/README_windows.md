@@ -157,17 +157,20 @@ python probe-em/scripts/demo_windows.py --dataset examples \
   --output-dir .cache/fish-x-saem2 --open
 ~~~
 
-| `--model` | Section decoder |
+| Default menu (`--model`) | Section decoder |
 | --- | --- |
 | `saem2-profile` | P2 for Fish-X profiles, selected by default when available |
 | `saem2-signed` | ZF2 for an initial point or box and C1 for multiple points |
-| `saem2-specialist` | ZF2 for native MiRA-ZF outlines |
 | `saem2-recommended` | J4 for general EMNeuron sections |
 
 For Fish-X boxes and general EM, a [partial installation](../models/README.md#combined-kit-or-partial-installation)
 with P2 and J4 is sufficient. For repeated corrections on one section,
 choose `saem2-signed`. Its second point activates C1, even if both points
 are positive. See the [Fish-X comparison](../models/README.md#fish-x-corrections).
+
+For native MiRA-ZF outlines, launch with `--model saem2-specialist` to
+show standalone ZF2 in the menu. The correction preset still uses ZF2
+for the first point or box.
 
 Only complete presets appear. They share the float32 ViT-H encoder even
 when SAM2 uses ONNX. The optional `--saem2-feature-cache PATH` reuses encoder

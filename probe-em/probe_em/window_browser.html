@@ -176,6 +176,7 @@
   const savedChoices=document.querySelector('#saved-ids');
   let saved=new Map(), reviewedPair='', mergeError='', merging=false, picking=false, placement=true;
   const model=document.querySelector('#model');
+  let showStandaloneZF2=false;
   const neuronTools=document.querySelector('#neuron-tools');
   const exampleNuclei=document.querySelector('#example-nuclei');
   const exampleBar=document.querySelector('#overview-example');
@@ -559,9 +560,12 @@
   function showModel(review) {
     model.hidden=!review.models;
     if(model.hidden)return;
-    const choices=JSON.stringify(review.models);
+    // Keep standalone ZF2 selectable in sessions launched with --model saem2-specialist.
+    showStandaloneZF2 ||= review.model==='saem2-specialist';
+    const options=Object.entries(review.models).filter(([key])=>key!=='saem2-specialist'||showStandaloneZF2);
+    const choices=JSON.stringify(options);
     if(model.dataset.choices!==choices) {
-      model.replaceChildren(...Object.entries(review.models).map(([key,label])=>new Option(label,key)));
+      model.replaceChildren(...options.map(([key,label])=>new Option(label,key)));
       model.dataset.choices=choices;
     }
     if(model.value!==review.model)model.value=review.model;

@@ -70,7 +70,9 @@ For a viewer with just the Fish-X and general EM section decoders, point
 `saem2-p2.pth` and `saem2-j4.pth`. The two SAEM² choices are then P2 and J4.
 The [saved overview](../probe-em/examples/fish_x_lc_ne/README.md#how-the-saved-trace-was-made)
 uses P2 for section masks. SAM2 Tiny provides cross-section tracking separately.
-Add ZF2 and C1 for [multi-click corrections](#fish-x-corrections).
+Add ZF2 and C1 for [multi-click corrections](#fish-x-corrections). The
+viewer lists the pair as one choice. To show standalone ZF2 as well,
+start the viewer with `--model saem2-specialist`.
 
 ## Evaluation
 
