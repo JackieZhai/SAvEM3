@@ -11,6 +11,14 @@ overview and three cropped windows. The test covers neurites at least 30 µm
 from their soma centers. You can inspect the saved traces without downloading
 model weights or the full dataset.
 
+<p align="center">
+  <a href="docs/screenshots/fish-x-tracing.png"><img src="docs/screenshots/fish-x-tracing.png" width="28%" align="middle" alt="LC neurons with traced neurites in distinct colors"></a>
+  <a href="docs/screenshots/fish-x-reference.png"><img src="docs/screenshots/fish-x-reference.png" width="29%" align="middle" alt="The same LC neurons with reference neurites in pink"></a>
+  <a href="docs/screenshots/fish-x-nuclei.png"><img src="docs/screenshots/fish-x-nuclei.png" width="28%" align="middle" alt="Segmented nuclei on three EM planes and as 3D meshes"></a>
+  <br>
+  <sub>Neuron tracing · Ground truth · Nucleus segmentation</sub>
+</p>
+
 <details>
 <summary>First run — install the viewer</summary>
 
