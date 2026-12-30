@@ -48,14 +48,18 @@ no-data margins. Each volume's `info` records its sampling grid.
 
 | Option | Included views | Data setup |
 | --- | --- | --- |
-| `examples` (default) | Saved tracing and LC overview, then three process examples | Bundled in this repository, about 156 MiB |
+| `examples` (default) | Saved tracing and LC overview, then three process examples | Bundled in this repository, about 171 MiB |
 | `full` | Full overview, the same three examples and an editable nucleus view | Download and extract the full Hugging Face release first, about 142.2 GB |
 | `nuclei` | 32 x 32 x 30 nm overview for positive-center nucleus segmentation, plus the three process examples | Restore at least the raw volume's 32 nm scale and its metadata |
 
 Both neuron overviews include the [saved SAEM² tracing](../probe-em/README_windows.md#inspect-the-saved-overview-tracing)
-of distal processes for LC 30001–30005. Inspect its 688 boxes and two positive
-points. Select **lc_GT** for the reference labels at least 30 µm from each
+of distal processes for LC 30001–30005. Inspect its 479 boxes and 20 positive
+points. Select **SAEM² · 3D** to inspect the completion associated with a
+prompt. Select **lc_GT** for the reference labels at least 30 µm from each
 neuron’s soma center, or **Overlay** to compare them with the prediction.
+The `lc - lc_GT` layer shows the rest of each neuron in its own color in
+every comparison. These somata and proximal branches come from `lc` and
+are excluded from the tracing scores.
 
 The three process windows use the same images, reference labels and local
 realignment fields in all three modes. Each contains one box on a process

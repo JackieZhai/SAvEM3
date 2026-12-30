@@ -37,7 +37,7 @@ python -m repro.emneuron.example .cache/fish-x-inputs
 
 | File | Array shape | Location |
 | --- | --- | --- |
-| `section.npy` | 512 × 512 | Native section at dataset Z = 212 |
+| `section.npy` | 512 × 512 | Native section at dataset Z = 195 |
 | `volume.npy` | 30 × 240 × 240 | Local Z 0–29, Y 48–287 and X 176–415 |
 
 Both arrays are grayscale uint8. The images use the dataset alignment before
@@ -46,21 +46,22 @@ positions on `section.npy`. The volume uses ZYX axis order.
 
 ## Single section
 
-Use P2 for a single positive point on the LC 30003 profile in this section.
+Start with overview box 63 on the LC 30003 profile. The four values are
+the left, top, right and bottom edges in local coordinates on `section.npy`.
 
 ~~~bash
 python -m repro.emneuron --models ../SAvEM3-models \
   --image .cache/fish-x-inputs/section.npy --preset profile \
-  --point 322 222 --output .cache/fish-point.npz
+  --box 328 53 371 143 --output .cache/fish-box.npz
 ~~~
 
-To run P2 on the same profile, use overview box 221 in local coordinates.
-The four values are the left, top, right and bottom edges on `section.npy`.
+To compare a single positive point with the box, run P2 at an interior
+pixel. Check the ends of the process for leakage into adjacent profiles.
 
 ~~~bash
 python -m repro.emneuron --models ../SAvEM3-models \
   --image .cache/fish-x-inputs/section.npy --preset profile \
-  --box 214 121 349 370 --output .cache/fish-box.npz
+  --point 353 99 --output .cache/fish-point.npz
 ~~~
 
 For general EM sections choose `--preset recommended` (J4). For native
@@ -76,8 +77,8 @@ positive-only sets. A negative point requires at least one positive.
 ~~~bash
 python -m repro.emneuron --models ../SAvEM3-models \
   --image .cache/fish-x-inputs/section.npy --preset signed \
-  --point 322 222 --point 324 163 --point 258 310 \
-  --negative 279 211 --negative 346 183 --negative 283 329 \
+  --point 353 99 --point 351 69 --point 343 128 \
+  --negative 353 39 --negative 330 60 --negative 360 139 \
   --output .cache/fish-corrected.npz
 ~~~
 

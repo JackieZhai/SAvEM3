@@ -33,9 +33,9 @@
       "name": "Test window 1 (LC 30003)",
       "seed": 30003,
       "position_xyz": [
-        6446.5,
-        622.5,
-        212.5
+        6477.5,
+        499.5,
+        195.5
       ],
       "visible_layers": [
         "ground_truth"
@@ -70,9 +70,9 @@
       "name": "Test window 2 (LC 30004)",
       "seed": 30004,
       "position_xyz": [
-        1131.5,
-        4646.5,
-        1041.5
+        1114.5,
+        4653.5,
+        1044.5
       ],
       "visible_layers": [
         "ground_truth"

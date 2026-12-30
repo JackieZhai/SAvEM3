@@ -11,6 +11,8 @@ prompts and review. A URL ending in `#window=N` opens view N, counting from zero
 [Install Probe-EM](INSTALL.md) and run one of these commands from the repository
 root. Replace `--open` with `--prepare-only` to verify and extract the inputs
 without starting a viewer. Reuse an output directory to resume your work.
+Choose a new output directory to load the bundled traces in all three windows
+while keeping your earlier reviews intact.
 
 ### 1. Bundled examples
 
@@ -26,12 +28,12 @@ complete LC labels and three raw patches. Place new prompts inside the green
 
 | View | Process | Native Z range | Overview box | Opening Z |
 | --- | --- | ---: | ---: | ---: |
-| Test window 1 (LC 30003) | Sharp bend | 181–243 | 221 | 212 |
-| Test window 2 (LC 30004) | Gentle slope | 1032–1094 | 460 | 1041 |
-| Test window 3 (LC 30005) | Broad profile at the left edge | 1045–1107 | 575 | 1094 |
+| Test window 1 (LC 30003) | Sharp bend | 181–243 | 63 | 195 |
+| Test window 2 (LC 30004) | Gentle slope | 1032–1094 | 80 | 1044 |
+| Test window 3 (LC 30005) | Broad profile at the left edge | 1045–1107 | 41 | 1094 |
 
 Start with **window 2** for a simple trace. The [window coordinates](../docs/DEMO_REGIONS.md)
-give the distance from each soma and the angle of the process. Box 575 is
+give the distance from each soma and the angle of the process. Box 41 is
 clipped in window 3 and remains complete in the overview.
 
 ### 2. Full dataset
@@ -66,8 +68,22 @@ as separate IDs.
 ## Inspect the saved overview tracing
 
 In the two neuron overviews, select **Overlay** and **Locate window** → **1**
-to compare prediction and reference at box 221 on section 212. Open **Test
+to compare prediction and reference at box 63 on section 195. Select
+**SAEM² · 3D** → **Go to addition** to visit section 197, then reopen the
+menu and choose **Go to prompt** to return to the box. Open **Test
 window 1 (LC 30003)** to examine the same process with local realignment.
+
+The [saved trace](examples/fish_x_lc_ne/README.md#how-the-saved-trace-was-made)
+uses 499 simulated prompts. It starts with 440 boxes and adds 39 boxes and
+20 positive clicks for corrections. SAEM² P2 predicts the initial masks and
+SAM2 Tiny tracks them across sections. The reference guided prompt placement
+and selection of 3D completions offline. New prompts use the selected model
+and leave the saved example unchanged.
+
+The `lc - lc_GT` layer stays visible as you switch views. It shows each
+soma and the branches outside the tested region in the corresponding
+neuron color. Only the distal prediction changes when comparing it with
+the pink reference. The other parts come from the original LC labels.
 
 | Control | What to look for |
 | --- | --- |
@@ -76,7 +92,8 @@ window 1 (LC 30003)** to examine the same process with local realignment.
 | **Overlay** | Prediction with a translucent reference |
 | **Full LC** | Complete `lc` neurons, including their somata and proximal processes |
 | **lcpre** and **lcsyn** | Independent labels and meshes for 29 and 800 segments, initially hidden |
-| **688 boxes** and **2 points** | Saved `saem2_boxes` and `saem2_points` annotations |
+| **479 boxes** and **20 points** | Saved `saem2_boxes` and `saem2_points` annotations |
+| **SAEM² · 3D** | Method and added voxel count for the selected prompt. **Go to addition** appears when a prompt contributed new voxels during completion. |
 | **Locate a prompt** | Center on a saved input, step with the arrows and use **Fit** to zoom out |
 | **Locate window** | Jump to the overview box associated with a process window |
 | **Show nuclei** | Read-only example with 600 centers and 599 labels |
@@ -146,6 +163,11 @@ python probe-em/scripts/demo_windows.py --dataset examples \
 | `saem2-signed` | ZF2 for an initial point or box and C1 for multiple points |
 | `saem2-specialist` | ZF2 for native MiRA-ZF outlines |
 | `saem2-recommended` | J4 for general EMNeuron sections |
+
+For Fish-X boxes and general EM, a [partial installation](../models/README.md#combined-kit-or-partial-installation)
+with P2 and J4 is sufficient. For repeated corrections on one section,
+choose `saem2-signed`. Its second point activates C1, even if both points
+are positive. See the [Fish-X comparison](../models/README.md#fish-x-corrections).
 
 Only complete presets appear. They share the float32 ViT-H encoder even
 when SAM2 uses ONNX. The optional `--saem2-feature-cache PATH` reuses encoder

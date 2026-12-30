@@ -9,9 +9,9 @@ that crosses the left edge of the crop.
 
 | Window | LC neuron | Native XYZ origin | Z range (inclusive) | Overview box | Box Z | Nearest edge to soma (µm) | Angle to Z |
 | --- | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 1 | 30003 | 6124, 400, 181 | 181–243 | 221 | 212 | 39.68 | 66.2° |
-| 2 | 30004 | 1008, 4380, 1032 | 1032–1094 | 460 | 1041 | 34.79 | 18.6° |
-| 3 | 30005 | 4242, 1919, 1045 | 1045–1107 | 575 | 1094 | 35.01 | 42.3° |
+| 1 | 30003 | 6124, 400, 181 | 181–243 | 63 | 195 | 39.68 | 66.2° |
+| 2 | 30004 | 1008, 4380, 1032 | 1032–1094 | 80 | 1044 | 34.79 | 18.6° |
+| 3 | 30005 | 4242, 1919, 1045 | 1045–1107 | 41 | 1094 | 35.01 | 42.3° |
 
 Coordinates refer to the [Fish-X LC-NE Test](LC_NE_TEST.md) grid at
 8 × 8 × 30 nm. Each window spans 512 × 512 × 63 voxels. Distance is the
@@ -20,7 +20,7 @@ angle uses a linear fit to the XY centroids of the reference mask across
 sections, with all coordinates expressed in nanometres.
 
 Each window intersects exactly one saved box and no point prompts. The
-overview retains box 575 in full. Its local copy in window 3 starts at
+overview retains box 41 in full. Its local copy in window 3 starts at
 X = 4242, the left edge of the crop, instead of X = 4097.
 
 ## Compare a process with its reference
@@ -38,5 +38,5 @@ X = 4242, the left edge of the crop, instead of X = 4097.
    settings. Each field fixes the middle section and preserves the global trend.
 
 The [prediction example](EMNEURON_INFERENCE.md#example-inputs) extracts
-the section containing box 221 and a 30-section crop. For model comparisons,
+the section containing box 63 and a 30-section crop. For model comparisons,
 see the [separate evaluation sample](../models/README.md#zebrafish).

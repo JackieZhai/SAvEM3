@@ -22,10 +22,15 @@ python probe-em/scripts/demo_windows.py --dataset examples \
    it. Inspect the mask and mesh in **Queue**. Press **C** to keep ready
    results and their prompts.
 
-The [bundled windows](examples/fish_x_lc_ne/README.md) work without a dataset
-download. Inspecting saved predictions requires no weights. New traces use
-MicroSAM2 Tiny unless you supply [local SAEM² weights](README_windows.md#local-saem2-section-models)
-or choose another model.
+The [saved overview](examples/fish_x_lc_ne/README.md#how-the-saved-trace-was-made)
+combines SAEM² P2, SAM2 Tiny and offline 3D completion. Inspect the 499
+simulated prompts with **SAEM² · 3D**. The `lc - lc_GT` layer keeps the
+rest of each neuron visible when you switch between prediction and reference.
+
+The bundled windows and saved predictions require no dataset download or weights.
+New traces use MicroSAM2 Tiny unless you supply
+[local SAEM² weights](README_windows.md#local-saem2-section-models) or choose
+another model.
 
 | Launch mode | Available data and actions |
 | --- | --- |

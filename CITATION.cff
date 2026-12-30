@@ -187,3 +187,71 @@ references:
     start: '624'
     end: '633'
     doi: 10.1007/978-3-032-38224-5_59
+  - type: conference-paper
+    title: 'SAM 2: Segment Anything in Images and Videos'
+    authors:
+      - family-names: Ravi
+        given-names: Nikhila
+      - family-names: Gabeur
+        given-names: Valentin
+      - family-names: Hu
+        given-names: Yuan-Ting
+      - family-names: Hu
+        given-names: Ronghang
+      - family-names: Ryali
+        given-names: Chaitanya
+      - family-names: Ma
+        given-names: Tengyu
+      - family-names: Khedr
+        given-names: Haitham
+      - family-names: Rädle
+        given-names: Roman
+      - family-names: Rolland
+        given-names: Chloe
+      - family-names: Gustafson
+        given-names: Laura
+      - family-names: Mintun
+        given-names: Eric
+      - family-names: Pan
+        given-names: Junting
+      - family-names: Alwala
+        given-names: Kalyan Vasudev
+      - family-names: Carion
+        given-names: Nicolas
+      - family-names: Wu
+        given-names: Chao-Yuan
+      - family-names: Girshick
+        given-names: Ross
+      - family-names: Dollar
+        given-names: Piotr
+      - family-names: Feichtenhofer
+        given-names: Christoph
+    collection-title: International Conference on Learning Representations (ICLR)
+    year: 2025
+    url: https://proceedings.iclr.cc/paper_files/paper/2025/hash/45c1f6a8cbf2da59ebf2c802b4f742cd-Abstract-Conference.html
+  - type: article
+    title: 'Convolutional Networks Can Learn to Generate Affinity Graphs for Image Segmentation'
+    authors:
+      - family-names: Turaga
+        given-names: Srinivas C.
+      - family-names: Murray
+        given-names: Joseph F.
+      - family-names: Jain
+        given-names: Viren
+      - family-names: Roth
+        given-names: Fabian
+      - family-names: Helmstaedter
+        given-names: Moritz
+      - family-names: Briggman
+        given-names: Kevin
+      - family-names: Denk
+        given-names: Winfried
+      - family-names: Seung
+        given-names: H. Sebastian
+    journal: Neural Computation
+    year: 2010
+    volume: 22
+    issue: 2
+    start: '511'
+    end: '538'
+    doi: 10.1162/neco.2009.10-08-881

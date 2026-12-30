@@ -63,8 +63,13 @@ def test_example_matches_the_native_fishx_window():
     assert section.dtype == volume.dtype == np.uint8
     assert section.shape == (512, 512) and volume.shape == (30, 240, 240)
     assert hashlib.sha256(section.tobytes()).hexdigest() == (
+        "46f4f7231829bd17061f64d8411365ed372be44aebe667ad8363fd43bd152429"
+    )
+    assert hashlib.sha256(example(section_z=212)[0].tobytes()).hexdigest() == (
         "272b92319da7bccf17a7468567076ed48415a0467ca8a8175bf153f4c4999faf"
     )
+    with pytest.raises(ValueError, match="first block"):
+        example(section_z=180)
     assert hashlib.sha256(volume.tobytes()).hexdigest() == (
         "93389a773922104901088fc2ef544653128c2f89f96bc6227ea1f60d3ce85b3a"
     )

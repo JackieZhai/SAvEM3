@@ -65,6 +65,13 @@ Each predictor checks the files it uses. The [viewer](../probe-em/INSTALL.md#opt
 offers only presets with all required files. Inspecting the bundled Fish-X
 traces requires no model files.
 
+For a viewer with just the Fish-X and general EM section decoders, point
+`--emneuron-dir` at a directory containing `sam_hq_vit_h.pth`,
+`saem2-p2.pth` and `saem2-j4.pth`. The two SAEM² choices are then P2 and J4.
+The [saved overview](../probe-em/examples/fish_x_lc_ne/README.md#how-the-saved-trace-was-made)
+uses P2 for section masks. SAM2 Tiny provides cross-section tracking separately.
+Add ZF2 and C1 for [multi-click corrections](#fish-x-corrections).
+
 ## Evaluation
 
 Scores below are mask IoU for prompts and membrane Dice for unprompted 3D
@@ -102,11 +109,6 @@ for boxes. The student improved Dice on seven of eight volumes.
 Tiny averaged 0.6069. Saved points may include corrections. The larger simulated
 benchmark cannot establish how users will place points.
 
-The correction panel covers 27,947 Fish-X targets outside the initial depth
-sample. A simulator chose four corrections using ground-truth errors after
-the first positive. MicroSAM2 EM nuclei reached 0.7836 and SAM 2.1 Large
-reached 0.7846 under that protocol. Real correction behavior may differ.
-
 **MiRA-ZF is a development comparison.** Scores average four held-out stacks
 in turn, using 1,240 native targets. The final zebrafish decoders were fitted
 on all four stacks. On the same native outlines, MicroSAM2 Large reached
@@ -120,6 +122,30 @@ covering the registered overlap and a 64-section margin on each side.
 These results measure transfer within one acquisition. They do not measure
 generalization to another animal.
 
+### Fish-X corrections
+
+Which decoder to use depends on the prompt. The table compares mask IoU on
+the same 27,947 Fish-X targets in 16,450 fields outside the initial sample.
+Each target has a tight-box trial and a separate sequence of clicks.
+The first positive click is the same for every decoder. The simulator then
+places a positive click in a missed region or a negative click in an extra
+region, using each model's own errors against the reference. Each prediction
+uses all clicks so far on that section. The scores give equal weight to
+each of the 1,355 depths.
+
+| SAEM² decoder | Tight box | First click | Two clicks | Five clicks |
+| --- | ---: | ---: | ---: | ---: |
+| P2 | **0.8061** | **0.5110** | 0.4967 | 0.4488 |
+| J4 | 0.6627 | 0.4271 | 0.5287 | 0.5743 |
+| ZF2 | 0.6575 | 0.4558 | 0.5307 | 0.5259 |
+| ZF2 + C1 | 0.6575 | 0.4558 | **0.6505** | **0.7833** |
+
+Use P2 for a box or a single point on Fish-X. For repeated corrections,
+the signed preset starts with ZF2 and switches to C1 at the second point.
+MicroSAM2 EM nuclei and SAM 2.1 Large reached 0.7836 and 0.7846, respectively,
+after five simulated clicks. These scores describe single sections. They
+cannot predict manual effort or the quality of a propagated 3D trace.
+
 ## Data and citations
 
 | Resource | Role | Revision or source |
@@ -131,4 +157,5 @@ generalization to another animal.
 
 For the model architecture, cite the [SAvEM³ paper](../README.md#citation).
 The EMNeuron and zebrafish scores on this page describe these trained weights
-and evaluation protocols. The [BibTeX file](../CITATIONS.bib) includes all five papers.
+and evaluation protocols. The [BibTeX file](../CITATIONS.bib) also includes
+references for SAM 2 propagation and learned voxel affinities.

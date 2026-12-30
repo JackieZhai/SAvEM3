@@ -286,6 +286,23 @@ def test_full_mode_reuses_available_meshes_and_upgrades_legacy_labels(full_metad
     assert (path.parent/'overview_tracing/prompts.json').is_file()
 
 
+def test_saved_completion_requires_one_native_record_per_prompt():
+    import numpy as np
+    from probe_em.overview_example import _completion_data
+
+    data = {'boxes': [[30001, 1, 2, 3, 5, 6]], 'points': [[30001, 4, 5, 6]]}
+    low, high = np.array([1, 2, 3]), np.array([10, 10, 10])
+    assert _completion_data(data, low, high) == (None, [])
+    entries = [None, {'position_xyz': [1, 2, 3], 'voxels': 12}]
+    data['tracing'] = dict(method='saem2_3d_completion', initial_boxes=1, completions=entries)
+    assert _completion_data(data, low, high) == (1, entries)
+    for bad in ([None], [None, {'position_xyz': [10, 2, 3], 'voxels': 12}],
+                [None, {'position_xyz': [1, 2, 3], 'voxels': 0}]):
+        data['tracing']['completions'] = bad
+        with pytest.raises(ValueError):
+            _completion_data(data, low, high)
+
+
 def test_saved_overview_prediction_reference_and_prompts_share_one_native_grid(prepared, tmp_path):
     from probe_em.overview import build_overview
     from probe_em.overview_example import OverviewExample
@@ -327,7 +344,10 @@ def test_saved_overview_prediction_reference_and_prompts_share_one_native_grid(p
         assert example.status()['context'][name] and example.status()['view'] == 'prediction'
         example.update({name: False})
         assert not viewer.state.layers[name].visible
-    for label, folder in [('saem2_prediction', 'prediction'), ('lc_GT', 'ground_truth')]:
+    remainder = expected['lc_minus_gt']['layer']
+    assert remainder == 'lc - lc_GT'
+    for label, folder in [('saem2_prediction', 'prediction'), ('lc_GT', 'ground_truth'),
+                          (remainder, 'lc_minus_gt')]:
         assert sorted(viewer.state.layers[label].segments) == expected['neurons']
         volume = source/folder
         meta = json.loads((volume/'info').read_text())
@@ -340,27 +360,38 @@ def test_saved_overview_prediction_reference_and_prompts_share_one_native_grid(p
         for neuron in expected['neurons']:
             assert (mesh/str(neuron)).stat().st_size and (mesh/f'{neuron}.index').stat().st_size
     layers = viewer.state.layers
+    assert layers[remainder].visible
+    assert dict(layers[remainder].segment_colors) == dict(layers['saem2_prediction'].segment_colors)
+    assert len({layers[name].source[0].url for name in ('lc', 'lc_GT', remainder, 'saem2_prediction')}) == 4
     boxes, points = layers['saem2_boxes'].annotations, layers['saem2_points'].annotations
-    assert len(boxes) == expected['boxes'] == 688
-    assert len(points) == expected['points'] == 2
+    assert len(boxes) == expected['boxes'] == 479
+    assert len(points) == expected['points'] == 20
     assert all(a.point_b[2]-a.point_a[2] == 1 for a in boxes)
-    assert len(example.menu) == 690
+    assert len(example.menu) == len(boxes) + len(points) == 499
+    assert example.status()['initial_boxes'] == expected['initial_boxes'] == 440
+    assert all(a.description.endswith(' · initial') for a in list(boxes)[:440])
+    assert all(a.description.endswith(' · correction') for a in list(boxes)[440:] + list(points))
+    assert report['overview_tracing']['method'] == expected['method'] == 'saem2_3d_completion'
+    assert sum(entry['voxels'] for entry in example.completions if entry) == 5_008_119
+    assert sum(entry is not None for entry in example.completions) == 475
     assert example.status()['view'] == 'prediction'
     assert len(layers['test_windows'].annotations) == 3
     assert layers['test_windows'].annotation_color != layers['saem2_boxes'].annotation_color
     home = list(viewer.state.position)
     example.update({'view': 'truth'})
     assert example.status()['view'] == 'truth'
+    assert viewer.state.layers[remainder].visible
     assert viewer.state.layers['lc_GT'].visible and not viewer.state.layers['lc'].visible
     assert not viewer.state.layers['saem2_prediction'].visible
     assert viewer.state.layers['lc_GT'].source[0].url != viewer.state.layers['lc'].source[0].url
     example.update({'view': 'overlay'})
+    assert viewer.state.layers[remainder].visible
     assert viewer.state.layers['lc_GT'].visible and viewer.state.layers['saem2_prediction'].visible
     assert not viewer.state.layers['lc'].visible
     example.update({'boxes': False})
     assert not example.status()['boxes'] and example.status()['points']
-    assert example.window_prompts == {1: 221, 2: 460, 3: 575}
-    for box, z in zip(report['boxes'], (212, 1041, 1094)):
+    assert example.window_prompts == {1: 63, 2: 80, 3: 41}
+    for box, z in zip(report['boxes'], (195, 1044, 1094)):
         index = example.window_prompts[box['window_index']]
         example.update({'focus': index})
         assert viewer.state.position[2] == z+.5
@@ -368,17 +399,60 @@ def test_saved_overview_prediction_reference_and_prompts_share_one_native_grid(p
     example.update({'boxes': False})
     example.update({'focus': 1})
     assert example.status()['boxes'] and viewer.state.position[2] == boxes[0].point_a[2]+.5
-    example.update({'focus': 690})
+    example.update({'focus': 499})
     assert list(viewer.state.position) == list(points[-1].point)
+    example.update({'view': 'overlay'})
+    example.update({'completion': 63})
+    assert example.status()['completion'] == {'position_xyz': [6471, 499, 197], 'voxels': 26852}
+    assert example.status()['focus'] == 63 and example.status()['view'] == 'overlay'
+    assert list(viewer.state.position) == [6471.5, 499.5, 197.5]
+    example.update({'focus': 63})
+    assert viewer.state.position[2] == 195.5
+    example.update({'focus': 80})
+    assert example.status()['completion'] is None
+    for invalid in (0, 80, 500, True):
+        with pytest.raises(ValueError):
+            example.update({'completion': invalid})
     example.update({'focus': 0})
+    assert example.status()['completion'] is None
     assert list(viewer.state.position) == home
     example.update({'view': 'lc'})
+    assert viewer.state.layers[remainder].visible
     assert viewer.state.layers['lc'].visible and not viewer.state.layers['saem2_prediction'].visible
     assert not viewer.state.layers['lc_GT'].visible
     assert sorted(viewer.state.layers['lc'].segments) == expected['neurons']
     assert dict(viewer.state.layers['lc'].segment_colors) == dict(viewer.state.layers['saem2_prediction'].segment_colors)
     with pytest.raises(ValueError):
-        example.update({'focus': 691})
+        example.update({'focus': 500})
+    example.update({'completion': 499})
+    assert example.status()['view'] == 'prediction'
+    assert viewer.state.layers[remainder].visible
+    assert list(viewer.state.position) == [6315.5, 1945.5, 481.5]
+
+
+def test_lc_remainder_preserves_neuron_ids_at_each_native_reference_boundary(prepared):
+    import numpy as np
+    from cloudvolume import CloudVolume
+
+    _, path = prepared
+    windows, _ = read_windows(path)
+    source = Path(windows[0]['overview_tracing'])
+    full, distal, remainder = [
+        CloudVolume(folder.as_uri(), fill_missing=True, progress=False)
+        for folder in (Path(windows[0]['seg_path']), source/'ground_truth', source/'lc_minus_gt')
+    ]
+    # Each strip crosses from a proximal segment to the tested part of the same LC neuron.
+    boundaries = [(8777, 2834, 826), (6793, 3032, 557), (6870, 2306, 370),
+                  (8546, 5131, 175), (8600, 3228, 415)]
+    for neuron, (x, y, z) in enumerate(boundaries, 30001):
+        complete, tested, rest = [
+            np.asarray(volume[x-8:x+8, y:y+1, z:z+1]).ravel()
+            for volume in (full, distal, remainder)
+        ]
+        assert np.all(complete == neuron)
+        assert np.all(rest[:8] == neuron) and np.all(tested[8:] == neuron)
+        assert not np.any((rest != 0) & (tested != 0))
+        np.testing.assert_array_equal(rest + tested, complete)
 
 
 def test_process_windows_match_the_tested_lc_labels_on_every_section(prepared):
@@ -436,6 +510,7 @@ def test_bundled_starter_masks_and_annotations_match_all_process_windows(prepare
         meta = json.loads((result['folder']/'metadata.json').read_text())
         assert meta['preset'] == 'saem2-profile' and meta['active_decoder'] == 'P2'
         assert meta['method'] == starter['method'] and meta['source_layer'] == starter['source_layer']
+        assert meta['source_method'] == starter['source_method'] == prompts['tracing']['method']
         assert meta['source_segment'] == window['seed']
         assert meta['source_box_ids'] == [counts['source_box_id']]
         neuron, x, y, z, x2, y2 = prompts['boxes'][counts['source_box_id']-1]

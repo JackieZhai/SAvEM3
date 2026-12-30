@@ -162,7 +162,8 @@ def test_real_fishx_section_matches_all_packaged_decoders():
     models = WindowModels(emneuron_dir=folder, device=os.environ.get('SAVEM3_TEST_DEVICE', 'cpu'))
     assert set(IMAGE_PRESETS).issubset(models.labels)
     from repro.emneuron.example import example
-    image = np.repeat(example()[0][..., None], 3, axis=2)
+    # The decoder reference masks use a fixed plane independent of the demo prompt.
+    image = np.repeat(example(section_z=212)[0][..., None], 3, axis=2)
     reference = Path(os.environ.get('PROBE_EM_EMNEURON_REFERENCE', folder))
     # Mask areas for neuron 30003 on native section 212.
     areas = {'recommended': (781, 6013, 4845, 6671), 'profile': (4786, 7764, 7865, 9100),

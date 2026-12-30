@@ -27,8 +27,13 @@ python probe-em/scripts/demo_windows.py --dataset examples \
 ~~~
 
 Select **Overlay** to compare the saved SAEM² tracing with `lc_GT`, the
-reference for processes at least 30 µm from each soma. **Full LC** shows all
-five neurons. The overview includes 688 boxes and two positive points.
+reference for processes at least 30 µm from each soma. The `lc - lc_GT`
+layer keeps the rest of each neuron visible across views. **Full LC** shows
+the original labels for all five neurons. The [saved trace](probe-em/examples/fish_x_lc_ne/README.md#how-the-saved-trace-was-made)
+uses 499 simulated prompts (479 boxes and 20 positive points).
+
+Select **Locate window** → **1**, then **SAEM² · 3D** → **Go to addition**
+to see where 3D completion extended the trace for that box.
 The three green windows mark the regions with bundled raw images.
 
 ### Neuron tracing
@@ -44,6 +49,8 @@ The three green windows mark the regions with bundled raw images.
 The first new prediction uses MicroSAM2 Tiny by default. To trace with the
 same SAEM² P2 decoder as the saved example, [install the decoder and encoder](probe-em/README_windows.md#local-saem2-section-models).
 SAM2 Tiny tracks the mask along Z and supplies a box to P2 on each new section.
+The [saved overview](probe-em/README_windows.md#inspect-the-saved-overview-tracing)
+also includes 3D completions selected offline with the reference labels.
 
 Try [window 1 for a bend or window 3 for a cropped profile](docs/DEMO_REGIONS.md).
 For raw images at every overview position, download [Fish-X LC-NE Test on Hugging Face](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test).

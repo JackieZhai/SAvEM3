@@ -10,7 +10,8 @@ from zipfile import ZipFile
 import numpy as np
 
 
-def example():
+def example(*, section_z=195):
+    """Use the first window's saved box section or another plane in the first block."""
     folder = Path(__file__).resolve().parents[2] / "probe-em" / "examples" / "fish_x_lc_ne"
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     path = folder / "neuron_30003.zip"
@@ -26,14 +27,15 @@ def example():
         x0, y0, z0 = scale["voxel_offset"]
         width, height, _ = scale["size"]
         dx, dy, dz = scale["chunk_sizes"][0]
+        if not z0 <= section_z < z0 + dz:
+            raise ValueError(f"Expected a section in the first block, Z = {z0} to {z0 + dz - 1}")
         slab = np.empty((dz, height, width), dtype=np.uint8)
         for y in range(0, height, dy):
             for x in range(0, width, dx):
                 name = f"{x0+x}-{x0+x+dx}_{y0+y}-{y0+y+dy}_{z0}-{z0+dz}.gz"
                 data = gzip.decompress(archive.read(prefix + scale["key"] + "/" + name))
                 slab[:, y:y+dy, x:x+dx] = np.frombuffer(data, np.uint8).reshape(dz, dy, dx)
-    # Box 221 sits at native Z = 212. The 3D crop follows the earlier part of the bend.
-    return slab[31].copy(), slab[:30, 48:288, 176:416].copy()
+    return slab[section_z - z0].copy(), slab[:30, 48:288, 176:416].copy()
 
 
 def main():

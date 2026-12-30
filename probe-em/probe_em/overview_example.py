@@ -10,6 +10,7 @@ from probe_em.overview import geometry
 
 PREDICTION = 'saem2_prediction'
 REFERENCE = 'lc_GT'
+LC_REMAINDER = 'lc - lc_GT'
 BOXES = 'saem2_boxes'
 POINTS = 'saem2_points'
 COLORS = ('#ff9859', '#76bcff', '#bda2ff', '#3ce2b3', '#ffcf59')
@@ -23,6 +24,29 @@ BOX_SHADER = """void main() {
 }"""
 VIEWS = {'prediction': (PREDICTION,), 'truth': (REFERENCE,),
          'overlay': (PREDICTION, REFERENCE), 'lc': ('lc',)}
+
+
+def _completion_data(data, low, high):
+    """Read optional per-prompt destinations on the saved prediction grid."""
+    tracing = data.get('tracing')
+    if tracing is None:
+        return None, []
+    if not isinstance(tracing, dict) or tracing.get('method') != 'saem2_3d_completion':
+        raise ValueError('Unknown saved tracing method')
+    initial = tracing.get('initial_boxes')
+    entries = tracing.get('completions')
+    if (type(initial) is not int or not 0 <= initial <= len(data['boxes'])
+            or not isinstance(entries, list) or len(entries) != len(data['boxes']) + len(data['points'])):
+        raise ValueError('Saved completion records must match the prompt order')
+    for entry in entries:
+        if entry is None:
+            continue
+        point = entry.get('position_xyz') if isinstance(entry, dict) else None
+        if (not isinstance(point, list) or len(point) != 3 or any(type(v) is not int for v in point)
+                or np.any(point < low) or np.any(point >= high)
+                or type(entry.get('voxels')) is not int or entry['voxels'] <= 0):
+            raise ValueError('Invalid saved completion location or volume')
+    return initial, entries
 
 
 class OverviewExample:
@@ -41,7 +65,7 @@ class OverviewExample:
         high = low + report['shape_xyz']
         if not np.array_equal(data['resolution_nm'], resolution):
             raise ValueError('Example prompts must use the overview resolution')
-        for folder in ('prediction', 'ground_truth'):
+        for folder in ('prediction', 'ground_truth', 'lc_minus_gt'):
             info = json.loads((root/folder/'info').read_text(encoding='utf-8'))
             scale, offset, size = geometry(info)
             if (info.get('type') != 'segmentation' or not np.array_equal(scale, resolution)
@@ -55,6 +79,7 @@ class OverviewExample:
         self.focus = 0
         self.patch_only = bool(report.get('interactive', {}).get('raw_patches'))
         self.counts = {key: len(data[key]) for key in ('boxes', 'points')}
+        self.initial_boxes, self.completions = _completion_data(data, low, high)
         boxes, points = [], []
         # Boxes are half-open in XY. Points denote the centers of native voxels.
         for kind, records in (('box', data['boxes']), ('point', data['points'])):
@@ -66,6 +91,8 @@ class OverviewExample:
                 if neuron not in ids or np.any(position < low) or np.any(position >= high):
                     raise ValueError('Example prompt is outside the overview or has an unknown ID')
                 description = f'LC {neuron} · {kind} {index} · z {z}'
+                if self.initial_boxes is not None:
+                    description += ' · initial' if end and index <= self.initial_boxes else ' · correction'
                 self.menu.append(description)
                 if end:
                     x2, y2 = end
@@ -89,6 +116,10 @@ class OverviewExample:
                     break
         colors = dict(zip(map(str, ids), COLORS))
         self.layers = {
+            # Keep the original neuron IDs outside the evaluated region in every comparison.
+            LC_REMAINDER: ng.SegmentationLayer(
+                source=publish(root/'lc_minus_gt'), segments=ids, hover_highlight=False,
+                segment_colors=colors, selected_alpha=.30, not_selected_alpha=0),
             PREDICTION: ng.SegmentationLayer(
                 source=publish(root/'prediction'), segments=ids, hover_highlight=False,
                 segment_colors=colors, selected_alpha=.55, not_selected_alpha=0),
@@ -112,9 +143,12 @@ class OverviewExample:
             self._show(state, 'prediction')
         report['segments'] = ids
         report['overview_tracing'] = dict(neurons=ids, boxes=len(boxes), points=len(points))
+        if self.initial_boxes is not None:
+            report['overview_tracing'].update(method=data['tracing']['method'], initial_boxes=self.initial_boxes)
 
     @staticmethod
     def _show(state, view):
+        state.layers[LC_REMAINDER].visible = True
         for name in (PREDICTION, REFERENCE, 'lc'):
             state.layers[name].visible = name in VIEWS[view]
         reference = state.layers[REFERENCE].layer
@@ -128,6 +162,8 @@ class OverviewExample:
         view = next((name for name, group in VIEWS.items() if set(group) == selected), None)
         return dict(view=view, boxes=BOXES in visible, points=POINTS in visible, focus=self.focus,
                     counts=self.counts, patch_only=self.patch_only,
+                    initial_boxes=self.initial_boxes,
+                    completion=self.completions[self.focus-1] if self.focus and self.completions else None,
                     context={name: name in visible for name in self.context if name in layers})
 
     def update(self, payload):
@@ -149,6 +185,17 @@ class OverviewExample:
                 layer.visible = value
             elif key in ('boxes', 'points') and type(value) is bool:
                 state.layers[BOXES if key == 'boxes' else POINTS].visible = value
+            elif key == 'completion' and type(value) is int and 1 <= value <= len(self.completions):
+                entry = self.completions[value-1]
+                if entry is None:
+                    raise ValueError('This prompt has no separate 3D addition')
+                state.cross_section_orientation = [0, 0, 0, 1]
+                state.position = [v+.5 for v in entry['position_xyz']]
+                state.cross_section_scale = .65
+                state.projection_scale = 900
+                if not state.layers[PREDICTION].visible:
+                    self._show(state, 'prediction')
+                self.focus = value
             elif key == 'focus' and type(value) is int and 0 <= value <= len(self.locations):
                 state.cross_section_orientation = [0, 0, 0, 1]
                 if value:

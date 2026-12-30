@@ -19,6 +19,12 @@
     border-bottom:1px solid #364451; flex-wrap:wrap; }
   #overview-example strong { color:#b5c8de; font-weight:normal; }
   #overview-example button,#overview-example select { height:22px; }
+  #example-method { color:#b9d9fb; }
+  #method-panel { margin:0; inset:65px auto auto 7px; width:min(330px,calc(100vw - 42px));
+    padding:11px 12px; line-height:1.5; color:#d5e0eb; background:#17212b; border:1px solid #536775;
+    border-radius:4px; box-shadow:0 6px 22px #000b; }
+  #method-panel p { margin:6px 0; }
+  #method-focus { border-top:1px solid #455464; padding-top:7px; color:#b8d7f0; }
   #overview-example [data-view="truth"][aria-pressed=true] { border-color:#ed719e; background:#53293f; color:#ffbdd7; }
   #overview-example .divider { height:15px; border-left:1px solid #455464; margin:0 3px; }
   #example-prompt { width:211px; }
@@ -116,10 +122,23 @@
   </button>
 </header>
 <section id="overview-example" aria-label="Saved process tracing" hidden>
-  <strong>SAEM² · distal LC</strong>
-  <button type="button" data-view="prediction">Prediction</button>
-  <button type="button" data-view="truth" title="Ground truth for the tested processes, at least 30 µm from each soma center">lc_GT</button>
-  <button type="button" data-view="overlay" title="Overlay the tested lc_GT segments in pink on the prediction">Overlay</button>
+  <strong id="example-label">SAEM² · distal LC</strong>
+  <button type="button" id="example-method" popovertarget="method-panel" hidden
+          title="Inspect the saved tracing method and locate a 3D addition">SAEM² · 3D ⓘ</button>
+  <aside id="method-panel" popover aria-label="Saved tracing method">
+    <b>SAEM² tracing with 3D completion</b>
+    <p id="method-inputs"></p>
+    <p>SAEM² P2 predicted the starting masks. SAM2 Tiny tracked them across sections.
+       Local contours and 3D estimates of foreground and voxel affinities helped
+       fill gaps. The reference guided simulated prompts and result selection offline.</p>
+    <p>New prompts run the selected model. The saved completions stay fixed.</p>
+    <p id="method-focus"></p>
+    <button type="button" id="locate-input" hidden>Go to prompt</button>
+    <button type="button" id="locate-completion" hidden>Go to addition</button>
+  </aside>
+  <button type="button" data-view="prediction" title="Predicted distal processes with the remaining LC anatomy from lc - lc_GT">Prediction</button>
+  <button type="button" data-view="truth" title="Tested processes in pink, with the rest of each neuron in its own color">lc_GT</button>
+  <button type="button" data-view="overlay" title="Compare prediction and pink lc_GT with the rest of each neuron visible">Overlay</button>
   <button type="button" data-view="lc" title="Show complete LC neurons, including somata and proximal processes">Full LC</button>
   <span class="divider"></span>
   <button type="button" data-context="lcpre" title="Show or hide lcpre labels and meshes" hidden>lcpre</button>
@@ -162,6 +181,29 @@
   const exampleBar=document.querySelector('#overview-example');
   const promptMenu=document.querySelector('#example-prompt');
   const windowPrompts=document.querySelector('#window-prompts');
+  const methodPanel=document.querySelector('#method-panel');
+  const locateInput=document.querySelector('#locate-input'), locateAddition=document.querySelector('#locate-completion');
+  function showMethod(example) {
+    const available=Number.isInteger(example?.initial_boxes);
+    document.querySelector('#example-label').hidden=available;
+    document.querySelector('#example-method').hidden=!available;
+    if(!available){methodPanel.hidePopover?.();return;}
+    const {initial_boxes:initial,counts,completion,focus}=example;
+    document.querySelector('#method-inputs').textContent=initial+' initial boxes, '+
+      (counts.boxes-initial)+' correction boxes and '+counts.points+' positive clicks.';
+    const name=promptMenu.options[focus]?.text;
+    document.querySelector('#method-focus').textContent=!focus?'Choose a saved prompt to inspect its contribution.':
+      name+' · '+(completion?completion.voxels.toLocaleString('en-US')+' added voxels, counted once.':
+        'No separate 3D addition.');
+    locateInput.hidden=!focus;
+    locateAddition.hidden=!completion;
+  }
+  function jumpToSaved(key) {
+    methodPanel.hidePopover?.();
+    return updateExample({[key]:Number(promptMenu.value)});
+  }
+  locateInput.onclick=()=>jumpToSaved('focus');
+  locateAddition.onclick=()=>jumpToSaved('completion');
   function loadExampleMenu(prompts,windows={}) {
     promptMenu.replaceChildren();
     windowPrompts.replaceChildren();
@@ -186,6 +228,7 @@
   }
   function showExample(example) {
     exampleBar.hidden=!example;
+    showMethod(example);
     if(!example)return;
     for(const button of exampleBar.querySelectorAll('[data-view]'))
       button.setAttribute('aria-pressed',String(button.dataset.view===example.view));
@@ -200,6 +243,7 @@
       button.textContent=example.counts[key]+' '+key;
     }
     if(Number(promptMenu.value)!==example.focus)promptMenu.value=String(example.focus);
+    promptMenu.title=promptMenu.selectedOptions[0]?.text||'';
     for(const button of windowPrompts.querySelectorAll('button'))
       button.setAttribute('aria-pressed',String(Number(button.value)===example.focus));
     document.querySelector('#example-context').textContent=example.patch_only?
