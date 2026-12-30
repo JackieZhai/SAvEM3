@@ -9,11 +9,11 @@ structure on a section from a point or a box.
 
 ## Choose a workflow
 
-| Workflow | Start with | Result |
+| Workflow | Input | Result |
 | --- | --- | --- |
-| [Neuron tracing](#neuron-tracing) | A box around a process or a point inside it | An editable mask across adjacent sections |
-| [Bidirectional nucleus tracing](#bidirectional-nucleus-tracing) | One click at each nucleus center | A 3D label for every confirmed nucleus |
-| [3D neuron segmentation](#3d-neuron-segmentation) | A grayscale EM volume | A volume of neuron instance IDs, without prompts |
+| [Neuron tracing](#neuron-tracing) | A box around a neuron profile or a point inside it | A mask of the selected process across neighboring sections |
+| [Bidirectional nucleus tracing](#bidirectional-nucleus-tracing) | One positive point at the center of each nucleus | One 3D mask per nucleus, traced in both directions along Z |
+| [3D neuron segmentation](#3d-neuron-segmentation) | A raw EM volume (no prompts required) | A 3D label volume with a distinct ID for each predicted neuron instance |
 
 ## Try Fish-X LC-NE Test
 
@@ -23,14 +23,10 @@ You can inspect the saved predictions and reference labels without downloading
 model weights or the full dataset.
 
 <p align="center">
-  <a href="docs/screenshots/fish-x-tracing-comparison.webp"><picture><source
-    media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/fish-x-tracing.png"><img
-    src="docs/screenshots/fish-x-tracing-comparison.webp" width="49%" align="middle"
-    alt="SAEM² traces in distinct colors and the same neurites in pink for ground truth"></picture></a>
-  <a href="docs/screenshots/fish-x-nuclei-views.webp"><picture><source
-    media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/fish-x-nuclei.png"><img
-    src="docs/screenshots/fish-x-nuclei-views.webp" width="49%" align="middle"
-    alt="Two views of segmented nuclei on three EM planes and as 3D meshes"></picture></a>
+  <a href="docs/screenshots/fish-x-demo.webp"><picture><source
+    media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/fish-x-demo-still.webp"><img
+    src="docs/screenshots/fish-x-demo.webp" width="100%"
+    alt="SAEM² tracing and ground truth alternate on the left as two views of segmented nuclei alternate on the right"></picture></a>
   <br>
   <sub>Stills &nbsp; <a href="docs/screenshots/fish-x-tracing.png">Tracing</a> ·
   <a href="docs/screenshots/fish-x-reference.png">Ground truth</a> ·
