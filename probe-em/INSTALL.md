@@ -1,8 +1,8 @@
 # Install Probe-EM
 
-Use these steps for Windows or a Conda installation. If you already
-installed the viewer from the [project README](../README.md#try-fish-x-lc-ne-test),
-skip to [optional SAEM² models](#optional-saem2-section-models).
+Use a separate Python 3.12 environment for the viewer. Run commands from
+the repository root. For section or volume inference without Neuroglancer,
+use the smaller [prediction environment](../docs/EMNEURON_INFERENCE.md#environment).
 
 ## Conda environment
 
@@ -36,37 +36,47 @@ Hiera configurations used by both SAM 2 and MicroSAM2.
 
 ~~~bash
 python -m pip install --no-build-isolation "git+https://github.com/facebookresearch/sam2.git@2b90b9f5ceec907a1c18123530e92e794ad901a4"
+python -c "from importlib.resources import files; assert (files('sam2') / 'configs/sam2.1/sam2.1_hiera_t.yaml').is_file()"
 ~~~
 
-## Open the viewer
+## Probe-EM dependencies
 
 ~~~bash
 python -m pip install -r probe-em/requirements.txt
 python -m pip check
-python probe-em/scripts/demo_windows.py --output-dir .cache/fish-x-review --open
+python probe-em/scripts/demo_windows.py --dataset examples \
+  --output-dir .cache/fish-x-review --prepare-only
 ~~~
 
-The [bundled demo](README_windows.md) opens without weights. Your first
-prediction downloads [MicroSAM2 Tiny](https://computational-cell-analytics.github.io/micro-sam/micro_sam.html#finetuned-models)
-unless you select a different model. See [inference settings](docs/acceleration.md)
-for CPU, CUDA, MPS and ONNX Runtime.
+Replace `--prepare-only` with `--open` to [start the viewer](README_windows.md).
+The first prediction downloads and verifies [MicroSAM2 Tiny](https://computational-cell-analytics.github.io/micro-sam/micro_sam.html#finetuned-models)
+unless you select another model. The viewer supports CPU, CUDA and MPS.
+See [inference settings](docs/acceleration.md) for optional ONNX Runtime and CPU INT8.
 
 ## Optional SAEM2 section models
 
-For Fish-X tracing with P2, put `saem2-p2.pth` and `sam_hq_vit_h.pth`
-in the [model directory](../models/README.md#installation).
-Install the additional dependencies in the viewer environment.
+For [local neuron tracing](README_windows.md#local-saem2-section-models),
+install the extra packages below and follow the [weight setup](../models/README.md#installation).
+The four decoders share a single HQ-SAM ViT-H file. For Fish-X tracing
+with P2, you need only `saem2-p2.pth` and `sam_hq_vit_h.pth`. If you have
+the complete kit, verify it with `python -m repro.emneuron.weights ../SAvEM3-models --encoder`.
 
 ~~~bash
 python -m pip install -r probe-em/requirements-saem2.txt
 python -m pip check
-python probe-em/scripts/demo_windows.py --emneuron-dir ../SAvEM3-models --model saem2-profile --output-dir .cache/fish-x-review --open
+python probe-em/scripts/demo_windows.py --dataset examples \
+  --emneuron-dir ../SAvEM3-models --model saem2-profile \
+  --output-dir .cache/fish-x-review --open
 ~~~
 
-By default, SAM2 Tiny [tracks masks across sections](README_windows.md#tracing-across-em-sections)
-to supply boxes for P2. For repeated work on the same crops, use
-`--saem2-feature-cache PATH` to reuse encoder features across sessions.
-Allow about 24 MiB per distinct section crop.
+This selects SAEM² P2 for neuron tracing. By default, SAM2 Tiny
+[tracks masks across EM sections](README_windows.md#tracing-across-em-sections)
+to place the next boxes for SAEM². Add `--saem2-tracker adjacent` to estimate
+motion between adjacent sections without downloading SAM2 weights.
+An optional `--saem2-feature-cache PATH` reuses the ViT-H features of
+identical image crops across sessions. Budget about 24 MiB per distinct
+section when enabling this cache. The saved examples are visible without
+loading any model weights.
 
 ## Configuration
 

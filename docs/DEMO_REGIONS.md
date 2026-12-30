@@ -1,18 +1,41 @@
-# Compare a neurite across sections
+# Fish-X LC-NE Test windows
 
-[Open Fish-X LC-NE Test](../probe-em/README_windows.md#1-bundled-examples)
-and choose **Overlay**. The saved trace covers neurites at least 30 µm
-from the soma center. The three crops show a bend, a gently sloping process
-and a process that crosses the crop edge.
+Each [bundled window](../probe-em/examples/fish_x_lc_ne/README.md) follows one
+distal LC process through 63 sections. The entire window lies at least 30 µm
+from the corresponding soma center. Start with **window 2** for a gently
+sloping process. **Window 1** is harder because the process bends and
+travels 3.2 µm across the XY plane. **Window 3** shows a broad process
+that crosses the left edge of the crop.
 
-1. Choose **Locate window** in the overview to center on a crop.
-2. Open the corresponding window from the top bar. Follow the neurite
-   with **D/F** and look for gaps or a neighboring process joining the mask.
-3. Press **R** to compare the original sections with
-   [local realignment](../probe-em/docs/alignment.md). The middle section stays fixed.
-4. To try your own trace, [place a point or draw a box](../probe-em/README_interactive.md).
-   The [saved prediction](../probe-em/examples/fish_x_lc_ne/README.md#how-the-saved-trace-was-made)
-   uses context beyond the crop, so a new local trace can differ at the edges.
+| Window | LC neuron | Native XYZ origin | Z range (inclusive) | Overview box | Box Z | Nearest edge to soma (µm) | Angle to Z |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: |
+| 1 | 30003 | 6124, 400, 181 | 181–243 | 63 | 195 | 39.68 | 66.2° |
+| 2 | 30004 | 1008, 4380, 1032 | 1032–1094 | 80 | 1044 | 34.79 | 18.6° |
+| 3 | 30005 | 4242, 1919, 1045 | 1045–1107 | 41 | 1094 | 35.01 | 42.3° |
 
-Each crop spans 512 × 512 × 63 voxels at 8 × 8 × 30 nm. For exact locations,
-see the [window manifest](../probe-em/examples/fish_x_lc_ne/windows.json).
+Coordinates refer to the [Fish-X LC-NE Test](LC_NE_TEST.md) grid at
+8 × 8 × 30 nm. Each window spans 512 × 512 × 63 voxels. Distance is the
+shortest straight-line distance from the soma center to the window. The
+angle uses a linear fit to the XY centroids of the reference mask across
+sections, with all coordinates expressed in nanometres.
+
+Each window intersects exactly one saved box and no point prompts. The
+overview retains box 41 in full. Its local copy in window 3 starts at
+X = 4242, the left edge of the crop, instead of X = 4097.
+
+## Compare a process with its reference
+
+1. [Open the demo](../probe-em/README_windows.md#start-the-fish-x-lc-ne-test-demo).
+   In the overview, choose **1**, **2** or **3** next to **Locate window**.
+2. Select **Overlay** to compare the prediction with the pink reference mask.
+   Use **D/F** to step through adjacent sections and **Fit** to zoom out.
+3. Choose the corresponding **Test window** in the top selector. Compare
+   the cropped prediction with its reference. Look for gaps or a neighboring
+   process joining the mask.
+4. Press **R** to switch between local realignment and the original overview
+   coordinates. All three windows use the same [local realignment](../probe-em/docs/alignment.md)
+   settings. Each field fixes the middle section and preserves the global trend.
+
+The [prediction example](EMNEURON_INFERENCE.md#example-inputs) extracts
+the section containing box 63 and a 30-section crop. For model comparisons,
+see the [separate evaluation sample](../models/README.md#zebrafish).

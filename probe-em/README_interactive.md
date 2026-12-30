@@ -1,9 +1,10 @@
 # Interactive neuron tracing
 
 [Open Fish-X LC-NE Test](README_windows.md#start-the-fish-x-lc-ne-test-demo)
-and select a crop. Work in the XY panel. In the bundled overview, new traces
-must stay inside a marked region. The [full dataset](../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face)
-provides raw images throughout the volume.
+and select a process window or the neuron overview. Work in the XY panel.
+In the bundled overview, raw EM is available inside the three green
+`test_windows` boxes. The [full overview](../docs/LC_NE_TEST.md#2-full-dataset-from-hugging-face)
+has raw EM throughout. [Nucleus tracing](README_nuclei.md) uses its own controls.
 
 ## Trace with a point or a box
 
@@ -22,11 +23,11 @@ tools enabled, a click places a point and a drag draws a box. Turn off
 
 ## Refine one object
 
-Turn **Auto trace** off to combine a box and multiple points. Each marked
-section needs a positive point or a box. Use at most one box per section.
-If a neighbor joins the mask, place a negative point inside it. Add a
-positive point inside a missing branch. Check the outline with **I**,
-then propagate with **V**.
+Turn **Auto trace** off to combine a box and multiple points. Draw the box,
+hover over the target and press **P**. Hover over an unwanted neighbor and
+press **N**. Press **I** to inspect the outline, then **V** to propagate.
+Each marked section needs at least one positive point or a box. Use one
+box per object on a section.
 
 | Key | Action |
 | --- | --- |
@@ -38,6 +39,15 @@ then propagate with **V**.
 | **U** | Undo the last manual prompt or, if there are no manual edits, remove the latest queued object |
 | **X** | Request cancellation of active predictions |
 | **C** | Keep ready objects and the valid manual preview as separate objects |
+
+### Avoid a merge or a split
+
+Use **D/F** to inspect unmarked sections near a branch or where two
+profiles touch. For a merged neighbor, add a negative point inside the
+unwanted region. For a missing branch, add a positive point well inside
+the target. Check the corrected section with **I** and rerun **V**.
+The model uses all manual prompts for the current object. You can also
+run **V** directly after placing prompts.
 
 ## Volume propagation
 
@@ -60,11 +70,23 @@ system unchanged. Saved coordinates refer to the native grid.
 - Each queued trace uses the [model](README_windows.md#prediction-models)
   selected at submission. Switching models preserves existing prompts and masks.
 
+## Prompt layers
+
+The saved overview uses `saem2_points` and `saem2_boxes`. Each bundled
+window starts with one saved box. Editable layers appear on first use and
+disappear when their last prompt is undone. Their names reflect the active
+model, for example `microsam2_points`. If a saved SAEM² layer already
+occupies a name, the draft uses `saem2_draft_points` or `saem2_draft_boxes`.
+
+Positive points and boxes use the object's color. Negative points stay
+royal blue. A saved object such as `sam_object_002` has only the annotation
+layers it needs, with suffixes `_positive_points`, `_negative_points` and
+`_boxes`. The next object receives a new color.
+
 ## Multiple objects and final acceptance
 
-Use **C** between objects to keep them separate. Positive prompts use the
-object's color. Negative points stay blue. In a crop, you can also combine
-the objects into a single binary mask.
+Use **C** between objects to keep them separate. In a process window,
+you can also combine the objects into a single binary mask.
 
 1. Confirm or remove all remaining queue entries.
 2. Press **Y** or choose **Accept/save**. Check the object count. A valid
@@ -92,9 +114,6 @@ and `--no-starter-session` for an empty review.
 | Custom process window | `window_NNN/interactive/` |
 | Standalone viewer | `interactive/` |
 
-<details>
-<summary>Saved masks, prompts and coordinates</summary>
-
 | File | Contents |
 | --- | --- |
 | `review_objects.json` | Saved objects, grid and next ID |
@@ -110,12 +129,10 @@ coordinates. A `boxes_xyz` row is `[x0, y0, x1, y1, z]` with exclusive
 upper XY bounds. Use `voxel_offset_xyz` to locate an overview mask.
 Array order is YX for images and ZYX for volumes.
 
-</details>
-
 ## Standalone session
 
-To open a single bundled crop without the window selector, run these
-commands from the repository root.
+To inspect one local cache without the window selector, prepare the bundled
+data and open a crop directly. Run from the repository root.
 
 ~~~bash
 python probe-em/scripts/demo_windows.py --dataset examples --prepare-only \

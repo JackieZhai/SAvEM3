@@ -20,13 +20,16 @@ python -m pip check
 ~~~
 
 Place the [weights for your task](../models/README.md#installation) in
-`../SAvEM3-models/` or change `--models` to your directory. SAEM² also
-needs `sam_hq_vit_h.pth`.
+`../SAvEM3-models/`. Include the separate `sam_hq_vit_h.pth` for 2D prediction.
+For a different location, change `--models` in each command. The viewer uses
+`--emneuron-dir` for the same folder. An existing combined kit or its
+`emneuron_runs` directory is also accepted when it contains the same files.
 
 ## Example inputs
 
-Extract two raw arrays from a [bundled Fish-X crop](DEMO_REGIONS.md).
-Choose a new directory for the output.
+The following command reads raw EM from a [bundled Fish-X crop](DEMO_REGIONS.md).
+It checks the archive and writes two arrays into a **new** directory.
+Skip this step if you already created it in the main quickstart.
 
 ~~~bash
 python -m repro.emneuron.example .cache/fish-x-inputs
@@ -34,7 +37,7 @@ python -m repro.emneuron.example .cache/fish-x-inputs
 
 | File | Array shape | Location |
 | --- | --- | --- |
-| `section.npy` | 512 × 512 | A section through the neurite |
+| `section.npy` | 512 × 512 | Native section at dataset Z = 195 |
 | `volume.npy` | 30 × 240 × 240 | Local Z 0–29, Y 48–287 and X 176–415 |
 
 Both arrays are grayscale uint8. The images use the dataset alignment before
@@ -43,8 +46,8 @@ positions on `section.npy`. The volume uses ZYX axis order.
 
 ## Single section
 
-Draw a box around the neurite. The four values below are the left, top,
-right and bottom edges in local pixels on `section.npy`.
+Start with the saved box around the neurite. The four values are
+the left, top, right and bottom edges in local coordinates on `section.npy`.
 
 ~~~bash
 python -m repro.emneuron --models ../SAvEM3-models \
@@ -96,12 +99,13 @@ Use SAM 2 or MicroSAM2 for propagation and nuclei.
 
 ## Volume
 
-Start with the [inference environment](#environment) and a grayscale uint8
-volume in ZYX order. The commands below use the [example volume](#example-inputs).
-
 ### Predict membranes
 
-SAvEM³ runs without prompts. It needs only `savem3-emneuron.pt`.
+The pretrained SAvEM³ model takes a grayscale uint8 volume in ZYX order
+and needs only `savem3-emneuron.pt`. The command below uses
+the evaluation tile and overlap sizes. If you already ran the
+[3D neuron segmentation example](../README.md#3d-neuron-segmentation),
+reuse its `.cache/membranes.h5` file.
 
 ~~~bash
 python repro/savem3/distill.py infer --models ../SAvEM3-models \
@@ -145,5 +149,10 @@ with h5py.File(".cache/neuron-instances/seg_lmc.hdf", "r") as f:
 print(labels.shape, labels.dtype)
 ~~~
 
-For evaluation protocols and data attribution, see the
-[model guide](../models/README.md#evaluation).
+## Interpretation
+
+The examples verify that prediction runs. For evaluation protocols, annotation
+width, saved clicks and the shared tissue between MiRA-ZF and Fish-X, see
+[model evaluation](../models/README.md#evaluation). Cite
+[HQ-SAM](../sam-hq/README.md#citation), [SegNeuron](../README.md#segneuron-and-emneuron)
+and [Fish-X](../README.md#fish-x-and-mira-zf) when you use these resources.
