@@ -4,9 +4,9 @@
 
 ## Choose a model
 
-For a single section, choose a decoder that matches the outline you want.
-All four SAEM² decoders share the HQ-SAM ViT-H encoder. The SAvEM³ student
-takes a raw volume directly.
+For a new Fish-X trace, start with P2. For [multiple corrections](#fish-x-corrections)
+to one outline, choose the signed preset. SAEM² requires the HQ-SAM ViT-H
+encoder. SAvEM³ runs directly on raw volumes.
 
 | Task | Required model files | CLI selection |
 | --- | --- | --- |
@@ -16,14 +16,8 @@ takes a raw volume directly.
 | Zebrafish profile with corrections | `saem2-zf2.pth` and `saem2-c1.pth` | `--preset signed` |
 | Membrane probabilities across a volume | `savem3-emneuron.pt` | `distill.py infer --models DIR` |
 
-Use **profile** for the wider LC outlines in the Fish-X demo. Use **signed**
-to refine an outline with multiple clicks. ZF2 handles the first positive
-point or a box. A second point activates C1 even if both points are positive.
-Pass the complete set of points each time you [update the mask](../docs/EMNEURON_INFERENCE.md#corrections).
-
 For [3D neuron segmentation](../docs/EMNEURON_INFERENCE.md#volume), follow
-membrane prediction with watershed and fragment merging. The 3D Dice scores
-below measure membrane quality before instance segmentation.
+membrane prediction with watershed and fragment merging.
 
 ## Installation
 
@@ -59,20 +53,10 @@ to either interface. Keep the kit's internal layout intact.
 python -m repro.emneuron.weights ../EMNeuron-Recommended --encoder
 ~~~
 
-The verifier checks **all five** model files and optionally the encoder.
-For a partial installation, go directly to [inference](../docs/EMNEURON_INFERENCE.md#environment).
-Each predictor checks the files it uses. The [viewer](../probe-em/INSTALL.md#optional-saem2-section-models)
-offers only presets with all required files. Inspecting the bundled Fish-X
-traces requires no model files.
-
-For a viewer with just the Fish-X and general EM section decoders, point
-`--emneuron-dir` at a directory containing `sam_hq_vit_h.pth`,
-`saem2-p2.pth` and `saem2-j4.pth`. The two SAEM² choices are then P2 and J4.
-The [saved overview](../probe-em/examples/fish_x_lc_ne/README.md#how-the-saved-trace-was-made)
-uses P2 for section masks. SAM2 Tiny provides cross-section tracking separately.
-Add ZF2 and C1 for [multi-click corrections](#fish-x-corrections). The
-viewer lists the pair as one choice. To show standalone ZF2 as well,
-start the viewer with `--model saem2-specialist`.
+The verifier checks the complete kit. For a partial installation, load only
+the files for your task. For example, `sam_hq_vit_h.pth`, `saem2-p2.pth`
+and `saem2-j4.pth` enable P2 and J4 in the [viewer](../probe-em/README_windows.md#local-saem2-section-models).
+Add both ZF2 and C1 for the correction preset.
 
 ## Evaluation
 
@@ -105,35 +89,23 @@ for boxes. The student improved Dice on seven of eight volumes.
 | MiRA-ZF | Tight box | ZF2 | 0.8173 | MicroSAM2 Tiny | 0.7810 |
 | MiRA-ZF | Five simulated clicks | ZF2 + C1 | 0.8209 | ZF2 alone | 0.6720 |
 
-**Fish-X is the primary zebrafish evaluation.** Five LC neurons contributed
-30,316 profiles at 1,355 equally weighted depths. On the much smaller set of
-17 saved positives covering eight targets, P2 averaged 0.5860 per click and
-Tiny averaged 0.6069. Saved points may include corrections. The larger simulated
-benchmark cannot establish how users will place points.
+The Fish-X point and box trials use 30,316 profiles from five neurons,
+with equal weight per depth. The [correction trials](#fish-x-corrections)
+use a subset. MiRA-ZF is a development comparison with one of four
+stacks held out in turn. The final decoders used all four stacks.
 
-**MiRA-ZF is a development comparison.** Scores average four held-out stacks
-in turn, using 1,240 native targets. The final zebrafish decoders were fitted
-on all four stacks. On the same native outlines, MicroSAM2 Large reached
-0.7093 for points and 0.8213 for boxes. P2 reached 0.5171 and 0.7000.
-Choose ZF2 for this annotation convention.
-
-**Shared acquisition.** The specialists used MiRA-ZF for fitting and selection.
-Fish-X labels were used for evaluation. Earlier Fish-X results informed later
-experiments. The primary panels exclude Fish-X depths 497–724 inclusive,
-covering the registered overlap and a 64-section margin on each side.
-These results measure transfer within one acquisition. They do not measure
-generalization to another animal.
+**Shared tissue.** MiRA-ZF and Fish-X come from one acquisition. The primary
+Fish-X evaluation excludes sections 497–724, including a 64-section margin
+on either side of the overlap. Earlier Fish-X results informed later
+experiments. These scores measure transfer within the same animal.
 
 ### Fish-X corrections
 
-Which decoder to use depends on the prompt. The table compares mask IoU on
-the same 27,947 Fish-X targets in 16,450 fields outside the initial sample.
-Each target has a tight-box trial and a separate sequence of clicks.
-The first positive click is the same for every decoder. The simulator then
-places a positive click in a missed region or a negative click in an extra
-region, using each model's own errors against the reference. Each prediction
-uses all clicks so far on that section. The scores give equal weight to
-each of the 1,355 depths.
+On 27,947 profiles outside the initial sample, each decoder received a
+tight box in one trial and a sequence of clicks in another. The first
+positive click was identical across decoders. A simulator then added
+positive or negative points based on each decoder's errors against the
+reference. Scores weight each of the 1,355 depths equally.
 
 | SAEM² decoder | Tight box | First click | Two clicks | Five clicks |
 | --- | ---: | ---: | ---: | ---: |
@@ -142,22 +114,19 @@ each of the 1,355 depths.
 | ZF2 | 0.6575 | 0.4558 | 0.5307 | 0.5259 |
 | ZF2 + C1 | 0.6575 | 0.4558 | **0.6505** | **0.7833** |
 
-Use P2 for a box or a single point on Fish-X. For repeated corrections,
-the signed preset starts with ZF2 and switches to C1 at the second point.
-MicroSAM2 EM nuclei and SAM 2.1 Large reached 0.7836 and 0.7846, respectively,
-after five simulated clicks. These scores describe single sections. They
-cannot predict manual effort or the quality of a propagated 3D trace.
+The signed preset uses ZF2 for a box or one point and switches to C1 on
+the second point. These single-section scores do not estimate manual effort
+or accuracy after propagation.
 
 ## Data and citations
 
 | Resource | Role | Revision or source |
 | --- | --- | --- |
 | [HQ-SAM](https://github.com/SysCV/sam-hq) | Frozen ViT-H encoder for SAEM² | [Ke et al., NeurIPS 2023](../sam-hq/README.md#citation) |
-| [EMNeuron](https://huggingface.co/datasets/yanchaoz/EMNeuron/tree/62df92b933550cc2a5d3849fe8543191c356f2d4) | Labeled and validation volumes, including vEM2 MiRA-ZF | [Zhang et al., MICCAI 2024](../README.md#segneuron-and-emneuron) |
-| [Fish-X LC-NE Test](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test/tree/dc865fafecbe83e28b52932459cc9d3a20c6ddfc) | Evaluation volumes and LC labels | [Li et al., bioRxiv v4](../README.md#fish-x-and-mira-zf) |
+| [EMNeuron](https://huggingface.co/datasets/yanchaoz/EMNeuron/tree/62df92b933550cc2a5d3849fe8543191c356f2d4) | Labeled and validation volumes, including vEM2 MiRA-ZF | [Zhang et al., MICCAI 2024](https://doi.org/10.1007/978-3-031-72111-3_55) |
+| [Fish-X LC-NE Test](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test/tree/dc865fafecbe83e28b52932459cc9d3a20c6ddfc) | Evaluation volumes and LC labels | [Li et al., bioRxiv v4](../docs/LC_NE_TEST.md#citation) |
 | [Fish-X demo windows](../probe-em/examples/fish_x_lc_ne/manifest.json) | Bundled inference examples | [Dataset revision](https://huggingface.co/datasets/JackieZhai/Fish-X_LC-NE_Test/tree/da7559487a4161f1e6acdda8998dff56fe280849) |
 
-For the model architecture, cite the [SAvEM³ paper](../README.md#citation).
-The EMNeuron and zebrafish scores on this page describe these trained weights
-and evaluation protocols. The [BibTeX file](../CITATIONS.bib) also includes
-references for SAM 2 propagation and learned voxel affinities.
+Cite [SAvEM³](../README.md#citation) for the architecture. For EMNeuron,
+credit SegNeuron and the [original tissue sources](https://github.com/yanchaoz/SegNeuron#datasets-and-models).
+[Download BibTeX](../CITATIONS.bib).

@@ -11,13 +11,8 @@ Use `python probe-em/scripts/<script>.py --help` for all options.
 | [demo.py](demo.py) | [One local cache](../README_interactive.md#standalone-session), optionally with a completed fragment trace |
 | [verify_traces_neuroglancer.py](verify_traces_neuroglancer.py) | Annotating the segment IDs that belong to a neuron |
 
-The bundled demo includes the overview and three process windows. Add
-`--prepare-only` in place of `--open` to validate the input archives offline.
-
-~~~bash
-python probe-em/scripts/demo_windows.py --dataset examples \
-  --output-dir .cache/fish-x-review --open
-~~~
+See [launch commands](../README_windows.md#start-the-fish-x-lc-ne-test-demo)
+for the bundled demo, whole-volume tracing and nucleus segmentation.
 
 ## Export a segmented volume
 

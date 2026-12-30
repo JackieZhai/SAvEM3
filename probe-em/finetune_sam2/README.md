@@ -57,5 +57,5 @@ Evaluate on held-out sections before using a checkpoint for tracing.
 
 ## Citation
 
-Credit [SegNeuron and the original tissue sources](../../README.md#segneuron-and-emneuron)
+Credit [SegNeuron and the original tissue sources](../../models/README.md#data-and-citations)
 for EMNeuron data and [Probe-EM](../README.md#citation) for tracing.

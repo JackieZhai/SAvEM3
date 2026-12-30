@@ -1,37 +1,29 @@
 # SAEM²-SAvEM³ guides
 
-Start with the [project overview](../README.md) for a runnable example.
-Commands use the repository root unless a guide changes directories.
+[Install the viewer](../probe-em/INSTALL.md) and [open the bundled Fish-X demo](../probe-em/README_windows.md).
+Run commands from the repository root unless a guide specifies a different directory.
 
 ## Trace in Neuroglancer
 
-| Goal | Start here | Details |
-| --- | --- | --- |
-| Inspect the bundled Fish-X examples | [Install Probe-EM](../probe-em/INSTALL.md) | [Launch the viewer](../probe-em/README_windows.md) · [Find the three processes](DEMO_REGIONS.md) |
-| Trace a neuron with points or a box | [Interactive controls](../probe-em/README_interactive.md) | [Choose a model](../probe-em/README_windows.md#prediction-models) · [Local realignment](../probe-em/docs/alignment.md) |
-| Trace nuclei in both directions | [Prepare the raw overview](LC_NE_TEST.md#3-nucleus-segmentation-on-the-32-nm-overview) | [Queue centers, inspect meshes and merge IDs](../probe-em/README_nuclei.md) |
-| Work on the full volume | [Download Fish-X LC-NE Test](LC_NE_TEST.md#2-full-dataset-from-hugging-face) | [Overview layers and prompts](../probe-em/README_windows.md#inspect-the-saved-overview-tracing) |
-| Trace from an existing segmentation | [Configure the tracer](../probe-em/configs/README.md) | [Verify connections](../probe-em/docs/trace-quality.md) · [Script reference](../probe-em/scripts/README.md) |
+- [Trace a neuron](../probe-em/README_interactive.md) or [mark nucleus centers](../probe-em/README_nuclei.md).
+- [Download Fish-X LC-NE Test](LC_NE_TEST.md) or [open your own volumes](../probe-em/README_windows.md#custom-manifests).
+- [Choose a model](../probe-em/README_windows.md#prediction-models), [adjust local realignment](../probe-em/docs/alignment.md) or [configure acceleration](../probe-em/docs/acceleration.md).
+- [Trace from an existing segmentation](../probe-em/README.md#tracing) and [verify connections](../probe-em/docs/trace-quality.md).
 
 ## Predict from the command line
 
-- [Choose and verify weights](../models/README.md) for the annotation style and task.
-- [Extract inputs](EMNEURON_INFERENCE.md#example-inputs) from a bundled window.
-- [Predict a single section](EMNEURON_INFERENCE.md#single-section) or [refine a mask with several points](EMNEURON_INFERENCE.md#corrections).
-- [Segment neurons in 3D](EMNEURON_INFERENCE.md#volume) and [interpret the label files](../repro/savem3/README.md#segmentation-outputs).
+[Set up the weights](../models/README.md#installation) and [extract example inputs](EMNEURON_INFERENCE.md#example-inputs).
+Then [predict a section mask](EMNEURON_INFERENCE.md#single-section) or [segment a volume](EMNEURON_INFERENCE.md#volume).
 
 ## Train and evaluate
 
-Follow the [training workflow](WORKFLOW.md) for data formats and command order.
-Use the [script index](../repro/README.md) for individual stages.
+Follow the [training workflow](WORKFLOW.md) in order, or go straight to a stage.
 
-| Stage | Reference |
+| Stage | Guide |
 | --- | --- |
-| Prepare volumes and sections | [Volume preparation](../repro/data_engine/README.md) · [Training records](../repro/saem2/README.md) |
-| Train a section model | [HQ-SAM encoder](../sam-hq/README.md) · [SAEM² decoder](../saem2/README.md) · [Light microscopy](../saem2/light_microscopy/README.md) |
-| Train a 3D model | [SAvEM³ architecture](../savem3/README.md) · [Teacher targets and distillation](../repro/savem3/README.md) |
-| Merge fragments and score results | [Graph cut](../repro/graph_cut/README.md) · [Dense labels and skeletons](../repro/evaluate/README.md) · [Prompted masks](../probe-em/docs/local-ground-truth.md) |
+| Prepare training data | [Volumes](../repro/data_engine/README.md) · [Matched sections](../repro/saem2/README.md) |
+| Train a section model | [HQ-SAM](../sam-hq/README.md) · [SAEM²](../saem2/README.md) · [Light microscopy](../saem2/light_microscopy/README.md) |
+| Train a volume model | [SAvEM³](../savem3/README.md) · [Distillation](../repro/savem3/README.md) |
+| Reconstruct and score neurons | [Graph cut](../repro/graph_cut/README.md) · [Instance and skeleton metrics](../repro/evaluate/README.md) · [Prompted masks](../probe-em/docs/local-ground-truth.md) |
 
-## Development and attribution
-
-[Environments](DEPENDENCIES.md) · [Regression tests](TESTING.md) · [Citations](../README.md#citation) · [BibTeX](../CITATIONS.bib) · [Notices](../NOTICE)
+[Environments](DEPENDENCIES.md) · [Tests](TESTING.md) · [Scripts](../repro/README.md) · [Citations](../README.md#citation)

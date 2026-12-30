@@ -30,7 +30,7 @@ on a split that keeps validation regions separate. The [data engine](../repro/da
 supports configured CloudVolume layers. Record specimen, region, XY spacing
 and section indices for each split.
 
-When using EMNeuron, credit the [SegNeuron paper and original sources](../README.md#segneuron-and-emneuron).
+When using EMNeuron, credit the [SegNeuron paper and original sources](../models/README.md#data-and-citations).
 The MiRA-ZF stacks share tissue with [Fish-X](LC_NE_TEST.md).
 Keep Fish-X labels for evaluation and account for [spatial overlap](../models/README.md#zebrafish)
 when reporting transfer.

@@ -29,7 +29,7 @@ python -m repro.emneuron.weights ../SAvEM3-models --encoder
 python -m pytest tests/test_emneuron_release.py -q
 ~~~
 
-The section and volume examples use window 30003. The [example commands](EMNEURON_INFERENCE.md)
+The [Fish-X examples](EMNEURON_INFERENCE.md)
 cover single points, boxes, signed corrections and 3D prediction. Use fresh output
 paths. Compare predictions from different devices with a tolerance near the mask
 threshold. Example agreement measures reproducibility. Use the

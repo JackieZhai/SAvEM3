@@ -130,7 +130,7 @@ thread budget across workers. A positive value sets the ORT threads per worker.
 
 ## Measure latency and mask agreement
 
-The following example uses a point in the bundled 30003 process window.
+Use the same point in a bundled crop for both runs.
 Each run needs a fresh output directory.
 
 ```bash
